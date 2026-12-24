@@ -69,8 +69,6 @@ const KSK = (() => {
     const connectItem = _activePage === 'dashboard'
       ? `<a href="#" class="nav-item" onclick="closeSidebar();openConnect();return false;">${ICONS.phone}${t('nav_connect_phone')}</a>`
       : '';
-    const obsItem = `<a href="/obs.html" target="_blank" class="nav-item">${ICONS.obs}${t('nav_obs_overlay')}</a>`;
-
     const kdItem = _activePage === 'dashboard'
       ? `<a class="nav-item" onclick="closeSidebar();openKDSetup();return false;" style="cursor:pointer;">${ICONS.kd}${t('nav_kd_counter')}</a>`
       : `<a href="/" class="nav-item">${ICONS.kd}${t('nav_kd_counter')}</a>`;
@@ -113,14 +111,13 @@ const KSK = (() => {
       <nav style="flex:1;padding:8px 0;overflow-y:auto;min-height:0;">
         ${navLinks}
         ${connectItem}
-        ${obsItem}
         <div class="nav-sep"></div>
         <div style="padding:8px 18px 4px;font-size:.54rem;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--tx3);">${t('nav_more_tools')}</div>
         ${kdItem}
       </nav>
       <div style="flex-shrink:0;"></div>
       <div style="padding:4px 0;">
-        <a href="#" class="nav-item" onclick="closeSidebar();if(typeof openAbout==='function')openAbout();return false;">${ICONS.about}About</a>
+        <a href="${_activePage==='dashboard'?'#':'/'}" class="nav-item" onclick="${_activePage==='dashboard'?'closeSidebar();openAbout();return false;':''}">${ICONS.about}About</a>
       </div>
       ${langSection}`;
   }
