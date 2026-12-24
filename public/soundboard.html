@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KSK — Soundboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=Syne+Mono&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#09090d;--s1:#111118;--s2:#18181f;--s3:#1e1e28;--bd:#1e1e28;--bd2:#2a2a38;--ac:#38bdf8;--adim:rgba(56,189,248,.1);--ac2:#7dd3fc;--gn:#22c55e;--tx:#e4e4f0;--tx2:#6b6b8a;--tx3:#3a3a50;--r:8px;--rs:5px;}
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{height:100%;background:var(--bg);color:var(--tx);font-family:'Inter',sans-serif;overflow:hidden;}
+.shell{display:flex;height:100vh;overflow:hidden;}
+.main-wrap{flex:1;display:flex;flex-direction:column;min-width:0;overflow:hidden;}
+
+/* SIDEBAR */
+#dmask{position:fixed;inset:0;background:rgba(0,0,0,.6);backdrop-filter:blur(3px);z-index:40;display:none;opacity:0;transition:opacity .2s;}
+#dmask.open{display:block;opacity:1;}
+#sidebar{position:fixed;left:0;top:0;bottom:0;width:220px;background:var(--s1);border-right:1px solid var(--bd);display:flex;flex-direction:column;z-index:50;transform:translateX(-100%);transition:transform .25s cubic-bezier(.4,0,.2,1);}
+#sidebar.open{transform:translateX(0);}
+.nav-item{display:flex;align-items:center;gap:11px;padding:10px 18px;color:var(--tx2);font-size:.76rem;font-weight:600;text-decoration:none;transition:all .15s;position:relative;cursor:pointer;}
+.nav-item:hover{color:var(--tx);background:rgba(255,255,255,.03);}
+.nav-item.active{color:var(--ac);}
+.nav-item.active::before{content:'';position:absolute;left:0;top:50%;transform:translateY(-50%);width:3px;height:18px;background:var(--ac);border-radius:0 3px 3px 0;}
+.nav-sep{height:1px;background:var(--bd);margin:6px 16px;}
+
+/* TOPBAR */
+.topbar{background:var(--s1);border-bottom:1px solid var(--bd);display:flex;align-items:center;gap:8px;padding:0 12px;height:52px;flex-shrink:0;}
+.burger{background:none;border:1px solid var(--bd2);color:var(--tx2);width:32px;height:32px;border-radius:7px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .15s;flex-shrink:0;}
+.burger:hover{border-color:var(--ac);color:var(--ac);}
+.topbtn{border:1px solid var(--bd2);color:var(--tx2);padding:5px 11px;border-radius:100px;font-size:.62rem;font-weight:700;cursor:pointer;white-space:nowrap;background:transparent;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:all .15s;}
+.topbtn:hover{border-color:var(--ac);color:var(--ac);}
+.tbtn-ac{border-color:var(--ac);color:var(--ac);background:rgba(56,189,248,.08);}
+.sp{flex:1;}
+.brand-text{font-size:.85rem;font-weight:800;white-space:nowrap;flex-shrink:0;}
+.brand-text span{color:var(--ac);}
+.status-pill{display:flex;align-items:center;gap:5px;background:rgba(34,197,94,.08);color:var(--gn);padding:3px 9px;border-radius:99px;font-size:.56rem;font-weight:700;border:1px solid rgba(34,197,94,.18);letter-spacing:.5px;flex-shrink:0;}
+.status-pill .sdot{width:5px;height:5px;border-radius:50%;background:var(--gn);animation:blink 2s infinite;}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
+
+/* CONTROLS BAR */
+.controls-bar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--s1);border-bottom:1px solid var(--bd);flex-shrink:0;flex-wrap:wrap;}
+.sbox{flex:1;min-width:100px;background:var(--s2);border:1px solid var(--bd);color:var(--tx);padding:6px 10px;border-radius:var(--rs);font-size:.72rem;outline:none;}
+.sbox::placeholder{color:var(--tx3);}
+.vol-wrap{display:flex;align-items:center;gap:6px;background:var(--s2);border:1px solid var(--bd);border-radius:var(--rs);padding:4px 10px;flex-shrink:0;}
+.vol-wrap span{font-size:.7rem;}
+.vol-wrap input[type=range]{width:80px;-webkit-appearance:none;appearance:none;height:3px;background:var(--bd2);border-radius:2px;cursor:pointer;border:none;padding:0;}
+.vol-wrap input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;background:var(--ac);cursor:pointer;border:2px solid rgba(255,255,255,.2);}
+.vol-val{font-size:.6rem;font-weight:700;color:var(--ac);min-width:28px;font-family:'JetBrains Mono',monospace;}
+.ctrl-btn{background:var(--s2);border:1px solid var(--bd);color:var(--tx2);padding:6px 10px;border-radius:var(--rs);font-size:.72rem;cursor:pointer;transition:all .15s;flex-shrink:0;font-weight:600;}
+.ctrl-btn:hover{border-color:var(--ac);color:var(--ac);}
+.ctrl-btn.active{border-color:var(--ac);color:var(--ac);background:var(--adim);}
+.stop-btn{background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.25);color:#ef4444;padding:6px 12px;border-radius:var(--rs);font-size:.72rem;font-weight:700;cursor:pointer;transition:all .15s;flex-shrink:0;}
+.stop-btn:hover{background:rgba(239,68,68,.18);}
+.monitor-btn{display:flex;align-items:center;gap:5px;background:var(--s2);border:1px solid var(--bd);color:var(--tx2);padding:5px 10px;border-radius:var(--rs);font-size:.6rem;font-weight:700;cursor:pointer;transition:all .15s;flex-shrink:0;}
+.monitor-btn.on{border-color:var(--gn);color:var(--gn);background:rgba(34,197,94,.08);}
+.monitor-dot{width:6px;height:6px;border-radius:50%;background:var(--tx3);transition:background .2s;}
+.monitor-btn.on .monitor-dot{background:var(--gn);}
+
+/* TABS */
+.tabbar{display:flex;align-items:center;background:var(--s1);border-bottom:1px solid var(--bd);padding:0 10px;overflow-x:auto;gap:2px;flex-shrink:0;}
+.tabbar::-webkit-scrollbar{height:2px;}
+.tabbar::-webkit-scrollbar-thumb{background:var(--bd2);}
+.tab{padding:8px 12px;font-size:.65rem;font-weight:700;color:var(--tx2);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap;transition:all .15s;user-select:none;border-radius:var(--rs) var(--rs) 0 0;}
+.tab:hover{color:var(--tx);}
+.tab.on{color:var(--ac);border-bottom-color:var(--ac);}
+.tab-add{padding:7px 10px;font-size:.8rem;color:var(--tx3);cursor:pointer;border-bottom:2px solid transparent;flex-shrink:0;transition:all .15s;}
+.tab-add:hover{color:var(--ac2);}
+.tab-edit-btn{width:18px;height:18px;border:none;background:rgba(56,189,248,.15);color:var(--ac);border-radius:3px;cursor:pointer;font-size:.55rem;display:inline-flex;align-items:center;justify-content:center;margin-left:3px;transition:all .15s;}
+.tab-del-btn{width:18px;height:18px;border:none;background:rgba(239,68,68,.1);color:#ef4444;border-radius:3px;cursor:pointer;font-size:.55rem;display:inline-flex;align-items:center;justify-content:center;margin-left:2px;transition:all .15s;}
+
+/* GRID */
+.gwrap{overflow-y:auto;padding:10px;flex:1;}
+.gwrap::-webkit-scrollbar{width:3px;}
+.gwrap::-webkit-scrollbar-thumb{background:var(--bd2);}
+.grid{display:grid;gap:8px;}
+.empty-state{grid-column:1/-1;text-align:center;padding:60px 20px;color:var(--tx3);}
+.empty-state .empty-icon{font-size:3rem;margin-bottom:12px;}
+.empty-state .empty-title{font-size:.85rem;font-weight:700;color:var(--tx2);margin-bottom:6px;}
+.empty-state .empty-desc{font-size:.68rem;line-height:1.6;}
+.empty-state a{color:var(--ac);text-decoration:none;}
+.empty-state a:hover{text-decoration:underline;}
+
+/* SOUND BUTTON */
+.sb-btn{
+  position:relative;aspect-ratio:1;border-radius:12px;cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+  transition:all .12s;user-select:none;-webkit-tap-highlight-color:transparent;
+  overflow:hidden;border:1.5px solid rgba(255,255,255,.08);
+}
+.sb-btn:hover{transform:scale(1.04);border-color:rgba(255,255,255,.18);box-shadow:0 6px 24px rgba(0,0,0,.4);}
+.sb-btn:active{transform:scale(0.92);}
+.sb-btn.playing{border-color:rgba(255,255,255,.35);}
+.sb-btn.playing .sb-emoji{animation:sb-bounce .4s ease;}
+.sb-btn.playing::after{
+  content:'';position:absolute;inset:0;border-radius:inherit;
+  animation:sb-ring .6s ease-out forwards;pointer-events:none;
+}
+@keyframes sb-bounce{0%{transform:scale(1)}30%{transform:scale(1.3)}60%{transform:scale(.9)}100%{transform:scale(1)}}
+@keyframes sb-ring{0%{box-shadow:inset 0 0 0 0 rgba(255,255,255,.3)}50%{box-shadow:inset 0 0 20px 4px rgba(255,255,255,.15)}100%{box-shadow:inset 0 0 0 0 transparent}}
+.sb-emoji{font-size:2rem;line-height:1;pointer-events:none;position:relative;z-index:1;}
+.sb-name{font-size:.56rem;font-weight:700;color:rgba(255,255,255,.85);text-align:center;padding:0 6px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none;position:relative;z-index:1;}
+.sb-vol-badge{position:absolute;bottom:3px;right:4px;font-size:.45rem;font-weight:700;color:rgba(255,255,255,.4);font-family:'JetBrains Mono',monospace;pointer-events:none;}
+.sb-gear{position:absolute;top:4px;right:4px;width:22px;height:22px;background:rgba(0,0,0,.7);border:1px solid rgba(255,255,255,.15);border-radius:5px;color:rgba(255,255,255,.6);display:none;align-items:center;justify-content:center;font-size:.7rem;cursor:pointer;z-index:3;transition:all .15s;}
+.sb-gear:hover{border-color:var(--ac);color:var(--ac);}
+.edit-mode .sb-gear{display:flex;}
+.sb-drag{position:absolute;top:4px;left:4px;width:22px;height:22px;background:rgba(0,0,0,.7);border:1px solid rgba(255,255,255,.15);border-radius:5px;color:rgba(255,255,255,.6);display:none;align-items:center;justify-content:center;font-size:.9rem;cursor:grab;z-index:3;}
+.sb-drag:active{cursor:grabbing;}
+.edit-mode .sb-drag{display:flex;}
+.sb-btn.drag-over{border-color:var(--ac)!important;box-shadow:0 0 0 2px var(--ac);}
+.sb-btn.dragging{opacity:.4;}
+
+/* OVERLAY / MODAL */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.78);backdrop-filter:blur(6px);z-index:100;display:none;align-items:center;justify-content:center;padding:14px;}
+.overlay.open{display:flex;}
+.panel{background:var(--s1);border:1px solid var(--bd2);border-radius:12px;width:100%;display:flex;flex-direction:column;max-height:90vh;}
+.phd{padding:14px 16px;border-bottom:1px solid var(--bd);display:flex;align-items:center;justify-content:space-between;flex-shrink:0;}
+.phd-title{font-size:.85rem;font-weight:800;}
+.pclose{background:none;border:1px solid var(--bd);color:var(--tx2);width:24px;height:24px;border-radius:5px;cursor:pointer;font-size:.8rem;}
+.pclose:hover{border-color:var(--ac);color:var(--ac);}
+.pbody{padding:16px;display:flex;flex-direction:column;gap:14px;overflow-y:auto;}
+.pbody::-webkit-scrollbar{width:3px;}
+.pbody::-webkit-scrollbar-thumb{background:var(--bd2);}
+.fl{font-size:.56rem;letter-spacing:1.5px;text-transform:uppercase;color:var(--tx2);margin-bottom:6px;font-weight:700;}
+.pfooter{padding:12px 16px;border-top:1px solid var(--bd);display:flex;gap:8px;justify-content:flex-end;flex-shrink:0;}
+.bsave{background:var(--ac);border:none;color:#000;padding:8px 18px;border-radius:var(--rs);font-size:.75rem;font-weight:700;cursor:pointer;}
+.bsave:hover{opacity:.85;}
+.bcnl{background:var(--s3);border:1px solid var(--bd2);color:var(--tx2);padding:8px 13px;border-radius:var(--rs);font-size:.75rem;cursor:pointer;}
+.bdel{background:rgba(239,68,68,.08);border:1px solid #ef4444;color:#ef4444;padding:8px 13px;border-radius:var(--rs);font-size:.75rem;cursor:pointer;}
+
+/* COLOR PRESETS */
+.color-grid{display:flex;flex-wrap:wrap;gap:7px;}
+.color-swatch{width:32px;height:32px;border-radius:6px;cursor:pointer;border:2px solid transparent;transition:all .12s;flex-shrink:0;}
+.color-swatch:hover{transform:scale(1.1);}
+.color-swatch.on{border-color:#fff;box-shadow:0 0 0 1px #fff;}
+.color-custom-wrap{display:flex;align-items:center;gap:8px;margin-top:6px;}
+.color-custom-inp{width:36px;height:36px;border-radius:6px;cursor:pointer;border:2px solid var(--bd2);padding:2px;background:var(--s3);}
+
+/* GRID SIZE PICKER */
+.gsz-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;}
+.gsz-cell{aspect-ratio:1;border:1px solid var(--bd2);border-radius:3px;cursor:pointer;transition:all .1s;background:var(--s3);}
+.gsz-cell.hover{background:var(--adim);border-color:var(--ac);}
+.gsz-label{font-family:'JetBrains Mono',monospace;font-size:.62rem;color:var(--ac2);}
+
+/* MEME SEL GRID */
+.meme-sel-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:6px;max-height:280px;overflow-y:auto;padding:2px;}
+.meme-sel-grid::-webkit-scrollbar{width:3px;}
+.meme-sel-grid::-webkit-scrollbar-thumb{background:var(--bd2);}
+.sel-card{position:relative;aspect-ratio:1;border-radius:var(--rs);overflow:hidden;cursor:pointer;border:2px solid transparent;transition:all .12s;background:var(--s2);display:flex;flex-direction:column;align-items:center;justify-content:center;}
+.sel-card:hover{border-color:var(--bd2);}
+.sel-card.on{border-color:var(--ac);box-shadow:0 0 0 1px var(--ac);}
+.sel-check{position:absolute;top:2px;right:2px;width:16px;height:16px;background:var(--ac);border-radius:50%;display:none;align-items:center;justify-content:center;font-size:.5rem;color:#000;}
+.sel-card.on .sel-check{display:flex;}
+.sel-card-lbl{font-size:.46rem;color:var(--tx2);text-align:center;padding:3px 2px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;width:100%;}
+
+/* GLASSMORPHIC BACKGROUND */
+html,body{background:#070709!important;}
+body::before{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;background:radial-gradient(ellipse 90% 60% at 15% -10%,rgba(56,189,248,.13) 0%,transparent 55%),radial-gradient(ellipse 70% 50% at 85% 110%,rgba(99,102,241,.09) 0%,transparent 55%),radial-gradient(ellipse 50% 40% at 50% 50%,rgba(56,189,248,.04) 0%,transparent 60%),radial-gradient(ellipse 30% 25% at 80% 20%,rgba(239,68,68,.05) 0%,transparent 50%);}
+body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.025;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");background-size:180px 180px;}
+.shell,.main-wrap{position:relative;z-index:1;}
+#sidebar{background:rgba(7,7,9,.72)!important;backdrop-filter:blur(24px)!important;-webkit-backdrop-filter:blur(24px)!important;border-right:1px solid rgba(255,255,255,.06)!important;}
+.topbar{background:#09090d!important;border-bottom:1px solid rgba(255,255,255,.06)!important;}
+
+/* MOBILE */
+@media(max-width:640px){
+  .brand-text{display:none;}
+  .topbtn{padding:4px 7px;font-size:.52rem;}
+  .controls-bar{padding:6px 8px;gap:5px;}
+  .vol-wrap input[type=range]{width:50px;}
+  .gwrap{padding:6px;}
+  .grid{gap:5px;}
+}
+</style>
+</head>
+<body>
+<div class="shell">
+<div id="dmask" onclick="closeSidebar()"></div>
+<aside id="sidebar"></aside>
+
+<div class="main-wrap">
+  <div class="topbar">
+    <button class="burger" onclick="openSidebar()"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M3 12h18M3 6h18M3 18h18"/></svg></button>
+    <a href="/" class="topbtn">HOME</a>
+    <a href="/customdeck.html" class="topbtn">CUSTOM</a>
+    <a href="/deck.html" class="topbtn">DECK</a>
+    <a href="/soundboard.html" class="topbtn tbtn-ac">SFX</a>
+    <div class="sp"></div>
+    <div class="brand-text">STREAM <span>KIT</span></div>
+    <div class="status-pill"><div class="sdot"></div>RUNNING</div>
+  </div>
+
+  <div class="controls-bar">
+    <input type="text" class="sbox" id="srch" placeholder="Search sounds..." oninput="render()">
+    <div class="vol-wrap">
+      <span>🔊</span>
+      <input type="range" id="global-vol" min="0" max="100" value="80" oninput="onGlobalVol(this.value)">
+      <span class="vol-val" id="vol-disp">80%</span>
+    </div>
+    <button class="stop-btn" onclick="stopAll()">⏹ Stop</button>
+    <button class="monitor-btn on" id="monitor-btn" onclick="toggleMonitor()">
+      <div class="monitor-dot"></div>Monitor
+    </button>
+    <button class="ctrl-btn" id="edit-btn" onclick="toggleEditMode()">✏️</button>
+    <button class="ctrl-btn" onclick="openSettings()">⚙</button>
+  </div>
+
+  <div class="tabbar" id="tabbar"></div>
+  <div class="gwrap"><div class="grid" id="grid"></div></div>
+</div>
+</div>
+
+<!-- EDIT SOUND MODAL -->
+<div class="overlay" id="edit-overlay">
+  <div class="panel" style="max-width:380px;">
+    <div class="phd">
+      <div class="phd-title" id="edit-title">Edit Sound</div>
+      <button class="pclose" onclick="closeEdit()">✕</button>
+    </div>
+    <div class="pbody">
+      <div id="edit-preview" style="text-align:center;padding:16px 0;">
+        <div style="font-size:3rem;margin-bottom:6px;" id="edit-emoji-preview">🎵</div>
+        <div style="font-size:.7rem;color:var(--tx2);" id="edit-filename"></div>
+      </div>
+      <div>
+        <div class="fl">Emoji / Icon</div>
+        <input type="text" id="edit-emoji" maxlength="5" placeholder="e.g. 🔥 or SFX" style="width:100%;background:var(--s3);border:1px solid var(--bd2);color:var(--tx);border-radius:var(--rs);padding:10px;font-size:1.2rem;text-align:center;outline:none;">
+      </div>
+      <div>
+        <div class="fl">Label</div>
+        <input type="text" id="edit-label" maxlength="20" placeholder="Custom label (optional)" style="width:100%;background:var(--s3);border:1px solid var(--bd2);color:var(--tx);border-radius:var(--rs);padding:8px 10px;font-size:.75rem;outline:none;">
+      </div>
+      <div>
+        <div class="fl">Volume</div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <input type="range" id="edit-vol" min="0" max="100" value="100" style="flex:1;-webkit-appearance:none;appearance:none;height:3px;background:var(--bd2);border-radius:2px;cursor:pointer;border:none;padding:0;" oninput="document.getElementById('edit-vol-disp').textContent=this.value+'%'">
+          <span id="edit-vol-disp" style="font-size:.65rem;font-weight:700;color:var(--ac);min-width:30px;font-family:'JetBrains Mono',monospace;">100%</span>
+        </div>
+      </div>
+      <div>
+        <div class="fl">Button Color</div>
+        <div class="color-grid" id="color-grid"></div>
+        <div class="color-custom-wrap">
+          <input type="color" class="color-custom-inp" id="edit-color-custom" value="#38bdf8" oninput="pickCustomColor(this.value)">
+          <span style="font-size:.65rem;color:var(--tx2);">Custom</span>
+          <span id="edit-color-hex" style="font-family:'JetBrains Mono',monospace;font-size:.6rem;color:var(--ac);">#38bdf8</span>
+        </div>
+      </div>
+    </div>
+    <div class="pfooter">
+      <button class="bcnl" onclick="closeEdit()">Cancel</button>
+      <button class="bsave" onclick="saveEdit()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- SETTINGS MODAL -->
+<div class="overlay" id="settings-overlay">
+  <div class="panel" style="max-width:340px;">
+    <div class="phd">
+      <div class="phd-title">⚙ Soundboard Settings</div>
+      <button class="pclose" onclick="closeSettings()">✕</button>
+    </div>
+    <div class="pbody">
+      <div>
+        <div class="fl">Grid Size</div>
+        <div class="gsz-grid" id="gsz-grid"></div>
+        <div class="gsz-label" id="gsz-label">5 × 4</div>
+      </div>
+    </div>
+    <div class="pfooter">
+      <button class="bcnl" onclick="closeSettings()">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- GROUP MODAL -->
+<div class="overlay" id="group-overlay">
+  <div class="panel" style="max-width:420px;">
+    <div class="phd">
+      <div class="phd-title" id="group-title">New Group</div>
+      <button class="pclose" onclick="closeGroupPanel()">✕</button>
+    </div>
+    <div class="pbody">
+      <div>
+        <div class="fl">Group Name (max 10 chars, emoji ok)</div>
+        <input type="text" id="group-name" maxlength="10" placeholder="e.g. 😂 Funny" style="width:100%;background:var(--s3);border:1px solid var(--bd2);color:var(--tx);border-radius:var(--rs);padding:8px 10px;font-size:.8rem;outline:none;">
+      </div>
+      <div>
+        <div class="fl">Select Sounds</div>
+        <div class="meme-sel-grid" id="group-sel-grid"></div>
+      </div>
+    </div>
+    <div class="pfooter" id="group-footer">
+      <button class="bcnl" onclick="closeGroupPanel()">Cancel</button>
+      <button class="bsave" onclick="saveGroup()">Save Group</button>
+    </div>
+  </div>
+</div>
+
+<audio id="local-audio" style="display:none;"></audio>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/ksk-ui.js"></script>
+<script>
+const socket = io();
+socket.on('connect', () => document.querySelectorAll('.sdot').forEach(d => d.classList.add('on')));
+socket.on('disconnect', () => document.querySelectorAll('.sdot').forEach(d => d.classList.remove('on')));
+
+function openSidebar() { document.getElementById('sidebar').classList.add('open'); document.getElementById('dmask').classList.add('open'); }
+function closeSidebar() { document.getElementById('sidebar').classList.remove('open'); document.getElementById('dmask').classList.remove('open'); }
+KSK.init('soundboard');
+
+const COLOR_PRESETS = ['#ef4444','#f97316','#eab308','#22c55e','#06b6d4','#3b82f6','#8b5cf6','#ec4899','#6b7280','#1e1e28'];
+const localAudio = document.getElementById('local-audio');
+
+let allFiles = [];
+let audioFiles = [];
+let settings = defSettings();
+let curGroup = 'all';
+let editMode = false;
+let editingFile = null;
+let editingGroupId = null;
+let editColor = '#1e1e28';
+let playingFile = null;
+let playTimeout = null;
+let saveTimer = null;
+let dragSrc = null;
+
+function defSettings() {
+  return { cols: 5, globalVolume: 80, localMonitor: true, buttons: {}, groups: [], order: [] };
+}
+
+// ── API ─────────────────────────────────────────────────
+async function loadFiles() {
+  try {
+    const r = await fetch('/api/media');
+    allFiles = await r.json();
+  } catch { allFiles = []; }
+  audioFiles = allFiles.filter(f => {
+    const ext = f.name.split('.').pop().toLowerCase();
+    return ['mp3','wav','ogg'].includes(ext);
+  });
+}
+
+async function loadSettings() {
+  try {
+    const r = await fetch('/api/soundboard-settings');
+    const data = await r.json();
+    if (data && typeof data === 'object' && Object.keys(data).length) {
+      settings = { ...defSettings(), ...data };
+    }
+  } catch {}
+  document.getElementById('global-vol').value = settings.globalVolume;
+  document.getElementById('vol-disp').textContent = settings.globalVolume + '%';
+  const mb = document.getElementById('monitor-btn');
+  if (settings.localMonitor === false) mb.classList.remove('on');
+  else mb.classList.add('on');
+}
+
+function saveSettings() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    fetch('/api/soundboard-settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(settings)
+    }).catch(() => {});
+  }, 300);
+}
+
+// ── HELPERS ─────────────────────────────────────────────
+function getLabel(f) {
+  const btn = settings.buttons[f.name];
+  if (btn && btn.label) return btn.label;
+  if (f.settings && f.settings.displayName) return f.settings.displayName;
+  return f.name.replace(/\.[^.]+$/, '');
+}
+
+function getEmoji(f) {
+  const btn = settings.buttons[f.name];
+  if (btn && btn.emoji) return btn.emoji;
+  if (f.settings && f.settings.audioThumbMode === 'text' && f.settings.audioThumbText) return f.settings.audioThumbText;
+  return '🎵';
+}
+
+function getBtnColor(f) {
+  const btn = settings.buttons[f.name];
+  return (btn && btn.color) || '#1e1e28';
+}
+
+function getBtnVolume(f) {
+  const btn = settings.buttons[f.name];
+  if (btn && btn.volume != null) return btn.volume;
+  if (f.settings && f.settings.volume != null) return f.settings.volume;
+  return 100;
+}
+
+function escAttr(s) { return String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;'); }
+function escHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+function toast(msg) {
+  const t = document.createElement('div');
+  t.textContent = msg;
+  t.style.cssText = 'position:fixed;bottom:20px;right:20px;background:var(--ac);color:#000;font-size:.7rem;font-weight:700;padding:7px 14px;border-radius:8px;z-index:999;';
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 1500);
+}
+
+// ── RENDER ──────────────────────────────────────────────
+function render() {
+  applyGridSize();
+  const q = document.getElementById('srch').value.toLowerCase();
+  let fs = [...audioFiles];
+
+  if (settings.order && settings.order.length) {
+    fs.sort((a, b) => {
+      const ai = settings.order.indexOf(a.name);
+      const bi = settings.order.indexOf(b.name);
+      if (ai < 0 && bi < 0) return 0;
+      if (ai < 0) return 1;
+      if (bi < 0) return -1;
+      return ai - bi;
+    });
+  }
+
+  if (curGroup !== 'all') {
+    const grp = (settings.groups || []).find(g => g.id === curGroup);
+    if (grp) {
+      fs = grp.items.map(name => fs.find(f => f.name === name)).filter(Boolean);
+    } else { fs = []; }
+  }
+
+  if (q) fs = fs.filter(f => getLabel(f).toLowerCase().includes(q) || f.name.toLowerCase().includes(q));
+
+  const g = document.getElementById('grid');
+  g.classList.toggle('edit-mode', editMode);
+
+  if (!fs.length) {
+    if (!audioFiles.length) {
+      g.innerHTML = '<div class="empty-state"><div class="empty-icon">🔇</div><div class="empty-title">Belum ada file audio</div><div class="empty-desc">Upload file audio (MP3, WAV, OGG) di <a href="/customdeck.html">Custom Deck</a> terlebih dahulu.</div></div>';
+    } else {
+      g.innerHTML = '<div class="empty-state"><div class="empty-icon">🔍</div><div class="empty-title">Tidak ditemukan</div><div class="empty-desc">Coba kata kunci lain atau cek group yang dipilih.</div></div>';
+    }
+    return;
+  }
+
+  g.innerHTML = fs.map(f => {
+    const nm = escAttr(f.name);
+    const label = escHtml(getLabel(f));
+    const emoji = escHtml(getEmoji(f));
+    const color = getBtnColor(f);
+    const vol = getBtnVolume(f);
+    const isPlaying = f.name === playingFile;
+    const isDark = color === '#1e1e28' || color === '#6b7280';
+    const bgStyle = isDark
+      ? `background:${color};`
+      : `background:linear-gradient(135deg, ${color}dd, ${color}88);`;
+
+    return `<div class="sb-btn${isPlaying ? ' playing' : ''}" style="${bgStyle}"
+      onclick="if(!editMode)triggerSound('${nm}')"
+      data-nm="${nm}"
+      draggable="${editMode ? 'true' : 'false'}"
+      ondragstart="dragStart(event,'${nm}')"
+      ondragend="dragEnd(event)"
+      ondragover="dragOver(event)"
+      ondragleave="dragLeave(event)"
+      ondrop="dropOn(event,'${nm}')">
+      <div class="sb-drag" title="Drag to reorder">⠿</div>
+      <div class="sb-gear" onclick="event.stopPropagation();openEdit('${nm}')" title="Edit">⚙</div>
+      <div class="sb-emoji">${emoji}</div>
+      <div class="sb-name">${label}</div>
+      ${vol < 100 ? `<div class="sb-vol-badge">${vol}%</div>` : ''}
+    </div>`;
+  }).join('');
+}
+
+function applyGridSize() {
+  document.getElementById('grid').style.gridTemplateColumns = `repeat(${settings.cols || 5}, 1fr)`;
+}
+
+// ── TABS ────────────────────────────────────────────────
+function renderTabs() {
+  const bar = document.getElementById('tabbar');
+  const groups = settings.groups || [];
+  let html = `<div class="tab${curGroup === 'all' ? ' on' : ''}" onclick="switchGroup('all')">All</div>`;
+  groups.forEach(g => {
+    if (editMode) {
+      html += `<div class="tab${curGroup === g.id ? ' on' : ''}" onclick="switchGroup('${g.id}')">
+        ${escHtml(g.name)}
+        <button class="tab-edit-btn" onclick="event.stopPropagation();openEditGroup('${g.id}')" title="Edit">⚙</button>
+        <button class="tab-del-btn" onclick="event.stopPropagation();deleteGroup('${g.id}')" title="Delete">✕</button>
+      </div>`;
+    } else {
+      html += `<div class="tab${curGroup === g.id ? ' on' : ''}" onclick="switchGroup('${g.id}')">${escHtml(g.name)}</div>`;
+    }
+  });
+  html += `<div class="tab-add" onclick="openNewGroup()" title="New group">＋</div>`;
+  bar.innerHTML = html;
+}
+
+function switchGroup(id) {
+  curGroup = id;
+  renderTabs();
+  render();
+}
+
+// ── TRIGGER ─────────────────────────────────────────────
+async function triggerSound(name) {
+  const f = audioFiles.find(x => x.name === name);
+  if (!f) return;
+
+  const btnVol = getBtnVolume(f);
+  const globalVol = settings.globalVolume;
+  const finalVol = Math.round(btnVol * globalVol / 100);
+
+  playingFile = name;
+  render();
+
+  clearTimeout(playTimeout);
+  playTimeout = setTimeout(() => { playingFile = null; render(); }, 2000);
+
+  if (settings.localMonitor !== false) {
+    localAudio.src = '/assets/' + encodeURIComponent(name);
+    localAudio.volume = Math.max(0, Math.min(1, finalVol / 100));
+    localAudio.play().catch(() => {});
+  }
+
+  try {
+    await fetch('/trigger', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename: name, volume: finalVol })
+    });
+  } catch (e) { console.error(e); }
+}
+
+async function stopAll() {
+  localAudio.pause();
+  localAudio.currentTime = 0;
+  playingFile = null;
+  render();
+  try { await fetch('/stop-audio', { method: 'POST' }); } catch {}
+  toast('⏹ Audio stopped');
+}
+
+// ── VOLUME ──────────────────────────────────────────────
+function onGlobalVol(val) {
+  settings.globalVolume = parseInt(val);
+  document.getElementById('vol-disp').textContent = val + '%';
+  saveSettings();
+}
+
+function toggleMonitor() {
+  settings.localMonitor = !settings.localMonitor;
+  const mb = document.getElementById('monitor-btn');
+  mb.classList.toggle('on', settings.localMonitor !== false);
+  saveSettings();
+  toast(settings.localMonitor !== false ? '🔊 Monitor ON' : '🔇 Monitor OFF');
+}
+
+// ── EDIT MODE ───────────────────────────────────────────
+function toggleEditMode() {
+  editMode = !editMode;
+  document.getElementById('edit-btn').classList.toggle('active', editMode);
+  document.getElementById('edit-btn').textContent = editMode ? '💾' : '✏️';
+  renderTabs();
+  render();
+}
+
+// ── EDIT SOUND MODAL ────────────────────────────────────
+function openEdit(name) {
+  const f = audioFiles.find(x => x.name === name);
+  if (!f) return;
+  editingFile = name;
+  const btn = settings.buttons[name] || {};
+
+  document.getElementById('edit-title').textContent = 'Edit: ' + (getLabel(f));
+  document.getElementById('edit-filename').textContent = name;
+  document.getElementById('edit-emoji').value = btn.emoji || getEmoji(f);
+  document.getElementById('edit-emoji-preview').textContent = btn.emoji || getEmoji(f);
+  document.getElementById('edit-label').value = btn.label || '';
+  document.getElementById('edit-vol').value = btn.volume != null ? btn.volume : 100;
+  document.getElementById('edit-vol-disp').textContent = (btn.volume != null ? btn.volume : 100) + '%';
+
+  editColor = btn.color || '#1e1e28';
+  buildColorGrid();
+  document.getElementById('edit-color-custom').value = editColor;
+  document.getElementById('edit-color-hex').textContent = editColor;
+
+  document.getElementById('edit-emoji').oninput = function () {
+    document.getElementById('edit-emoji-preview').textContent = this.value || '🎵';
+  };
+
+  document.getElementById('edit-overlay').classList.add('open');
+}
+
+function closeEdit() {
+  document.getElementById('edit-overlay').classList.remove('open');
+  editingFile = null;
+}
+
+function buildColorGrid() {
+  const grid = document.getElementById('color-grid');
+  grid.innerHTML = COLOR_PRESETS.map(c =>
+    `<div class="color-swatch${editColor === c ? ' on' : ''}" style="background:${c};" onclick="pickColor('${c}')"></div>`
+  ).join('');
+}
+
+function pickColor(c) {
+  editColor = c;
+  document.getElementById('edit-color-custom').value = c;
+  document.getElementById('edit-color-hex').textContent = c;
+  buildColorGrid();
+}
+
+function pickCustomColor(c) {
+  editColor = c;
+  document.getElementById('edit-color-hex').textContent = c;
+  document.querySelectorAll('#color-grid .color-swatch').forEach(s => s.classList.remove('on'));
+}
+
+function saveEdit() {
+  if (!editingFile) return;
+  if (!settings.buttons) settings.buttons = {};
+  settings.buttons[editingFile] = {
+    emoji: document.getElementById('edit-emoji').value.trim() || null,
+    label: document.getElementById('edit-label').value.trim() || null,
+    volume: parseInt(document.getElementById('edit-vol').value),
+    color: editColor
+  };
+  saveSettings();
+  closeEdit();
+  render();
+  toast('Saved!');
+}
+
+document.getElementById('edit-overlay').addEventListener('click', e => { if (e.target.id === 'edit-overlay') closeEdit(); });
+
+// ── GROUP MODAL ─────────────────────────────────────────
+function openNewGroup() {
+  editingGroupId = null;
+  document.getElementById('group-title').textContent = 'New Group';
+  document.getElementById('group-name').value = '';
+  renderGroupSel([]);
+  document.getElementById('group-footer').innerHTML =
+    '<button class="bcnl" onclick="closeGroupPanel()">Cancel</button><button class="bsave" onclick="saveGroup()">Save Group</button>';
+  document.getElementById('group-overlay').classList.add('open');
+}
+
+function openEditGroup(id) {
+  const grp = (settings.groups || []).find(g => g.id === id);
+  if (!grp) return;
+  editingGroupId = id;
+  document.getElementById('group-title').textContent = 'Edit Group';
+  document.getElementById('group-name').value = grp.name;
+  renderGroupSel(grp.items || []);
+  document.getElementById('group-footer').innerHTML =
+    `<button class="bdel" onclick="deleteGroup('${id}')">Delete</button><div style="flex:1"></div><button class="bcnl" onclick="closeGroupPanel()">Cancel</button><button class="bsave" onclick="saveGroup()">Save</button>`;
+  document.getElementById('group-overlay').classList.add('open');
+}
+
+function closeGroupPanel() {
+  document.getElementById('group-overlay').classList.remove('open');
+  editingGroupId = null;
+}
+
+function renderGroupSel(selected) {
+  const grid = document.getElementById('group-sel-grid');
+  grid.innerHTML = audioFiles.map(f => {
+    const nm = escAttr(f.name);
+    const label = escHtml(getLabel(f));
+    const emoji = escHtml(getEmoji(f));
+    const isSel = selected.includes(f.name);
+    return `<div class="sel-card${isSel ? ' on' : ''}" onclick="this.classList.toggle('on');" data-name="${nm}">
+      <div style="font-size:1.3rem;">${emoji}</div>
+      <div class="sel-check">✓</div>
+      <div class="sel-card-lbl">${label}</div>
+    </div>`;
+  }).join('');
+  if (!audioFiles.length) {
+    grid.innerHTML = '<div style="font-size:.65rem;color:var(--tx3);padding:12px;text-align:center;grid-column:1/-1;">No audio files yet.</div>';
+  }
+}
+
+function saveGroup() {
+  const name = document.getElementById('group-name').value.trim();
+  if (!name) { document.getElementById('group-name').focus(); return; }
+  const selected = Array.from(document.querySelectorAll('#group-sel-grid .sel-card.on'))
+    .map(el => el.dataset.name.replace(/\\'/g, "'").replace(/\\\\/g, '\\')).filter(Boolean);
+
+  if (!settings.groups) settings.groups = [];
+  if (editingGroupId) {
+    const idx = settings.groups.findIndex(g => g.id === editingGroupId);
+    if (idx >= 0) settings.groups[idx] = { id: editingGroupId, name, items: selected };
+  } else {
+    const id = 'grp_' + Date.now();
+    settings.groups.push({ id, name, items: selected });
+    curGroup = id;
+  }
+  saveSettings();
+  closeGroupPanel();
+  renderTabs();
+  render();
+  toast('Group saved!');
+}
+
+function deleteGroup(id) {
+  if (!confirm('Delete this group?')) return;
+  settings.groups = (settings.groups || []).filter(g => g.id !== id);
+  if (curGroup === id) curGroup = 'all';
+  saveSettings();
+  closeGroupPanel();
+  renderTabs();
+  render();
+  toast('Group deleted');
+}
+
+document.getElementById('group-overlay').addEventListener('click', e => { if (e.target.id === 'group-overlay') closeGroupPanel(); });
+
+// ── SETTINGS MODAL ──────────────────────────────────────
+function openSettings() {
+  buildGszGrid();
+  document.getElementById('settings-overlay').classList.add('open');
+}
+function closeSettings() { document.getElementById('settings-overlay').classList.remove('open'); }
+document.getElementById('settings-overlay').addEventListener('click', e => { if (e.target.id === 'settings-overlay') closeSettings(); });
+
+function buildGszGrid() {
+  const g = document.getElementById('gsz-grid');
+  let html = '';
+  for (let r = 1; r <= 6; r++) {
+    for (let c = 1; c <= 8; c++) {
+      html += `<div class="gsz-cell${(r <= (settings.rows || 4) && c <= (settings.cols || 5)) ? ' hover' : ''}"
+        data-r="${r}" data-c="${c}"
+        onmouseover="hoverGsz(${r},${c})"
+        onmouseleave="leaveGsz()"
+        onclick="pickGsz(${r},${c})"></div>`;
+    }
+  }
+  g.innerHTML = html;
+  document.getElementById('gsz-label').textContent = `${settings.cols || 5} × ${settings.rows || 4}`;
+}
+
+function hoverGsz(r, c) {
+  document.querySelectorAll('.gsz-cell').forEach(el => {
+    el.classList.toggle('hover', +el.dataset.r <= r && +el.dataset.c <= c);
+  });
+  document.getElementById('gsz-label').textContent = `${c} × ${r}`;
+}
+
+function leaveGsz() {
+  document.querySelectorAll('.gsz-cell').forEach(el => {
+    el.classList.toggle('hover', +el.dataset.r <= (settings.rows || 4) && +el.dataset.c <= (settings.cols || 5));
+  });
+  document.getElementById('gsz-label').textContent = `${settings.cols || 5} × ${settings.rows || 4}`;
+}
+
+function pickGsz(r, c) {
+  settings.cols = c;
+  settings.rows = r;
+  saveSettings();
+  buildGszGrid();
+  applyGridSize();
+}
+
+// ── DRAG & DROP ─────────────────────────────────────────
+function dragStart(e, name) {
+  if (!editMode) { e.preventDefault(); return; }
+  dragSrc = name;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', name);
+  setTimeout(() => {
+    const el = document.querySelector(`.sb-btn[data-nm="${CSS.escape(name)}"]`);
+    if (el) el.classList.add('dragging');
+  }, 0);
+}
+
+function dragEnd(e) {
+  document.querySelectorAll('.sb-btn').forEach(c => c.classList.remove('dragging', 'drag-over'));
+}
+
+function dragOver(e) {
+  if (!editMode) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  e.currentTarget.classList.add('drag-over');
+}
+
+function dragLeave(e) { e.currentTarget.classList.remove('drag-over'); }
+
+function dropOn(e, targetName) {
+  e.preventDefault();
+  e.stopPropagation();
+  document.querySelectorAll('.sb-btn').forEach(c => c.classList.remove('drag-over', 'dragging'));
+  if (!dragSrc || dragSrc === targetName) { dragSrc = null; return; }
+
+  if (curGroup !== 'all') {
+    const grp = (settings.groups || []).find(g => g.id === curGroup);
+    if (!grp) { dragSrc = null; return; }
+    const items = [...grp.items];
+    const si = items.indexOf(dragSrc);
+    const ti = items.indexOf(targetName);
+    if (si < 0 || ti < 0) { dragSrc = null; return; }
+    items.splice(si, 1);
+    items.splice(ti, 0, dragSrc);
+    grp.items = items;
+  } else {
+    if (!settings.order || !settings.order.length) {
+      settings.order = audioFiles.map(f => f.name);
+    }
+    const si = settings.order.indexOf(dragSrc);
+    const ti = settings.order.indexOf(targetName);
+    if (si >= 0) settings.order.splice(si, 1);
+    const newTi = settings.order.indexOf(targetName);
+    settings.order.splice(newTi >= 0 ? newTi : settings.order.length, 0, dragSrc);
+  }
+
+  dragSrc = null;
+  saveSettings();
+  render();
+}
+
+// ── INIT ────────────────────────────────────────────────
+async function init() {
+  await loadSettings();
+  await loadFiles();
+  renderTabs();
+  render();
+}
+init();
+
+setInterval(async () => {
+  const prevCount = audioFiles.length;
+  await loadFiles();
+  if (audioFiles.length !== prevCount) { renderTabs(); render(); }
+}, 5000);
+</script>
+</body>
+</html>

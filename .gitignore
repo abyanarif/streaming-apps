@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.log
+.env
+tiktok_settings.json
+perf_settings.json
+assets/
+.DS_Store
+Thumbs.db

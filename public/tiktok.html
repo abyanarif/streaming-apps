@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TikTok Live — Stream Kit AIO</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#09090d;--panel:#111118;--panel2:#18181f;--ac:#38bdf8;--ac2:#7dd3fc;--ac-dim:rgba(56,189,248,.1);--bd:#1e1e28;--bd2:#2a2a38;--tx:#e4e4f0;--tx2:#6b6b8a;--tx3:#3a3a50;--gn:#22c55e;--r:8px;--rs:5px;}
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;font-family:'Inter',sans-serif;background:var(--bg);color:var(--tx);overflow:hidden;}
+.mono{font-family:'JetBrains Mono',monospace;}
+.shell{display:flex;height:100vh;overflow:hidden;}
+.main-wrap{flex:1;display:flex;flex-direction:column;min-width:0;overflow:hidden;}
+
+#dmask{position:fixed;inset:0;background:rgba(0,0,0,.6);backdrop-filter:blur(3px);z-index:40;display:none;opacity:0;transition:opacity .2s;}
+#dmask.open{display:block;opacity:1;}
+#sidebar{position:fixed;left:0;top:0;bottom:0;width:220px;background:var(--panel);border-right:1px solid var(--bd);display:flex;flex-direction:column;z-index:50;transform:translateX(-100%);transition:transform .25s cubic-bezier(.4,0,.2,1);}
+#sidebar.open{transform:translateX(0);}
+.nav-item{display:flex;align-items:center;gap:11px;padding:10px 18px;color:var(--tx2);font-size:.76rem;font-weight:600;text-decoration:none;transition:all .15s;position:relative;cursor:pointer;}
+.nav-item:hover{color:var(--tx);background:rgba(255,255,255,.03);}
+.nav-item.active{color:var(--ac);}
+.nav-item.active::before{content:'';position:absolute;left:0;top:50%;transform:translateY(-50%);width:3px;height:18px;background:var(--ac);border-radius:0 3px 3px 0;}
+.nav-sep{height:1px;background:var(--bd);margin:6px 16px;}
+
+.topbar{height:52px;background:var(--panel);border-bottom:1px solid var(--bd);display:flex;align-items:center;gap:10px;padding:0 16px;flex-shrink:0;}
+.burger{background:none;border:1px solid var(--bd2);color:var(--tx2);width:32px;height:32px;border-radius:7px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .15s;flex-shrink:0;}
+.burger:hover{border-color:var(--ac);color:var(--ac);}
+.sp{flex:1;}
+.status-pill{display:flex;align-items:center;gap:5px;padding:3px 9px;border-radius:99px;font-size:.58rem;font-weight:700;border:1px solid;letter-spacing:.5px;}
+.sdot{width:5px;height:5px;border-radius:50%;animation:blink 2s infinite;}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
+
+.scroll-area{flex:1;overflow-y:auto;padding:16px;}
+.scroll-area::-webkit-scrollbar{width:4px;}
+.scroll-area::-webkit-scrollbar-thumb{background:var(--bd2);border-radius:4px;}
+
+html,body{background:#070709!important;}
+body::before{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;background:radial-gradient(ellipse 90% 60% at 15% -10%,rgba(232,67,147,.1) 0%,transparent 55%),radial-gradient(ellipse 70% 50% at 85% 110%,rgba(99,102,241,.09) 0%,transparent 55%),radial-gradient(ellipse 50% 40% at 50% 50%,rgba(56,189,248,.04) 0%,transparent 60%);}
+body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.025;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");background-size:180px 180px;}
+.shell,.main-wrap{position:relative;z-index:1;}
+#sidebar{background:rgba(7,7,9,.72)!important;backdrop-filter:blur(24px)!important;-webkit-backdrop-filter:blur(24px)!important;border-right:1px solid rgba(255,255,255,.06)!important;}
+.topbar{background:#09090d!important;border-bottom:1px solid rgba(255,255,255,.06)!important;}
+
+/* Layout */
+.tt-layout{display:grid;grid-template-columns:1fr 360px;gap:14px;min-height:0;}
+@media(max-width:900px){.tt-layout{grid-template-columns:1fr;}}
+.left-col{display:flex;flex-direction:column;gap:12px;min-height:0;overflow-y:auto;padding-right:4px;}
+.left-col::-webkit-scrollbar{width:3px;}
+.left-col::-webkit-scrollbar-thumb{background:var(--bd2);border-radius:3px;}
+
+/* Cards */
+.card{background:var(--panel);border:1px solid var(--bd);border-radius:12px;overflow:hidden;}
+.card-hd{padding:12px 14px;display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;border-bottom:1px solid transparent;transition:background .15s;}
+.card-hd:hover{background:rgba(255,255,255,.02);}
+.card-title{font-size:.72rem;font-weight:700;flex:1;}
+.card-arrow{font-size:.6rem;color:var(--tx3);transition:transform .2s;}
+.card-body{padding:12px 14px 14px;}
+.card-body.collapsed{display:none;}
+
+/* Connect */
+.connect-card{border-color:rgba(232,67,147,.18);}
+.connect-card.connected{border-color:rgba(34,197,94,.22);}
+
+/* Form */
+.inp{background:var(--panel2);border:1px solid var(--bd2);color:var(--tx);border-radius:6px;padding:7px 10px;font-size:.7rem;font-family:'JetBrains Mono',monospace;outline:none;width:100%;transition:border-color .15s;}
+.inp:focus{border-color:var(--ac);}
+select.inp{cursor:pointer;}
+.btn{border:none;padding:8px 14px;border-radius:6px;font-size:.68rem;font-weight:700;cursor:pointer;transition:all .15s;white-space:nowrap;}
+.btn-ac{background:var(--ac);color:#000;}
+.btn-ac:hover{background:var(--ac2);}
+.btn-red{background:rgba(239,68,68,.12);color:#ef4444;border:1px solid rgba(239,68,68,.25);}
+.btn-red:hover{background:rgba(239,68,68,.22);}
+.btn-ghost{background:var(--panel2);color:var(--tx2);border:1px solid var(--bd2);}
+.btn-ghost:hover{border-color:var(--ac);color:var(--ac);}
+.lbl{font-size:.54rem;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--tx3);display:block;margin-bottom:4px;}
+
+/* Mapping table */
+.map-table{width:100%;border-collapse:collapse;}
+.map-table th{text-align:left;font-size:.52rem;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--tx3);padding:6px 4px;}
+.map-row{border-top:1px solid var(--bd);}
+.map-row td{padding:6px 3px;vertical-align:middle;}
+.map-row .inp{font-size:.62rem;padding:5px 7px;}
+
+/* Toggle */
+.tgl{position:relative;width:34px;height:18px;background:#2a2a38;border-radius:9px;cursor:pointer;transition:background .2s;flex-shrink:0;}
+.tgl.on{background:var(--ac);}
+.tgl::after{content:'';position:absolute;width:14px;height:14px;background:#fff;border-radius:50%;top:2px;left:2px;transition:left .2s;}
+.tgl.on::after{left:18px;}
+
+/* Event log */
+.log-card{display:flex;flex-direction:column;max-height:calc(100vh - 90px);position:sticky;top:0;}
+.log-list{flex:1;overflow-y:auto;padding:6px;display:flex;flex-direction:column;gap:3px;min-height:200px;}
+.log-list::-webkit-scrollbar{width:3px;}
+.log-list::-webkit-scrollbar-thumb{background:var(--bd2);border-radius:3px;}
+.log-item{padding:5px 8px;background:rgba(255,255,255,.02);border-radius:5px;font-size:.6rem;line-height:1.5;display:flex;gap:6px;align-items:flex-start;}
+.log-time{color:var(--tx3);font-family:'JetBrains Mono',monospace;font-size:.55rem;white-space:nowrap;flex-shrink:0;}
+.log-user{font-weight:700;color:var(--ac);}
+.log-cmd{color:#22c55e;}
+.log-warn{color:#f59e0b;}
+</style>
+</head>
+<body>
+<div class="shell">
+<div id="dmask" onclick="closeSidebar()"></div>
+<aside id="sidebar"></aside>
+
+<div class="main-wrap">
+  <header class="topbar">
+    <button class="burger" onclick="openSidebar()"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M3 12h18M3 6h18M3 18h18"/></svg></button>
+    <div style="font-size:.82rem;font-weight:800;">TIKTOK <span style="color:#e84393;">LIVE</span></div>
+    <div id="tt-pill" class="status-pill" style="background:rgba(239,68,68,.08);color:#ef4444;border-color:rgba(239,68,68,.18);"><div class="sdot" style="background:#ef4444;"></div>OFFLINE</div>
+    <div class="sp"></div>
+    <div id="tt-viewers" style="font-size:.62rem;color:var(--tx2);display:none;font-weight:600;">&#128065; <span id="tt-vc">0</span> viewers</div>
+  </header>
+
+  <div class="scroll-area">
+    <div class="tt-layout">
+      <!-- LEFT: Settings -->
+      <div class="left-col">
+
+        <!-- CONNECT -->
+        <div class="card connect-card" id="cc">
+          <div style="padding:14px;">
+            <div class="lbl" style="margin-bottom:8px;">Username TikTok</div>
+            <div style="display:flex;gap:8px;">
+              <div style="position:relative;flex:1;"><span style="position:absolute;left:9px;top:50%;transform:translateY(-50%);color:var(--tx3);font-size:.68rem;">@</span><input type="text" id="tt-user" class="inp" placeholder="username" style="padding-left:22px;" onkeydown="if(event.key==='Enter')doConnect()"></div>
+              <button class="btn btn-ac" id="btn-con" onclick="doConnect()">Connect</button>
+              <button class="btn btn-red" id="btn-dis" onclick="doDisconnect()" style="display:none;">Disconnect</button>
+            </div>
+            <div id="tt-err" style="font-size:.58rem;color:#ef4444;margin-top:6px;display:none;"></div>
+            <div id="tt-info" style="font-size:.58rem;color:var(--gn);margin-top:6px;display:none;"></div>
+          </div>
+        </div>
+
+        <!-- CHAT COMMANDS -->
+        <div class="card">
+          <div class="card-hd" onclick="togSec(this)"><span>&#128172;</span><span class="card-title">Chat Commands</span><span class="card-arrow">&#9660;</span></div>
+          <div class="card-body">
+            <div style="font-size:.58rem;color:var(--tx2);margin-bottom:8px;">Viewer ketik perintah di chat (misal <code style="color:var(--ac);">!wkwk</code>) untuk trigger meme/sound di OBS.</div>
+            <table class="map-table"><thead><tr><th>Command</th><th>Aksi</th><th>Target File</th><th></th></tr></thead><tbody id="cmd-rows"></tbody></table>
+            <button class="btn btn-ghost" style="margin-top:8px;width:100%;font-size:.62rem;" onclick="addCmd()">+ Tambah Command</button>
+          </div>
+        </div>
+
+        <!-- GIFT TRIGGERS -->
+        <div class="card">
+          <div class="card-hd" onclick="togSec(this)"><span>&#127873;</span><span class="card-title">Gift Triggers</span><span class="card-arrow">&#9660;</span></div>
+          <div class="card-body">
+            <div style="font-size:.58rem;color:var(--tx2);margin-bottom:8px;">Viewer kirim gift tertentu (misal <b>Rose</b>) akan auto-trigger meme/sound.</div>
+            <table class="map-table"><thead><tr><th>Nama Gift</th><th>Target File</th><th></th></tr></thead><tbody id="gift-rows"></tbody></table>
+            <button class="btn btn-ghost" style="margin-top:8px;width:100%;font-size:.62rem;" onclick="addGift()">+ Tambah Gift Mapping</button>
+          </div>
+        </div>
+
+        <!-- FOLLOW ALERT -->
+        <div class="card">
+          <div class="card-hd" onclick="togSec(this)"><span>&#128100;</span><span class="card-title">Follow Alert</span><span class="card-arrow">&#9660;</span></div>
+          <div class="card-body">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;"><span style="font-size:.62rem;font-weight:600;">Aktif</span><div class="tgl" id="tgl-follow" onclick="this.classList.toggle('on')"></div></div>
+            <div style="margin-bottom:8px;"><label class="lbl">Sound Alert</label><select class="inp" id="follow-snd"><option value="">-- Tidak ada --</option></select></div>
+            <div><label class="lbl">Pesan (gunakan {user})</label><input type="text" class="inp" id="follow-msg" value="Terima kasih {user}!"></div>
+          </div>
+        </div>
+
+        <!-- CHAT OVERLAY OBS -->
+        <div class="card">
+          <div class="card-hd" onclick="togSec(this)"><span>&#128250;</span><span class="card-title">Chat Overlay (OBS)</span><span class="card-arrow">&#9660;</span></div>
+          <div class="card-body">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;"><span style="font-size:.62rem;font-weight:600;">Tampilkan di OBS</span><div class="tgl" id="tgl-chat" onclick="this.classList.toggle('on')"></div></div>
+            <div class="lbl" style="margin-bottom:6px;">Layout Canvas</div>
+            <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;">
+              <button class="btn btn-ghost ch-preset" data-w="1920" data-h="1080" onclick="setCanvasPreset(1920,1080,this)" style="padding:5px 10px;font-size:.58rem;">1920x1080</button>
+              <button class="btn btn-ghost ch-preset" data-w="1280" data-h="720" onclick="setCanvasPreset(1280,720,this)" style="padding:5px 10px;font-size:.58rem;">1280x720</button>
+              <button class="btn btn-ghost ch-preset" data-w="1080" data-h="1920" onclick="setCanvasPreset(1080,1920,this)" style="padding:5px 10px;font-size:.58rem;">1080x1920 (Portrait)</button>
+              <button class="btn btn-ghost ch-preset" data-w="720" data-h="1280" onclick="setCanvasPreset(720,1280,this)" style="padding:5px 10px;font-size:.58rem;">720x1280 (Portrait)</button>
+              <div style="display:flex;align-items:center;gap:4px;">
+                <input type="number" class="inp" id="canvas-cw" value="1920" min="320" max="3840" style="width:60px;font-size:.58rem;padding:5px 6px;" onchange="setCanvasCustom()">
+                <span style="color:var(--tx3);font-size:.6rem;">x</span>
+                <input type="number" class="inp" id="canvas-ch" value="1080" min="320" max="3840" style="width:60px;font-size:.58rem;padding:5px 6px;" onchange="setCanvasCustom()">
+              </div>
+            </div>
+            <div class="lbl" style="margin-bottom:6px;">Posisi &amp; Ukuran (drag untuk geser, resize handle di pojok)</div>
+            <div style="display:flex;justify-content:center;margin-bottom:10px;">
+              <div id="ch-canvas" style="position:relative;width:100%;max-width:100%;background:#0a0a10;border:1px solid var(--bd2);border-radius:6px;overflow:hidden;cursor:default;">
+                <div style="position:absolute;inset:0;opacity:.08;background-image:linear-gradient(rgba(255,255,255,.15) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.15) 1px,transparent 1px);background-size:10% 10%;"></div>
+                <div id="ch-box" style="position:absolute;border:2px solid var(--ac);background:rgba(56,189,248,.08);border-radius:4px;cursor:move;user-select:none;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;">
+                  <div style="padding:2px 4px;font-size:.42rem;color:var(--ac);opacity:.6;line-height:1.3;pointer-events:none;">
+                    <div><b>User1:</b> Hello!</div>
+                    <div><b>User2:</b> Nice stream!</div>
+                    <div><b>User3:</b> Keren banget!</div>
+                  </div>
+                  <div id="ch-resize" style="position:absolute;right:0;bottom:0;width:10px;height:10px;cursor:nwse-resize;background:var(--ac);border-radius:2px 0 3px 0;opacity:.7;"></div>
+                </div>
+                <div id="ch-canvas-label" style="position:absolute;bottom:3px;right:5px;font-size:.45rem;color:var(--tx3);font-family:'JetBrains Mono',monospace;pointer-events:none;">1920 x 1080</div>
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px;margin-bottom:8px;">
+              <div><label class="lbl">X</label><input type="number" class="inp" id="ch-x" value="30" min="0" style="font-size:.6rem;"></div>
+              <div><label class="lbl">Y</label><input type="number" class="inp" id="ch-y" value="720" min="0" style="font-size:.6rem;"></div>
+              <div><label class="lbl">Width</label><input type="number" class="inp" id="ch-w" value="420" min="50" style="font-size:.6rem;"></div>
+              <div><label class="lbl">Height</label><input type="number" class="inp" id="ch-h" value="360" min="50" style="font-size:.6rem;"></div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
+              <div><label class="lbl">Max Pesan</label><input type="number" class="inp" id="ch-max" value="15" min="5" max="50"></div>
+              <div><label class="lbl">Font Size</label><input type="number" class="inp" id="ch-fs" value="14" min="10" max="28"></div>
+              <div><label class="lbl">Opacity (<span id="ch-op-val">0.85</span>)</label><input type="range" id="ch-op" min="0.3" max="1" step="0.05" value="0.85" style="width:100%;accent-color:var(--ac);margin-top:4px;" oninput="document.getElementById('ch-op-val').textContent=this.value"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SPAM GUARD -->
+        <div class="card">
+          <div class="card-hd" onclick="togSec(this)"><span>&#128737;</span><span class="card-title">Spam Guard</span><span class="card-arrow">&#9660;</span></div>
+          <div class="card-body">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;"><span style="font-size:.62rem;font-weight:600;">Aktif</span><div class="tgl on" id="tgl-spam" onclick="this.classList.toggle('on')"></div></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <div><label class="lbl">Cooldown (detik)</label><input type="number" class="inp" id="sp-cd" value="5" min="1" max="60"></div>
+              <div><label class="lbl">Max trigger / menit</label><input type="number" class="inp" id="sp-mx" value="10" min="1" max="100"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- IN-GAME OVERLAY -->
+        <div class="card">
+          <div class="card-hd" onclick="togSec(this)"><span>&#127918;</span><span class="card-title">In-Game Chat Overlay</span><span class="card-arrow">&#9660;</span></div>
+          <div class="card-body">
+            <div style="font-size:.58rem;color:var(--tx2);margin-bottom:8px;">Overlay transparan di atas game — lihat chat TikTok tanpa monitor ke-2.<br>Shortcut: <kbd style="background:var(--panel2);border:1px solid var(--bd2);padding:1px 5px;border-radius:3px;font-size:.56rem;color:var(--ac);">Ctrl+Shift+O</kbd> toggle on/off &nbsp;|&nbsp; <kbd style="background:var(--panel2);border:1px solid var(--bd2);padding:1px 5px;border-radius:3px;font-size:.56rem;color:#f59e0b;">Ctrl+Shift+P</kbd> toggle edit mode (drag/resize)</div>
+            <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;">
+              <button class="btn btn-ac" style="padding:6px 12px;font-size:.6rem;" onclick="toggleIGOverlay()">Toggle Overlay (Ctrl+Shift+O)</button>
+              <button class="btn btn-ghost" style="padding:6px 12px;font-size:.6rem;border-color:rgba(245,158,11,.3);color:#f59e0b;" onclick="toggleIGEditMode()">Edit Mode — Drag &amp; Resize (Ctrl+Shift+P)</button>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <div><label class="lbl">Opacity (<span id="ig-op-val">0.7</span>)</label><input type="range" id="ig-op" min="0.3" max="1" step="0.05" value="0.7" style="width:100%;accent-color:var(--ac);" oninput="document.getElementById('ig-op-val').textContent=this.value"></div>
+              <div><label class="lbl">Font Size</label><input type="number" class="inp" id="ig-fs" value="14" min="10" max="28"></div>
+            </div>
+          </div>
+        </div>
+
+        <button class="btn btn-ac" style="width:100%;padding:12px;font-size:.74rem;" onclick="saveAll()">&#128190; Simpan Semua Settings</button>
+      </div>
+
+      <!-- RIGHT: Event Log -->
+      <div class="card log-card">
+        <div style="padding:12px 14px;border-bottom:1px solid var(--bd);display:flex;align-items:center;gap:8px;">
+          <span>&#128225;</span><span style="font-size:.72rem;font-weight:700;flex:1;">Event Log</span>
+          <button class="btn btn-ghost" style="padding:3px 8px;font-size:.55rem;" onclick="clearLog()">Clear</button>
+        </div>
+        <div class="log-list" id="log-list">
+          <div id="log-empty" style="text-align:center;padding:40px 10px;color:var(--tx3);font-size:.62rem;line-height:1.6;">Belum ada event.<br>Connect ke TikTok Live dulu.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/ksk-ui.js"></script>
+<script>
+const socket = io();
+let S = {}; // settings
+let media = [];
+
+(async()=>{
+  KSK.init('tiktok');
+  await Promise.all([loadMedia(), loadSettings()]);
+  applyUI();
+  loadStatus();
+})();
+
+socket.on('tiktok-status', d => updateStatus(d));
+socket.on('tiktok-chat', d => addLog('\u{1F4AC}', d.user, d.comment));
+socket.on('tiktok-gift', d => {
+  const end = d.repeatCount>1 && !d.repeatEnd ? ' (streak...)' : '';
+  addLog('\u{1F381}', d.user, `sent ${d.giftName} x${d.repeatCount}${end}`, 'log-warn');
+});
+socket.on('tiktok-follow', d => addLog('\u{2795}', d.user, 'followed!', 'log-cmd'));
+socket.on('tiktok-like', d => addLog('\u{2764}', d.user, `liked (${d.likeCount})`));
+socket.on('tiktok-viewers', d => { document.getElementById('tt-vc').textContent=d.count; });
+socket.on('tiktok-error', d => addLog('\u{26A0}', 'Error', d.message, 'log-warn'));
+socket.on('tiktok-cmd-triggered', d => addLog('\u{1F3AF}', d.user, `${d.command} \u2192 ${d.target}`, 'log-cmd'));
+socket.on('tiktok-spam-blocked', d => addLog('\u{1F6E1}', d.user, `blocked (spam)`));
+
+async function loadMedia(){
+  try{ const r=await fetch('/api/media'); media=await r.json(); }catch{}
+}
+async function loadSettings(){
+  try{ const r=await fetch('/api/tiktok/settings'); S=await r.json(); }catch{}
+}
+async function loadStatus(){
+  try{
+    const r=await fetch('/api/tiktok/status'); const d=await r.json();
+    updateStatus(d);
+    if(d.username) document.getElementById('tt-user').value=d.username;
+  }catch{}
+}
+
+function applyUI(){
+  document.getElementById('tt-user').value=S.username||'';
+  // Follow
+  setTgl('tgl-follow', S.followAlert?.enabled);
+  document.getElementById('follow-msg').value=S.followAlert?.message||'Terima kasih {user}!';
+  populateFollowSound();
+  // Chat overlay
+  setTgl('tgl-chat', S.chatOverlay?.enabled!==false);
+  document.getElementById('ch-max').value=S.chatOverlay?.maxMessages||15;
+  document.getElementById('ch-fs').value=S.chatOverlay?.fontSize||14;
+  document.getElementById('ch-op').value=S.chatOverlay?.opacity||0.85;
+  document.getElementById('ch-op-val').textContent=S.chatOverlay?.opacity||0.85;
+  initChatPos();
+  // Spam
+  setTgl('tgl-spam', S.spamGuard?.enabled!==false);
+  document.getElementById('sp-cd').value=Math.round((S.spamGuard?.cooldownMs||5000)/1000);
+  document.getElementById('sp-mx').value=S.spamGuard?.maxPerMinute||10;
+  // In-game
+  document.getElementById('ig-op').value=S.inGameOverlay?.opacity||0.7;
+  document.getElementById('ig-op-val').textContent=S.inGameOverlay?.opacity||0.7;
+  document.getElementById('ig-fs').value=S.inGameOverlay?.fontSize||14;
+  // Mappings
+  renderCmds(); renderGifts();
+}
+
+function populateFollowSound(){
+  const sel=document.getElementById('follow-snd');
+  const cur=S.followAlert?.sound||'';
+  sel.innerHTML='<option value="">-- Tidak ada --</option>'+media.map(f=>`<option value="${esc(f.name)}"${f.name===cur?' selected':''}>${esc(f.name)}</option>`).join('');
+}
+
+function mOpts(selected){
+  return '<option value="">-- Pilih --</option>'+media.map(f=>`<option value="${esc(f.name)}"${f.name===selected?' selected':''}>${esc(f.name)}</option>`).join('');
+}
+
+function renderCmds(){
+  const cmds=S.commands||{};
+  document.getElementById('cmd-rows').innerHTML=Object.entries(cmds).map(([k,v])=>{
+    const isR=v.action==='random_meme';
+    return `<tr class="map-row"><td><input class="inp ck" value="${esc(k)}" style="width:70px;"></td><td><select class="inp ca" onchange="this.closest('tr').querySelector('.ct').disabled=this.value==='random_meme'"><option value="trigger"${!isR?' selected':''}>Trigger</option><option value="random_meme"${isR?' selected':''}>Random</option></select></td><td><select class="inp ct"${isR?' disabled':''}>${mOpts(v.target)}</select></td><td><button class="btn btn-red" style="padding:3px 7px;" onclick="this.closest('tr').remove()">\u2715</button></td></tr>`;
+  }).join('');
+}
+
+function renderGifts(){
+  const gifts=S.gifts||{};
+  document.getElementById('gift-rows').innerHTML=Object.entries(gifts).map(([k,v])=>`<tr class="map-row"><td><input class="inp gn" value="${esc(k)}" style="width:100px;"></td><td><select class="inp gt">${mOpts(v.target)}</select></td><td><button class="btn btn-red" style="padding:3px 7px;" onclick="this.closest('tr').remove()">\u2715</button></td></tr>`).join('');
+}
+
+function addCmd(){
+  const tr=document.createElement('tr'); tr.className='map-row';
+  tr.innerHTML=`<td><input class="inp ck" value="!new" style="width:70px;"></td><td><select class="inp ca" onchange="this.closest('tr').querySelector('.ct').disabled=this.value==='random_meme'"><option value="trigger">Trigger</option><option value="random_meme">Random</option></select></td><td><select class="inp ct">${mOpts('')}</select></td><td><button class="btn btn-red" style="padding:3px 7px;" onclick="this.closest('tr').remove()">\u2715</button></td>`;
+  document.getElementById('cmd-rows').appendChild(tr);
+}
+
+function addGift(){
+  const tr=document.createElement('tr'); tr.className='map-row';
+  tr.innerHTML=`<td><input class="inp gn" value="" placeholder="Rose" style="width:100px;"></td><td><select class="inp gt">${mOpts('')}</select></td><td><button class="btn btn-red" style="padding:3px 7px;" onclick="this.closest('tr').remove()">\u2715</button></td>`;
+  document.getElementById('gift-rows').appendChild(tr);
+}
+
+function collectAll(){
+  const cmds={};
+  document.querySelectorAll('#cmd-rows .map-row').forEach(tr=>{
+    const k=tr.querySelector('.ck').value.trim();
+    if(k) cmds[k]={action:tr.querySelector('.ca').value, target:tr.querySelector('.ct').value};
+  });
+  const gifts={};
+  document.querySelectorAll('#gift-rows .map-row').forEach(tr=>{
+    const n=tr.querySelector('.gn').value.trim();
+    if(n) gifts[n]={action:'trigger', target:tr.querySelector('.gt').value};
+  });
+  return {
+    username:document.getElementById('tt-user').value.trim(),
+    autoConnect:false,
+    commands:cmds, gifts:gifts,
+    followAlert:{enabled:isTgl('tgl-follow'), sound:document.getElementById('follow-snd').value, message:document.getElementById('follow-msg').value, animation:'pop'},
+    chatOverlay:{enabled:isTgl('tgl-chat'), canvasW:obsW, canvasH:obsH, x:Math.round(chPos.x), y:Math.round(chPos.y), w:Math.round(chPos.w), h:Math.round(chPos.h), maxMessages:+document.getElementById('ch-max').value||15, fontSize:+document.getElementById('ch-fs').value||14, opacity:+document.getElementById('ch-op').value||0.85},
+    spamGuard:{enabled:isTgl('tgl-spam'), cooldownMs:(+document.getElementById('sp-cd').value||5)*1000, maxPerMinute:+document.getElementById('sp-mx').value||10},
+    inGameOverlay:{...S.inGameOverlay, enabled:S.inGameOverlay?.enabled||false, opacity:+document.getElementById('ig-op').value||0.7, fontSize:+document.getElementById('ig-fs').value||14}
+  };
+}
+
+async function saveAll(){
+  const data=collectAll();
+  try{
+    const r=await fetch('/api/tiktok/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+    const d=await r.json();
+    if(d.ok){ toast('Settings tersimpan!'); S=data; } else toast('Gagal menyimpan!');
+  }catch(e){ toast('Error: '+e.message); }
+}
+
+async function doConnect(){
+  const user=document.getElementById('tt-user').value.trim();
+  if(!user){ showErr('Username tidak boleh kosong!'); return; }
+  const btn=document.getElementById('btn-con');
+  btn.disabled=true; btn.textContent='Connecting...';
+  hideErr();
+  try{
+    const r=await fetch('/api/tiktok/connect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:user})});
+    const d=await r.json();
+    if(d.ok){ showInfo(`Connected! Room: ${d.roomId} \u00b7 Viewers: ${d.viewers}`); addLog('\u2705','System',`Connected to @${user}`,'log-cmd'); }
+    else showErr(d.error||'Gagal connect. Pastikan user sedang LIVE.');
+  }catch(e){ showErr(e.message); }
+  btn.disabled=false; btn.textContent='Connect';
+}
+
+async function doDisconnect(){
+  try{await fetch('/api/tiktok/disconnect',{method:'POST'});}catch{}
+  addLog('\u{1F50C}','System','Disconnected');
+}
+
+function updateStatus(d){
+  const pill=document.getElementById('tt-pill'), bc=document.getElementById('btn-con'), bd=document.getElementById('btn-dis'), vw=document.getElementById('tt-viewers'), cc=document.getElementById('cc');
+  if(d.connected){
+    pill.innerHTML='<div class="sdot" style="background:#22c55e;"></div>LIVE';
+    pill.style.cssText='display:flex;align-items:center;gap:5px;padding:3px 9px;border-radius:99px;font-size:.58rem;font-weight:700;letter-spacing:.5px;background:rgba(34,197,94,.08);color:#22c55e;border:1px solid rgba(34,197,94,.18);';
+    bc.style.display='none'; bd.style.display=''; vw.style.display=''; cc.classList.add('connected');
+  } else {
+    pill.innerHTML='<div class="sdot" style="background:#ef4444;"></div>OFFLINE';
+    pill.style.cssText='display:flex;align-items:center;gap:5px;padding:3px 9px;border-radius:99px;font-size:.58rem;font-weight:700;letter-spacing:.5px;background:rgba(239,68,68,.08);color:#ef4444;border:1px solid rgba(239,68,68,.18);';
+    bc.style.display=''; bd.style.display='none'; vw.style.display='none'; cc.classList.remove('connected');
+    if(d.reason==='stream_ended') addLog('\u{1F4E1}','System','Stream ended','log-warn');
+  }
+  if(d.viewers!==undefined) document.getElementById('tt-vc').textContent=d.viewers;
+}
+
+// UI helpers
+function togSec(hd){ const b=hd.nextElementSibling; b.classList.toggle('collapsed'); hd.querySelector('.card-arrow').textContent=b.classList.contains('collapsed')?'\u25B6':'\u25BC'; }
+function setTgl(id,v){ const e=document.getElementById(id); if(v) e.classList.add('on'); else e.classList.remove('on'); }
+function isTgl(id){ return document.getElementById(id).classList.contains('on'); }
+function showErr(m){ const e=document.getElementById('tt-err'); e.textContent=m; e.style.display='block'; document.getElementById('tt-info').style.display='none'; }
+function hideErr(){ document.getElementById('tt-err').style.display='none'; }
+function showInfo(m){ const e=document.getElementById('tt-info'); e.textContent=m; e.style.display='block'; document.getElementById('tt-err').style.display='none'; }
+
+let logN=0;
+function addLog(icon,user,text,cls){
+  const list=document.getElementById('log-list');
+  const empty=document.getElementById('log-empty');
+  if(empty) empty.remove();
+  logN++;
+  const t=new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const d=document.createElement('div'); d.className='log-item';
+  d.innerHTML=`<span class="log-time">${t}</span><span>${icon}</span><span${cls?' class="'+cls+'"':''}><b class="log-user">${esc(user)}</b> ${esc(text)}</span>`;
+  list.appendChild(d);
+  while(list.children.length>200) list.removeChild(list.firstChild);
+  list.scrollTop=list.scrollHeight;
+}
+function clearLog(){ document.getElementById('log-list').innerHTML='<div id="log-empty" style="text-align:center;padding:40px 10px;color:var(--tx3);font-size:.62rem;">Log cleared.</div>'; logN=0; }
+
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function toast(m){ const t=document.createElement('div'); t.textContent=m; t.style.cssText='position:fixed;bottom:20px;right:20px;background:var(--ac);color:#000;font-size:.7rem;font-weight:700;padding:7px 14px;border-radius:8px;z-index:999;'; document.body.appendChild(t); setTimeout(()=>t.remove(),1500); }
+function openSidebar(){document.getElementById('sidebar').classList.add('open');document.getElementById('dmask').classList.add('open');}
+function closeSidebar(){document.getElementById('sidebar').classList.remove('open');document.getElementById('dmask').classList.remove('open');}
+
+// ── CHAT OVERLAY DRAG POSITION ───────────────────
+let obsW=1920, obsH=1080;
+const chCanvas=document.getElementById('ch-canvas');
+const chBox=document.getElementById('ch-box');
+const chResize=document.getElementById('ch-resize');
+let chPos={x:30,y:720,w:420,h:360};
+
+function updateCanvasAspect(){
+  const maxW=chCanvas.parentElement.clientWidth;
+  const isPortrait=obsH>obsW;
+  if(isPortrait){
+    const h=Math.min(400, maxW*(obsH/obsW));
+    chCanvas.style.width=(h*(obsW/obsH))+'px';
+    chCanvas.style.height=h+'px';
+  } else {
+    chCanvas.style.width='100%';
+    chCanvas.style.height='auto';
+    chCanvas.style.aspectRatio=obsW+'/'+obsH;
+  }
+  document.getElementById('ch-canvas-label').textContent=obsW+' x '+obsH;
+  document.getElementById('canvas-cw').value=obsW;
+  document.getElementById('canvas-ch').value=obsH;
+  document.querySelectorAll('.ch-preset').forEach(b=>{
+    const active=+b.dataset.w===obsW&&+b.dataset.h===obsH;
+    b.style.background=active?'var(--ac)':'';
+    b.style.color=active?'#000':'';
+    b.style.borderColor=active?'var(--ac)':'';
+  });
+  syncBoxFromPos();
+}
+
+function setCanvasPreset(w,h,btn){
+  obsW=w; obsH=h;
+  clampPosToCanvas();
+  updateCanvasAspect();
+}
+
+function setCanvasCustom(){
+  const w=Math.max(320,Math.min(3840,+document.getElementById('canvas-cw').value||1920));
+  const h=Math.max(320,Math.min(3840,+document.getElementById('canvas-ch').value||1080));
+  obsW=w; obsH=h;
+  clampPosToCanvas();
+  updateCanvasAspect();
+}
+
+function clampPosToCanvas(){
+  chPos.w=Math.min(chPos.w, obsW);
+  chPos.h=Math.min(chPos.h, obsH);
+  chPos.x=Math.max(0,Math.min(obsW-chPos.w, chPos.x));
+  chPos.y=Math.max(0,Math.min(obsH-chPos.h, chPos.y));
+  syncInputsFromPos();
+}
+
+function canvasScale(){ return chCanvas.clientWidth/obsW; }
+
+function syncBoxFromPos(){
+  const s=canvasScale();
+  chBox.style.left=(chPos.x*s)+'px';
+  chBox.style.top=(chPos.y*s)+'px';
+  chBox.style.width=(chPos.w*s)+'px';
+  chBox.style.height=(chPos.h*s)+'px';
+}
+
+function syncInputsFromPos(){
+  document.getElementById('ch-x').value=Math.round(chPos.x);
+  document.getElementById('ch-y').value=Math.round(chPos.y);
+  document.getElementById('ch-w').value=Math.round(chPos.w);
+  document.getElementById('ch-h').value=Math.round(chPos.h);
+}
+
+function syncPosFromInputs(){
+  chPos.x=Math.max(0,Math.min(obsW-50, +document.getElementById('ch-x').value||0));
+  chPos.y=Math.max(0,Math.min(obsH-50, +document.getElementById('ch-y').value||0));
+  chPos.w=Math.max(50,Math.min(obsW, +document.getElementById('ch-w').value||420));
+  chPos.h=Math.max(50,Math.min(obsH, +document.getElementById('ch-h').value||360));
+  syncBoxFromPos();
+}
+
+['ch-x','ch-y','ch-w','ch-h'].forEach(id=>{
+  document.getElementById(id).addEventListener('input', syncPosFromInputs);
+});
+
+let dragMode=null, dragStartX, dragStartY, dragOrigX, dragOrigY, dragOrigW, dragOrigH;
+
+chBox.addEventListener('mousedown', e=>{
+  if(e.target===chResize) return;
+  dragMode='move';
+  dragStartX=e.clientX; dragStartY=e.clientY;
+  dragOrigX=chPos.x; dragOrigY=chPos.y;
+  e.preventDefault();
+});
+
+chResize.addEventListener('mousedown', e=>{
+  dragMode='resize';
+  dragStartX=e.clientX; dragStartY=e.clientY;
+  dragOrigW=chPos.w; dragOrigH=chPos.h;
+  e.preventDefault();
+});
+
+document.addEventListener('mousemove', e=>{
+  if(!dragMode) return;
+  const s=canvasScale();
+  const dx=(e.clientX-dragStartX)/s;
+  const dy=(e.clientY-dragStartY)/s;
+  if(dragMode==='move'){
+    chPos.x=Math.max(0,Math.min(obsW-chPos.w, dragOrigX+dx));
+    chPos.y=Math.max(0,Math.min(obsH-chPos.h, dragOrigY+dy));
+  } else {
+    chPos.w=Math.max(50,Math.min(obsW-chPos.x, dragOrigW+dx));
+    chPos.h=Math.max(50,Math.min(obsH-chPos.y, dragOrigH+dy));
+  }
+  syncBoxFromPos();
+  syncInputsFromPos();
+});
+
+document.addEventListener('mouseup', ()=>{ dragMode=null; });
+
+function initChatPos(){
+  const co=S.chatOverlay||{};
+  if(co.canvasW) obsW=co.canvasW;
+  if(co.canvasH) obsH=co.canvasH;
+  if(co.x!==undefined){
+    chPos={x:co.x, y:co.y, w:co.w||420, h:co.h||360};
+  } else {
+    const p=co.position||'bottom-left';
+    const defW=420, defH=360;
+    if(p==='bottom-left') chPos={x:30,y:obsH-defH-30,w:defW,h:defH};
+    else if(p==='bottom-right') chPos={x:obsW-defW-30,y:obsH-defH-30,w:defW,h:defH};
+    else if(p==='top-left') chPos={x:30,y:30,w:defW,h:defH};
+    else if(p==='top-right') chPos={x:obsW-defW-30,y:30,w:defW,h:defH};
+  }
+  updateCanvasAspect();
+  syncInputsFromPos();
+}
+
+function toggleIGOverlay(){
+  if(window.kskElectron&&window.kskElectron.toggleOverlay){
+    window.kskElectron.toggleOverlay();
+    toast('Overlay toggled!');
+  } else {
+    toast('Hanya tersedia di mode Electron. Gunakan Ctrl+Shift+O.');
+  }
+}
+
+function toggleIGEditMode(){
+  if(window.kskElectron&&window.kskElectron.toggleOverlayEdit){
+    window.kskElectron.toggleOverlayEdit();
+    toast('Edit mode toggled! Drag & resize overlay di layar.');
+  } else {
+    toast('Hanya tersedia di mode Electron. Gunakan Ctrl+Shift+P.');
+  }
+}
+</script>
+</body>
+</html>

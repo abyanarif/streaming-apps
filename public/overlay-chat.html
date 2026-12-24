@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>TikTok Chat Overlay</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{width:100%;height:100%;background:transparent;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;-webkit-app-region:drag;}
+#chat{position:fixed;bottom:0;left:0;right:0;top:0;display:flex;flex-direction:column;justify-content:flex-end;padding:10px;overflow:hidden;}
+.msg{padding:4px 10px;margin-bottom:3px;background:rgba(0,0,0,.5);border-radius:6px;color:#fff;font-size:13px;line-height:1.4;animation:fadeIn .3s ease;max-width:100%;word-wrap:break-word;-webkit-app-region:no-drag;}
+.msg b{color:#38bdf8;margin-right:5px;}
+.msg.follow{background:rgba(34,197,94,.2);border-left:3px solid #22c55e;}
+.msg.gift{background:rgba(245,158,11,.15);border-left:3px solid #f59e0b;}
+.msg.alert{background:rgba(232,67,147,.15);border-left:3px solid #e84393;}
+@keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+#header{position:fixed;top:0;left:0;right:0;padding:4px 8px;background:rgba(0,0,0,.3);font-size:10px;color:rgba(255,255,255,.4);display:flex;align-items:center;gap:6px;-webkit-app-region:drag;}
+#header .dot{width:5px;height:5px;border-radius:50%;background:#ef4444;}
+#header .dot.on{background:#22c55e;animation:blink 2s infinite;}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.4}}
+body.edit-mode{border:2px solid #f59e0b!important;background:rgba(245,158,11,.04)!important;}
+body.edit-mode #header{background:rgba(245,158,11,.5);color:#fff;cursor:move;-webkit-app-region:drag;}
+body.edit-mode #edit-badge{display:flex!important;}
+#edit-badge{display:none;align-items:center;gap:4px;margin-left:auto;background:rgba(0,0,0,.4);padding:2px 6px;border-radius:3px;font-size:9px;color:#f59e0b;font-weight:700;-webkit-app-region:no-drag;}
+#resize-handle{display:none;position:fixed;right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;-webkit-app-region:no-drag;z-index:100;}
+#resize-handle::after{content:'';position:absolute;right:2px;bottom:2px;width:8px;height:8px;border-right:2px solid #f59e0b;border-bottom:2px solid #f59e0b;}
+body.edit-mode #resize-handle{display:block;}
+</style>
+</head>
+<body>
+<div id="header"><div class="dot" id="sdot"></div><span id="htext">TikTok Chat — Disconnected</span><span id="edit-badge">EDIT MODE — Ctrl+Shift+P to exit</span></div>
+<div id="chat"></div>
+<div id="resize-handle"></div>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket=io();
+const chat=document.getElementById('chat');
+let maxMsg=30, fontSize=13, opacity=0.7;
+
+(async()=>{
+  try{
+    const r=await fetch('/api/tiktok/settings');
+    const s=await r.json();
+    if(s.inGameOverlay){
+      fontSize=s.inGameOverlay.fontSize||13;
+      opacity=s.inGameOverlay.opacity||0.7;
+    }
+    document.body.style.opacity=opacity;
+    document.querySelectorAll('.msg').forEach(m=>m.style.fontSize=fontSize+'px');
+  }catch{}
+  try{
+    const r=await fetch('/api/tiktok/status');
+    const d=await r.json();
+    updateHeader(d.connected, d.username);
+  }catch{}
+})();
+
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+function addMsg(html, cls){
+  const d=document.createElement('div');
+  d.className='msg'+(cls?' '+cls:'');
+  d.innerHTML=html;
+  d.style.fontSize=fontSize+'px';
+  chat.appendChild(d);
+  while(chat.children.length>maxMsg) chat.removeChild(chat.firstChild);
+}
+
+function updateHeader(connected, username){
+  const dot=document.getElementById('sdot');
+  const txt=document.getElementById('htext');
+  if(connected){
+    dot.classList.add('on');
+    txt.textContent='TikTok Chat — @'+(username||'');
+  } else {
+    dot.classList.remove('on');
+    txt.textContent='TikTok Chat — Disconnected';
+  }
+}
+
+socket.on('tiktok-chat', d=>{
+  addMsg('<b>'+esc(d.user)+'</b> '+esc(d.comment));
+});
+socket.on('tiktok-gift', d=>{
+  if(d.repeatCount>1 && !d.repeatEnd) return;
+  addMsg('\u{1F381} <b>'+esc(d.user)+'</b> sent '+esc(d.giftName)+' x'+d.repeatCount, 'gift');
+});
+socket.on('tiktok-follow', d=>{
+  addMsg('\u{2B50} <b>'+esc(d.user)+'</b> followed!', 'follow');
+});
+socket.on('tiktok-follow-alert', d=>{
+  addMsg('\u{1F389} '+esc(d.message), 'alert');
+});
+socket.on('tiktok-status', d=>updateHeader(d.connected, d.username));
+socket.on('tiktok-viewers', d=>{
+  document.getElementById('htext').textContent='TikTok Chat — '+d.count+' viewers';
+});
+
+socket.on('tiktok-settings-updated', cfg=>{
+  const ig=cfg.inGameOverlay||{};
+  fontSize=ig.fontSize||13;
+  opacity=ig.opacity||0.7;
+  document.body.style.opacity=opacity;
+  document.querySelectorAll('.msg').forEach(m=>m.style.fontSize=fontSize+'px');
+  if(window.kskElectron&&window.kskElectron.setOverlayBounds){
+    window.kskElectron.setOverlayBounds({x:ig.x||30, y:ig.y||30, width:ig.width||380, height:ig.height||450});
+  }
+});
+
+if(window.kskElectron&&window.kskElectron.onOverlayEditMode){
+  window.kskElectron.onOverlayEditMode(editing=>{
+    if(editing){
+      document.body.classList.add('edit-mode');
+    } else {
+      document.body.classList.remove('edit-mode');
+    }
+  });
+}
+</script>
+</body>
+</html>
