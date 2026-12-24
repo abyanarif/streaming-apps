@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>OBS Alerts Overlay</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{width:100%;height:100%;background:transparent;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;}
+#alerts{position:fixed;top:0;left:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;pointer-events:none;}
+
+.alert-box{
+  display:inline-flex;flex-direction:column;align-items:center;gap:8px;
+  padding:24px 48px;border-radius:16px;
+  background:rgba(0,0,0,.85);
+  border:2px solid;
+  animation:alertIn .5s cubic-bezier(.34,1.56,.64,1) forwards;
+  text-align:center;
+}
+.alert-box.gift{border-color:#f59e0b;box-shadow:0 0 40px rgba(245,158,11,.3);}
+.alert-box.follow{border-color:#22c55e;box-shadow:0 0 40px rgba(34,197,94,.3);}
+
+.alert-icon{font-size:40px;}
+.alert-title{font-size:14px;font-weight:700;color:rgba(255,255,255,.6);text-transform:uppercase;letter-spacing:2px;}
+.alert-text{font-size:22px;font-weight:800;color:#fff;}
+.alert-sub{font-size:14px;color:rgba(255,255,255,.5);}
+
+@keyframes alertIn{from{opacity:0;transform:scale(.3) translateY(20px)}to{opacity:1;transform:scale(1) translateY(0)}}
+@keyframes alertOut{from{opacity:1;transform:scale(1)}to{opacity:0;transform:scale(.5) translateY(-20px)}}
+</style>
+</head>
+<body>
+<div id="alerts"></div>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket=io();
+const el=document.getElementById('alerts');
+let hideTimer=null;
+
+function showAlert(type, icon, title, text, sub){
+  clearTimeout(hideTimer);
+  el.innerHTML='';
+  const box=document.createElement('div');
+  box.className='alert-box '+type;
+  box.innerHTML=
+    '<div class="alert-icon">'+icon+'</div>'+
+    '<div class="alert-title">'+esc(title)+'</div>'+
+    '<div class="alert-text">'+esc(text)+'</div>'+
+    (sub?'<div class="alert-sub">'+esc(sub)+'</div>':'');
+  el.appendChild(box);
+
+  hideTimer=setTimeout(()=>{
+    box.style.animation='alertOut .4s ease forwards';
+    setTimeout(()=>{el.innerHTML='';},450);
+  },5000);
+}
+
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+socket.on('tiktok-follow-alert',d=>{
+  showAlert('follow','\u2B50','New Follower', d.user||'Someone', d.message||'joined the stream!');
+});
+
+socket.on('tiktok-gift',d=>{
+  if(d.repeatCount>1&&!d.repeatEnd) return;
+  showAlert('gift','\uD83C\uDF81','Gift Received', d.user+' sent '+d.giftName, 'x'+d.repeatCount);
+});
+</script>
+</body>
+</html>

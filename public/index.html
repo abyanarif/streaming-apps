@@ -185,7 +185,28 @@ input:checked+.perf-slider::before{transform:translateX(16px);}
     <div class="status-pill"><div class="sdot"></div>RUNNING</div>
     <div class="sp"></div>
     <div class="url-chip"><code id="url-disp">localhost:3000</code><button class="copy-btn" onclick="copyUrl()" title="Copy URL"><svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button></div>
-    <button onclick="copyObsUrl()" id="obs-topbar-btn" title="Copy OBS Overlay URL" style="background:rgba(56,189,248,.06);border:1px solid rgba(56,189,248,.18);color:var(--ac);height:32px;border-radius:7px;cursor:pointer;display:flex;align-items:center;gap:5px;padding:0 10px;transition:all .15s;flex-shrink:0;font-size:.58rem;font-weight:700;font-family:'Inter',sans-serif;" onmouseover="this.style.background='rgba(56,189,248,.14)';this.style.borderColor='rgba(56,189,248,.4)'" onmouseout="this.style.background='rgba(56,189,248,.06)';this.style.borderColor='rgba(56,189,248,.18)'"><svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="23 7 16 12 23 17 23 7"/><rect width="15" height="14" x="1" y="5" rx="2" ry="2"/></svg><span class="obs-label">OBS URL</span></button>
+    <div style="position:relative;" id="obs-dropdown-wrap">
+      <button onclick="toggleObsDropdown()" id="obs-topbar-btn" title="OBS Browser Source URLs" style="background:rgba(56,189,248,.06);border:1px solid rgba(56,189,248,.18);color:var(--ac);height:32px;border-radius:7px;cursor:pointer;display:flex;align-items:center;gap:5px;padding:0 10px;transition:all .15s;flex-shrink:0;font-size:.58rem;font-weight:700;font-family:'Inter',sans-serif;" onmouseover="this.style.background='rgba(56,189,248,.14)';this.style.borderColor='rgba(56,189,248,.4)'" onmouseout="this.style.background='rgba(56,189,248,.06)';this.style.borderColor='rgba(56,189,248,.18)'"><svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="23 7 16 12 23 17 23 7"/><rect width="15" height="14" x="1" y="5" rx="2" ry="2"/></svg><span class="obs-label">OBS URL</span><svg width="10" height="10" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" style="margin-left:2px;"><path d="M6 9l6 6 6-6"/></svg></button>
+      <div id="obs-dropdown" style="display:none;position:absolute;top:38px;right:0;background:var(--panel);border:1px solid var(--bd2);border-radius:10px;padding:6px;width:260px;z-index:60;box-shadow:0 12px 40px rgba(0,0,0,.5);">
+        <div onclick="copyObsSrc('obs.html','Meme Overlay')" style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:7px;cursor:pointer;transition:background .12s;" onmouseover="this.style.background='rgba(255,255,255,.04)'" onmouseout="this.style.background=''">
+          <div style="width:28px;height:28px;border-radius:6px;background:rgba(56,189,248,.1);display:flex;align-items:center;justify-content:center;font-size:.8rem;flex-shrink:0;">🎭</div>
+          <div style="flex:1;min-width:0;"><div style="font-size:.64rem;font-weight:700;color:var(--tx);">Meme Overlay</div><div style="font-size:.5rem;color:var(--tx3);margin-top:1px;">/obs.html — animasi & video meme</div></div>
+          <svg width="12" height="12" fill="none" stroke="var(--tx3)" stroke-width="2" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+        </div>
+        <div onclick="copyObsSrc('obs-chat.html','Chat Overlay')" style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:7px;cursor:pointer;transition:background .12s;" onmouseover="this.style.background='rgba(255,255,255,.04)'" onmouseout="this.style.background=''">
+          <div style="width:28px;height:28px;border-radius:6px;background:rgba(56,189,248,.1);display:flex;align-items:center;justify-content:center;font-size:.8rem;flex-shrink:0;">💬</div>
+          <div style="flex:1;min-width:0;"><div style="font-size:.64rem;font-weight:700;color:var(--tx);">Chat Overlay</div><div style="font-size:.5rem;color:var(--tx3);margin-top:1px;">/obs-chat.html — chat TikTok Live</div></div>
+          <svg width="12" height="12" fill="none" stroke="var(--tx3)" stroke-width="2" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+        </div>
+        <div onclick="copyObsSrc('obs-alerts.html','Alerts Overlay')" style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:7px;cursor:pointer;transition:background .12s;" onmouseover="this.style.background='rgba(255,255,255,.04)'" onmouseout="this.style.background=''">
+          <div style="width:28px;height:28px;border-radius:6px;background:rgba(245,158,11,.1);display:flex;align-items:center;justify-content:center;font-size:.8rem;flex-shrink:0;">🎁</div>
+          <div style="flex:1;min-width:0;"><div style="font-size:.64rem;font-weight:700;color:var(--tx);">Gift & Follow Alerts</div><div style="font-size:.5rem;color:var(--tx3);margin-top:1px;">/obs-alerts.html — gift & follow popup</div></div>
+          <svg width="12" height="12" fill="none" stroke="var(--tx3)" stroke-width="2" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+        </div>
+        <div style="border-top:1px solid var(--bd);margin:4px 0;"></div>
+        <div style="padding:6px 10px;font-size:.48rem;color:var(--tx3);line-height:1.5;">Klik untuk copy URL. Paste di OBS > Browser Source. Set resolusi sesuai kebutuhan.</div>
+      </div>
+    </div>
     <button onclick="openSettings()" title="Settings" style="background:none;border:1px solid var(--bd2);color:var(--tx2);width:32px;height:32px;border-radius:7px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .15s;flex-shrink:0;" onmouseover="this.style.borderColor='var(--ac)';this.style.color='var(--ac)'" onmouseout="this.style.borderColor='';this.style.color=''"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
   </header>
 
@@ -526,17 +547,23 @@ let baseUrl = 'http://127.0.0.1:3000';
 
 function copyUrl(){ cp(baseUrl+'/'); }
 function copyPhoneUrl(){ cp(baseUrl+'/deck.html'); }
-function copyObsUrl(){
-  const url=baseUrl+'/obs.html';
+let obsDropOpen=false;
+function toggleObsDropdown(){
+  obsDropOpen=!obsDropOpen;
+  document.getElementById('obs-dropdown').style.display=obsDropOpen?'block':'none';
+}
+document.addEventListener('click',e=>{
+  if(obsDropOpen&&!document.getElementById('obs-dropdown-wrap').contains(e.target)){
+    obsDropOpen=false;
+    document.getElementById('obs-dropdown').style.display='none';
+  }
+});
+function copyObsSrc(page,label){
+  const url=baseUrl+'/'+page;
   cp(url);
-  const btn=document.getElementById('obs-topbar-btn');
-  const lbl=btn.querySelector('.obs-label');
-  const orig=lbl.textContent;
-  lbl.textContent='Copied!';
-  btn.style.background='rgba(34,197,94,.15)';
-  btn.style.borderColor='rgba(34,197,94,.4)';
-  btn.style.color='#22c55e';
-  setTimeout(()=>{lbl.textContent=orig;btn.style.background='';btn.style.borderColor='';btn.style.color='';},1500);
+  toast(label+' URL copied!');
+  obsDropOpen=false;
+  document.getElementById('obs-dropdown').style.display='none';
 }
 function cp(url){
   if(navigator.clipboard) navigator.clipboard.writeText(url).then(()=>toast('Copied!'));

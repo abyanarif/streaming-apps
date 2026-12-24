@@ -37,20 +37,6 @@ html,body{width:100%;height:100%;background:transparent;overflow:hidden;}
 @keyframes zoomRotOut{from{opacity:1;transform:scale(1)rotate(0)}to{opacity:0;transform:scale(0.2)rotate(15deg)}}
 @keyframes flipIn    {from{opacity:0;transform:perspective(600px)rotateY(90deg)}to{opacity:1;transform:perspective(600px)rotateY(0)}}
 @keyframes flipOut   {from{opacity:1;transform:perspective(600px)rotateY(0)}to{opacity:0;transform:perspective(600px)rotateY(-90deg)}}
-/* TikTok Chat Overlay */
-#tt-chat{position:absolute;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;pointer-events:none;z-index:5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;left:30px;bottom:30px;width:420px;max-height:360px;}
-.tt-msg{padding:5px 10px;margin-bottom:3px;background:rgba(0,0,0,.55);border-radius:6px;color:#fff;animation:ttIn .3s ease;line-height:1.4;}
-.tt-msg b{color:#38bdf8;margin-right:5px;}
-@keyframes ttIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
-/* TikTok Alerts */
-#tt-alert{position:absolute;top:15%;left:50%;transform:translateX(-50%);pointer-events:none;z-index:10;text-align:center;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;}
-.tt-ab{background:rgba(0,0,0,.8);border:2px solid;border-radius:14px;padding:16px 32px;display:inline-block;animation:ttAIn .5s cubic-bezier(.34,1.56,.64,1) forwards;}
-.tt-ab.gift{border-color:#f59e0b;}
-.tt-ab.follow{border-color:#22c55e;}
-.tt-ab .tt-ic{font-size:28px;margin-bottom:4px;}
-.tt-ab .tt-tx{font-size:18px;font-weight:700;color:#fff;}
-@keyframes ttAIn{from{opacity:0;transform:scale(.3)}to{opacity:1;transform:scale(1)}}
-@keyframes ttAOut{from{opacity:1;transform:scale(1)}to{opacity:0;transform:scale(.3)}}
 </style>
 </head>
 <body>
@@ -60,8 +46,6 @@ html,body{width:100%;height:100%;background:transparent;overflow:hidden;}
     <video id="mv" src="" style="display:none" playsinline></video>
     <canvas id="mc" style="display:none"></canvas>
   </div>
-  <div id="tt-chat"></div>
-  <div id="tt-alert"></div>
 </div>
 <audio id="ma"></audio>
 <script src="/socket.io/socket.io.js"></script>
@@ -287,70 +271,6 @@ socket.on('show-media', data=>{
 socket.on('hide-media',()=>{ queued=null; doHide(); });
 socket.on('stop-audio',()=>{ ma.pause(); ma.currentTime=0; ma.src=''; });
 
-// ── TIKTOK OVERLAY ────────────────────────────────
-let ttCfg={chatOverlay:{enabled:true,maxMessages:15,fontSize:14,opacity:0.85,x:30,y:690,w:420,h:360}};
-(async()=>{
-  try{const r=await fetch('/api/tiktok/settings');ttCfg=await r.json();}catch{}
-  const co=ttCfg.chatOverlay||{};
-  if(co.canvasW&&co.canvasH){stageW=co.canvasW;stageH=co.canvasH;scaleStage();}
-  const ch=document.getElementById('tt-chat');
-  if(co.x!==undefined){
-    ch.style.left=co.x+'px'; ch.style.top=co.y+'px';
-    ch.style.width=(co.w||420)+'px'; ch.style.maxHeight=(co.h||360)+'px';
-    ch.style.bottom='auto';
-  } else {
-    const p=co.position||'bottom-left';
-    if(p==='bottom-left'){ch.style.left='30px';ch.style.bottom='30px';}
-    else if(p==='bottom-right'){ch.style.right='30px';ch.style.bottom='30px';ch.style.left='auto';}
-    else if(p==='top-left'){ch.style.left='30px';ch.style.top='30px';ch.style.bottom='auto';}
-    else if(p==='top-right'){ch.style.right='30px';ch.style.top='30px';ch.style.left='auto';ch.style.bottom='auto';}
-  }
-  ch.style.opacity=co.opacity||0.85;
-  ch.style.fontSize=(co.fontSize||14)+'px';
-})();
-function escT(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
-
-socket.on('tiktok-settings-updated',cfg=>{
-  ttCfg=cfg;
-  const co=cfg.chatOverlay||{};
-  if(co.canvasW&&co.canvasH){stageW=co.canvasW;stageH=co.canvasH;scaleStage();}
-  const ch=document.getElementById('tt-chat');
-  if(co.x!==undefined){
-    ch.style.left=co.x+'px'; ch.style.top=co.y+'px';
-    ch.style.width=(co.w||420)+'px'; ch.style.maxHeight=(co.h||360)+'px';
-    ch.style.bottom='auto'; ch.style.right='auto';
-  }
-  ch.style.opacity=co.opacity||0.85;
-  ch.style.fontSize=(co.fontSize||14)+'px';
-});
-
-socket.on('tiktok-chat',d=>{
-  if(!ttCfg.chatOverlay||!ttCfg.chatOverlay.enabled) return;
-  const ch=document.getElementById('tt-chat');
-  const mx=ttCfg.chatOverlay.maxMessages||15;
-  const m=document.createElement('div');m.className='tt-msg';
-  m.innerHTML='<b>'+escT(d.user)+'</b>'+escT(d.comment);
-  ch.appendChild(m);
-  while(ch.children.length>mx) ch.removeChild(ch.firstChild);
-});
-
-let ttATimer=null;
-socket.on('tiktok-follow-alert',d=>{
-  showTTA(d.message||d.user+' followed!','follow');
-});
-socket.on('tiktok-gift',d=>{
-  if(d.repeatCount>1&&!d.repeatEnd) return;
-  showTTA(escT(d.user)+' sent '+escT(d.giftName)+' x'+d.repeatCount,'gift');
-});
-function showTTA(text,type){
-  const el=document.getElementById('tt-alert');
-  clearTimeout(ttATimer);
-  el.innerHTML='<div class="tt-ab '+(type||'follow')+'"><div class="tt-ic">'+(type==='gift'?'\u{1F381}':'\u2B50')+'</div><div class="tt-tx">'+text+'</div></div>';
-  ttATimer=setTimeout(()=>{
-    const box=el.querySelector('.tt-ab');
-    if(box){box.style.animation='ttAOut .4s ease forwards';setTimeout(()=>{el.innerHTML='';},400);}
-  },4000);
-}
 </script>
 </body>
 </html>
