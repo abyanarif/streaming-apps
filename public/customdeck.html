@@ -326,23 +326,48 @@
 <dialog class="modal" id="phone-connect-modal">
   <div class="modal-header">
     <div>
-      <h2><img src="/icons/wifi.svg" class="icon" alt="" style="vertical-align:middle;"> Open on Phone</h2>
+      <h2><img src="/icons/wifi.svg" class="icon" alt="" aria-hidden="true" style="vertical-align:middle;"> Open on Phone</h2>
       <div class="mfn">Make sure phone &amp; PC are on the same WiFi</div>
     </div>
-    <button class="modal-close" onclick="closePhoneConnect()"><img src="/icons/x.svg" class="icon" alt="Close"></button>
+    <button type="button" class="modal-close" onclick="closePhoneConnect()" aria-label="Close"><img src="/icons/x.svg" class="icon" alt=""></button>
   </div>
-  <div class="modal-body" style="align-items:center;gap:var(--s-3);">
-    <div class="qr-box">
-      <div id="phone-qr-target" style="width:144px;height:144px;"></div>
+  <div class="modal-body">
+    <div id="cd-connect-loading" class="connect-state">
+      <p class="phone-hint">Memeriksa status akses LAN...</p>
     </div>
-    <div class="phone-url" id="phone-connect-url">—</div>
-    <div class="phone-hint">Scan QR with your phone camera, or copy the URL and open in your phone browser.</div>
+
+    <div id="cd-connect-off" class="connect-state hidden">
+      <div class="connect-notice">
+        <div class="connect-notice-title">Akses HP (LAN) belum aktif</div>
+        <p class="connect-notice-desc">Server saat ini hanya aktif di PC ini (127.0.0.1). Aktifkan akses LAN untuk membuat QR Code yang bisa dibuka dari HP di WiFi yang sama.</p>
+      </div>
+      <button type="button" class="btn btn-primary btn-compact" id="cd-enable-lan-btn" onclick="enableLanFromCustomDeck()" style="width:100%;">
+        <span class="btn-label">Aktifkan Akses HP (LAN)</span>
+      </button>
+    </div>
+
+    <div id="cd-connect-on" class="connect-state hidden">
+      <div class="qr-box">
+        <div id="phone-qr-target" style="width:180px;height:180px;"></div>
+      </div>
+      <div class="phone-url" id="phone-connect-url">-</div>
+      <div class="connect-firewall-tip">Jika HP gagal membuka halaman, ubah profil WiFi di Windows ke <b>Private</b> atau izinkan aplikasi di Windows Firewall.</div>
+      <button type="button" class="btn btn-primary btn-compact" onclick="copyPhoneConnectUrl()" style="width:100%;">
+        <img src="/icons/copy.svg" class="icon" alt="" aria-hidden="true"> Salin URL
+      </button>
+      <a href="/?settings=1" class="btn btn-ghost btn-compact" style="width:100%;text-decoration:none;justify-content:center;">Atur atau Cabut Akses di Settings</a>
+    </div>
+
+    <div id="cd-connect-error" class="connect-state hidden">
+      <div class="connect-notice">
+        <div class="connect-notice-title">Gagal memeriksa status LAN</div>
+        <p class="connect-notice-desc" id="cd-connect-error-msg">Tidak dapat menghubungi server lokal.</p>
+      </div>
+      <button type="button" class="btn btn-primary btn-compact" onclick="refreshPhoneConnectModal()" style="width:100%;">Coba Lagi</button>
+    </div>
   </div>
   <div class="modal-footer">
-    <button class="btn btn-ghost btn-compact" onclick="closePhoneConnect()">Close</button>
-    <button class="btn btn-primary btn-compact" onclick="copyPhoneConnectUrl()">
-      <img src="/icons/copy.svg" class="icon" alt=""> Copy URL
-    </button>
+    <button type="button" class="btn btn-secondary btn-compact" onclick="closePhoneConnect()">Tutup</button>
   </div>
 </dialog>
 

@@ -1,7 +1,7 @@
 /* deck.js — Stream Deck controller */
 
 function icon(name, cls) {
-  return `<svg class="icon${cls ? ' ' + cls : ''}"><use href="/icons/lucide-sprite.svg#${name}"/></svg>`;
+  return `<img src="/icons/${name}.svg" class="icon${cls ? ' ' + cls : ''}" alt="" aria-hidden="true">`;
 }
 function escHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function escAttr(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
@@ -39,6 +39,7 @@ if (_isLan) document.body.classList.add('lan-mode');
 
 /* ── SOCKET ──────────────────────────────────────────────── */
 const socket = io();
+window.socket = socket;
 socket.on('connect', () => { document.querySelectorAll('.status-pill .sdot').forEach(d => d.classList.add('on')); });
 socket.on('disconnect', () => { document.querySelectorAll('.status-pill .sdot').forEach(d => d.classList.remove('on')); });
 
@@ -206,8 +207,7 @@ function render() {
         media = `<div class="dk-vaudio">${icon('music')}<div class="dk-vaudio-nm">${label}</div></div>`;
       }
     } else {
-      media = `<img src="${escAttr(thumb)}" loading="lazy" alt=""
-        onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'dk-vaudio',innerHTML:'${t === 'video' ? icon('video') : icon('image')}'}));">`;
+      media = `<img src="${escAttr(thumb)}" loading="lazy" alt="" data-fallback-icon="${t === 'video' ? 'video' : 'image'}">`;
     }
 
     const sc = (settings.shortcuts || {})[f.name];
@@ -908,6 +908,19 @@ document.getElementById('grid').addEventListener('dragover', e => { dragOver(e);
 document.getElementById('grid').addEventListener('dragleave', e => { dragLeave(e); });
 document.getElementById('grid').addEventListener('drop', e => { const c = e.target.closest('[data-nm]'); if (c) dropOn(e, c.dataset.nm); });
 document.getElementById('grid').addEventListener('dragend', () => { dragEnd(); });
+document.getElementById('grid').addEventListener('error', (e) => {
+  const img = e.target;
+  if (!img || img.tagName !== 'IMG' || !img.dataset.fallbackIcon) return;
+  const div = document.createElement('div');
+  div.className = 'dk-vaudio';
+  const ic = document.createElement('img');
+  ic.src = '/icons/' + img.dataset.fallbackIcon + '.svg';
+  ic.className = 'icon';
+  ic.alt = '';
+  ic.setAttribute('aria-hidden', 'true');
+  div.appendChild(ic);
+  img.replaceWith(div);
+}, true);
 document.getElementById('tabbar').addEventListener('click', function (e) {
   const del = e.target.closest('[data-del-tid]');
   if (del) { e.stopPropagation(); deleteTab(del.dataset.delTid); return; }

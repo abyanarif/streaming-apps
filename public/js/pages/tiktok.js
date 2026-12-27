@@ -1,8 +1,10 @@
 /* tiktok.js — tiktok.html page logic */
 
 const socket = io();
+window.socket = socket;
 let S = {};
 let media = [];
+let cmdsRendered = false;
 
 /* ── HELPERS ──────────────────────────────────────────── */
 
@@ -91,6 +93,7 @@ function applyUI() {
   document.getElementById('ig-op-val').textContent = S.inGameOverlay?.opacity || 0.7;
   document.getElementById('ig-fs').value = S.inGameOverlay?.fontSize || 14;
   // Mappings
+  renderCmds();
   renderGifts();
 }
 
@@ -102,8 +105,108 @@ function populateFollowSound() {
 }
 
 function mOpts(selected) {
+  const hasSelected = !!selected && media.some(f => f.name === selected);
+  const extra = selected && !hasSelected
+    ? `<option value="${esc(selected)}" selected>${esc(selected)}</option>`
+    : '';
   return '<option value="">-- Pilih --</option>' +
+    extra +
     media.map(f => `<option value="${esc(f.name)}"${f.name === selected ? ' selected' : ''}>${esc(f.name)}</option>`).join('');
+}
+
+/* ── CHAT COMMANDS ────────────────────────────────────── */
+
+function buildCmdRow(cmdKey, mapping) {
+  const m = mapping && typeof mapping === 'object' ? mapping : {};
+  const isRandom = m.action === 'random_meme';
+  const tr = document.createElement('tr');
+  tr.className = 'map-row';
+
+  const tdKey = document.createElement('td');
+  const keyInput = document.createElement('input');
+  keyInput.className = 'input ck';
+  keyInput.value = cmdKey || '';
+  keyInput.placeholder = '!wkwk';
+  keyInput.style.width = '90px';
+  tdKey.appendChild(keyInput);
+
+  const tdAction = document.createElement('td');
+  const actionSel = document.createElement('select');
+  actionSel.className = 'input ca';
+  const optTrigger = document.createElement('option');
+  optTrigger.value = 'trigger';
+  optTrigger.textContent = 'Trigger';
+  const optRandom = document.createElement('option');
+  optRandom.value = 'random_meme';
+  optRandom.textContent = 'Random';
+  actionSel.append(optTrigger, optRandom);
+  actionSel.value = isRandom ? 'random_meme' : 'trigger';
+  tdAction.appendChild(actionSel);
+
+  const tdTarget = document.createElement('td');
+  const targetSel = document.createElement('select');
+  targetSel.className = 'input ct';
+  const optEmpty = document.createElement('option');
+  optEmpty.value = '';
+  optEmpty.textContent = '-- Pilih --';
+  targetSel.appendChild(optEmpty);
+  const targetVal = m.target || '';
+  if (targetVal && !media.some(f => f.name === targetVal)) {
+    const optMissing = document.createElement('option');
+    optMissing.value = targetVal;
+    optMissing.textContent = targetVal;
+    targetSel.appendChild(optMissing);
+  }
+  media.forEach(f => {
+    const opt = document.createElement('option');
+    opt.value = f.name;
+    opt.textContent = f.name;
+    targetSel.appendChild(opt);
+  });
+  targetSel.value = targetVal;
+  targetSel.disabled = isRandom;
+  tdTarget.appendChild(targetSel);
+
+  actionSel.addEventListener('change', () => {
+    targetSel.disabled = actionSel.value === 'random_meme';
+  });
+
+  const tdRemove = document.createElement('td');
+  const removeBtn = document.createElement('button');
+  removeBtn.type = 'button';
+  removeBtn.className = 'btn btn-compact btn-danger';
+  removeBtn.setAttribute('aria-label', 'Remove');
+  const removeIcon = document.createElement('img');
+  removeIcon.src = '/icons/trash-2.svg';
+  removeIcon.className = 'icon';
+  removeIcon.alt = '';
+  removeIcon.setAttribute('aria-hidden', 'true');
+  removeBtn.appendChild(removeIcon);
+  removeBtn.addEventListener('click', () => tr.remove());
+  tdRemove.appendChild(removeBtn);
+
+  tr.append(tdKey, tdAction, tdTarget, tdRemove);
+  return tr;
+}
+
+function renderCmds() {
+  const rows = document.getElementById('cmd-rows');
+  if (!rows) return;
+  rows.replaceChildren();
+  const cmds = S.commands || {};
+  Object.entries(cmds).forEach(([k, v]) => {
+    rows.appendChild(buildCmdRow(k, v));
+  });
+  cmdsRendered = true;
+}
+
+function addCmd() {
+  const rows = document.getElementById('cmd-rows');
+  if (!rows) return;
+  const tr = buildCmdRow('!new', { action: 'trigger', target: '' });
+  rows.appendChild(tr);
+  const inp = tr.querySelector('.ck');
+  if (inp) { inp.focus(); inp.select(); }
 }
 
 /* ── GIFT MAPPING ─────────────────────────────────────── */
@@ -130,6 +233,20 @@ function addGift() {
 /* ── COLLECT & SAVE ───────────────────────────────────── */
 
 function collectAll() {
+  const commands = cmdsRendered ? {} : { ...(S.commands || {}) };
+  if (cmdsRendered) {
+    document.querySelectorAll('#cmd-rows .map-row').forEach(tr => {
+      const rawKey = tr.querySelector('.ck').value.trim();
+      const k = rawKey.toLowerCase();
+      if (!k) return;
+      const prev = (S.commands && (S.commands[k] || S.commands[rawKey])) || {};
+      commands[k] = {
+        ...prev,
+        action: tr.querySelector('.ca').value,
+        target: tr.querySelector('.ct').value
+      };
+    });
+  }
   const gifts = {};
   document.querySelectorAll('#gift-rows .map-row').forEach(tr => {
     const n = tr.querySelector('.gn').value.trim();
@@ -138,7 +255,7 @@ function collectAll() {
   return {
     username: document.getElementById('tt-user').value.trim(),
     autoConnect: false,
-    commands: S.commands || {},
+    commands: commands,
     gifts: gifts,
     followAlert: {
       enabled: isTgl('tgl-follow'),

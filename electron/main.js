@@ -229,7 +229,7 @@ function rebuildTrayMenu() {
     { label: 'Stream Kit AIO', enabled: false },
     { type: 'separator' },
     { label: '🏠 Buka Dashboard', click: () => { if (mainWindow) { mainWindow.show(); mainWindow.focus(); } else createWindow(); } },
-    { label: '🎮 Buka Deck View', click: () => shell.openExternal(`http://${ip}:${PORT}/deck.html`) },
+    { label: '🎮 Buka Deck View', click: () => shell.openExternal(`http://127.0.0.1:${PORT}/deck.html`) },
     { type: 'separator' },
     { label: scLabel, click: () => toggleShortcutsFromTray() },
     { label: overlayWin ? '💬 Chat Overlay: ON  — Klik untuk tutup' : '💬 Chat Overlay: OFF — Klik untuk buka', click: () => { toggleOverlay(); rebuildTrayMenu(); } },
@@ -330,21 +330,57 @@ function toggleOverlayEditMode() {
 }
 
 // ── GLOBAL SHORTCUT ──────────────────────────────────────
+const registeredDeckShortcuts = new Set();
+const RESERVED_OVERLAY_SHORTCUTS = new Set([
+  'ctrl+shift+o',
+  'ctrl+shift+p',
+  'commandorcontrol+shift+o',
+  'commandorcontrol+shift+p'
+]);
+const ALLOWED_SHORTCUT_ACTION_TYPES = new Set([
+  'card',
+  'tab',
+  'counter_inc',
+  'counter_dec',
+  'counter_res'
+]);
+
 ipcMain.on('register-shortcuts', (event, shortcuts) => {
-  globalShortcut.unregisterAll();
+  for (const combo of registeredDeckShortcuts) {
+    try { globalShortcut.unregister(combo); } catch {}
+  }
+  registeredDeckShortcuts.clear();
 
   if (!shortcuts || !Array.isArray(shortcuts)) return;
 
   const MAX_SHORTCUTS = 100;
   shortcuts.slice(0, MAX_SHORTCUTS).forEach(sc => {
-    if (!sc || typeof sc.combo !== 'string' || typeof sc.action !== 'string') return;
-    if (sc.combo.length > 50 || sc.action.length > 200) return;
+    if (!sc || typeof sc.combo !== 'string' || !sc.combo.trim() || sc.combo.length > 50) return;
+    const normalizedCombo = sc.combo.trim().toLowerCase();
+    if (RESERVED_OVERLAY_SHORTCUTS.has(normalizedCombo)) return;
+
+    let safeAction = null;
+    if (typeof sc.action === 'string' && sc.action.length > 0 && sc.action.length <= 200) {
+      safeAction = sc.action;
+    } else if (
+      sc.action &&
+      typeof sc.action === 'object' &&
+      ALLOWED_SHORTCUT_ACTION_TYPES.has(sc.action.type) &&
+      typeof sc.action.target === 'string' &&
+      sc.action.target.length > 0 &&
+      sc.action.target.length <= 200
+    ) {
+      safeAction = { type: sc.action.type, target: sc.action.target };
+    }
+    if (!safeAction) return;
+
     try {
-      globalShortcut.register(sc.combo, () => {
+      const ok = globalShortcut.register(sc.combo, () => {
         if (mainWindow) {
-          mainWindow.webContents.send('shortcut-triggered', sc.action);
+          mainWindow.webContents.send('shortcut-triggered', safeAction);
         }
       });
+      if (ok) registeredDeckShortcuts.add(sc.combo);
     } catch (err) {
       log(`Gagal register shortcut: ${sc.combo}`);
     }

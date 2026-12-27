@@ -1,6 +1,7 @@
 /* customdeck.js — Custom Deck page logic */
 
 const socket = io();
+window.socket = socket;
 let files = [], active = null, filt = 'all', editing = null;
 let origW = 0, origH = 0, posX = 0, posY = 0, curW = 600, curH = 400;
 let cdReady = false, cropReady = false, thumbDataUrl = null, thumbChanged = false;
@@ -77,8 +78,7 @@ function render() {
     } else if (t === 'video') {
       const td = f.settings && f.settings.thumbnailData;
       thumb = '<img src="' + escAttr(td || '/api/thumb/' + encodeURIComponent(f.name)) + '" loading="lazy" alt=""'
-        + ' style="width:100%;height:100%;object-fit:cover;display:block;"'
-        + ' onerror="this.replaceWith(Object.assign(document.createElement(\'div\'),{className:\'vaudio\',innerHTML:\'' + icon('video') + '\'}))">';
+        + ' style="width:100%;height:100%;object-fit:cover;display:block;" data-fallback-icon="video">';
     } else {
       const s = f.settings || {};
       if (s.audioThumbMode === 'image' && s.audioThumbImg) {
@@ -814,8 +814,9 @@ function srng(id, v, lid, u) { const e = document.getElementById(id), l = docume
 function rv(el, lid, u) { const l = document.getElementById(lid); if (l) l.textContent = el.value + u; }
 
 /* ── PHONE CONNECT ─────────────────────────────────────────── */
-let _phoneModalQRGenerated = false;
 let _phoneBaseUrl = location.origin;
+let _currentPhoneUrl = '';
+
 (async () => {
   try {
     const r = await fetch('/api/local-ip');
@@ -823,27 +824,124 @@ let _phoneBaseUrl = location.origin;
     _phoneBaseUrl = 'http://' + d.ip + ':' + d.port;
   } catch {}
 })();
+
+function showCdConnectState(state) {
+  const map = {
+    loading: 'cd-connect-loading',
+    off: 'cd-connect-off',
+    on: 'cd-connect-on',
+    error: 'cd-connect-error'
+  };
+  Object.entries(map).forEach(([key, id]) => {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle('hidden', key !== state);
+  });
+}
+
+async function waitForCdServerReady(fetcher, retries = 8, delayMs = 250) {
+  let lastErr;
+  for (let i = 0; i < retries; i++) {
+    try {
+      const res = await fetcher();
+      if (res) return res;
+    } catch (e) {
+      lastErr = e;
+    }
+    await new Promise(resolve => setTimeout(resolve, delayMs));
+  }
+  if (lastErr) throw lastErr;
+  return null;
+}
+
+function renderCdPhoneQR(url) {
+  const target = document.getElementById('phone-qr-target');
+  if (!target) return;
+  target.replaceChildren();
+  try {
+    if (typeof QRCode === 'undefined') throw new Error('QR library unavailable');
+    new QRCode(target, {
+      text: url, width: 180, height: 180,
+      colorDark: '#000000', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.L
+    });
+  } catch {
+    const fallback = document.createElement('div');
+    fallback.style.cssText = 'font-size:11px;color:#333;text-align:center;padding:10px;';
+    fallback.textContent = 'QR tidak tersedia. Salin URL di bawah.';
+    target.appendChild(fallback);
+  }
+}
+
+async function refreshPhoneConnectModal() {
+  showCdConnectState('loading');
+  try {
+    const [ipRes, lanRes] = await Promise.all([
+      fetch('/api/local-ip'),
+      fetch('/api/lan-token')
+    ]);
+    if (!lanRes.ok) throw new Error('HTTP ' + lanRes.status);
+    const ipD = ipRes.ok ? await ipRes.json() : { ip: '127.0.0.1', port: 3000 };
+    const lanD = await lanRes.json();
+    _phoneBaseUrl = 'http://' + ipD.ip + ':' + ipD.port;
+
+    if (!lanD.enabled || !lanD.token) {
+      _currentPhoneUrl = '';
+      showCdConnectState('off');
+      return;
+    }
+
+    _currentPhoneUrl = _phoneBaseUrl + '/api/lan-auth?token=' + encodeURIComponent(lanD.token) + '&redirect=/deck.html';
+    document.getElementById('phone-connect-url').textContent = _currentPhoneUrl;
+    renderCdPhoneQR(_currentPhoneUrl);
+    showCdConnectState('on');
+  } catch (e) {
+    _currentPhoneUrl = '';
+    const errEl = document.getElementById('cd-connect-error-msg');
+    if (errEl) errEl.textContent = e.message || 'Tidak dapat menghubungi server lokal.';
+    showCdConnectState('error');
+  }
+}
+
+async function enableLanFromCustomDeck() {
+  const btn = document.getElementById('cd-enable-lan-btn');
+  if (!btn || btn.disabled) return;
+  btn.disabled = true;
+  btn.classList.add('btn-loading');
+  try {
+    const r = await fetch('/api/lan-access', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: true })
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    await waitForCdServerReady(async () => {
+      const lr = await fetch('/api/lan-token');
+      if (!lr.ok) return null;
+      const d = await lr.json();
+      return d.enabled && d.token ? d : null;
+    });
+    await refreshPhoneConnectModal();
+    toast('Akses HP aktif! Scan QR Code dari HP kamu.');
+  } catch (e) {
+    toast('Gagal mengaktifkan akses LAN: ' + (e.message || e));
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove('btn-loading');
+  }
+}
+
 function openPhoneConnect() {
   document.getElementById('phone-connect-modal').showModal();
-  document.getElementById('phone-connect-url').textContent = _phoneBaseUrl + '/deck.html';
-  if (!_phoneModalQRGenerated) {
-    _phoneModalQRGenerated = true;
-    try {
-      new QRCode(document.getElementById('phone-qr-target'), {
-        text: _phoneBaseUrl + '/deck.html', width: 144, height: 144,
-        colorDark: '#000000', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M
-      });
-    } catch (e) {
-      document.getElementById('phone-qr-target').innerHTML =
-        '<div style="font-size:11px;color:#333;text-align:center;padding:10px;">QR failed. Copy URL manually.</div>';
-    }
-  }
+  refreshPhoneConnectModal();
 }
 function closePhoneConnect() {
   document.getElementById('phone-connect-modal').close();
 }
 function copyPhoneConnectUrl() {
-  const url = _phoneBaseUrl + '/deck.html';
+  if (!_currentPhoneUrl) {
+    toast('Aktifkan akses LAN dulu untuk menyalin URL HP.');
+    return;
+  }
+  const url = _currentPhoneUrl;
   if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => toast('URL Copied!'));
   else {
     const t = document.createElement('textarea');
@@ -916,6 +1014,19 @@ document.getElementById('grid').addEventListener('click', function (e) {
   const card = e.target.closest('.card[data-nm]');
   if (card) trigger(card.dataset.nm);
 });
+document.getElementById('grid').addEventListener('error', (e) => {
+  const img = e.target;
+  if (!img || img.tagName !== 'IMG' || !img.dataset.fallbackIcon) return;
+  const div = document.createElement('div');
+  div.className = 'vaudio';
+  const ic = document.createElement('img');
+  ic.src = '/icons/' + img.dataset.fallbackIcon + '.svg';
+  ic.className = 'icon';
+  ic.alt = '';
+  ic.setAttribute('aria-hidden', 'true');
+  div.appendChild(ic);
+  img.replaceWith(div);
+}, true);
 
 /* ── CLEAR THUMB CACHE ─────────────────────────────────────── */
 function clearThumbCache() {

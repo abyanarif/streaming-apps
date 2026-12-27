@@ -4,6 +4,7 @@ const _isLan = !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 if (_isLan) document.body.classList.add('lan-mode');
 
 const socket = io();
+window.socket = socket;
 
 KSK.init('soundboard');
 

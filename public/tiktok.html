@@ -39,6 +39,23 @@
           </div>
         </div>
 
+        <!-- CHAT COMMANDS -->
+        <div class="tt-card">
+          <div class="tt-card-hd" onclick="togSec(this)">
+            <img src="/icons/message-circle.svg" class="icon" alt="" aria-hidden="true">
+            <span class="tt-card-title">Chat Commands</span>
+            <span class="tt-card-arrow"><img src="/icons/chevron-down.svg" class="icon" alt="" aria-hidden="true"></span>
+          </div>
+          <div class="tt-card-body">
+            <div class="tt-hint">Viewer ketik perintah di chat (misal <code class="font-mono" style="color:var(--accent-text);">!wkwk</code>) untuk trigger meme/sound di OBS.</div>
+            <table class="map-table">
+              <thead><tr><th>Command</th><th>Aksi</th><th>Target File</th><th></th></tr></thead>
+              <tbody id="cmd-rows"></tbody>
+            </table>
+            <button type="button" class="btn btn-compact btn-secondary w-full" style="margin-top:var(--s-2);" onclick="addCmd()"><img src="/icons/plus.svg" class="icon" alt="" aria-hidden="true"> Tambah Command</button>
+          </div>
+        </div>
+
         <!-- GIFT TRIGGERS -->
         <div class="tt-card">
           <div class="tt-card-hd" onclick="togSec(this)">

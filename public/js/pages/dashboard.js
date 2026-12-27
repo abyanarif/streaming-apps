@@ -1,6 +1,7 @@
 /* dashboard.js — index.html page logic */
 
 const socket = io();
+window.socket = socket;
 
 /* ── LUCIDE ICON HELPER ───────────────────────────────── */
 function icon(name, cls) {

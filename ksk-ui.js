@@ -37,6 +37,7 @@ const KSK = (() => {
   let _theme = 'dark';
   let _ttState = 'offline';
   let _ttViewers = 0;
+  let _ttStatusBound = false;
   let _obsOpen = false;
 
   const LANG_KEY = 'ksk_lang';
@@ -124,15 +125,18 @@ const KSK = (() => {
 
   // ── TikTok Status ────────────────────────────────────────────────
   function initTikTokStatus() {
-    const s = window.socket;
-    if (!s) return;
-    s.on('tiktok-status', onTikTokStatus);
-    s.on('tiktok-viewers', d => {
-      if (d && typeof d.viewers === 'number') {
-        _ttViewers = d.viewers;
-        renderStatus();
-      }
-    });
+    const s = window.socket || (typeof io === 'function' ? (window.socket = io()) : null);
+    if (s && !_ttStatusBound) {
+      _ttStatusBound = true;
+      s.on('tiktok-status', onTikTokStatus);
+      s.on('tiktok-viewers', d => {
+        const count = d && (d.count ?? d.viewers ?? d.viewerCount);
+        if (typeof count === 'number') {
+          _ttViewers = count;
+          renderStatus();
+        }
+      });
+    }
     fetch('/api/tiktok/status').then(r => r.json()).then(d => {
       if (d) onTikTokStatus(d);
     }).catch(() => {});
@@ -141,7 +145,8 @@ const KSK = (() => {
   function onTikTokStatus(d) {
     if (d.connected) {
       _ttState = 'live';
-      if (typeof d.viewers === 'number') _ttViewers = d.viewers;
+      const v = d.viewers ?? d.count;
+      if (typeof v === 'number') _ttViewers = v;
     } else if (d.connecting) {
       _ttState = 'connecting';
     } else if (d.reason && d.reason !== 'manual') {
