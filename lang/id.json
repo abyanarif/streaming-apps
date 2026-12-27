@@ -100,5 +100,21 @@
   "menu_obs_desc": "URL Browser Source untuk OBS.",
   "menu_obs_btn": "→ BUKA",
   "menu_kd_desc": "Kill, Death, Win, Lose tracker untuk stream.",
-  "menu_kd_btn": "→ SETUP"
+  "menu_kd_btn": "→ SETUP",
+
+  "shell_live": "Live",
+  "shell_offline": "Offline",
+  "shell_connecting": "Menyambungkan\u2026",
+  "shell_failed": "Gagal",
+  "shell_viewers": "penonton",
+  "shell_obs_title": "OBS Browser Source",
+  "shell_obs_meme": "Meme Overlay",
+  "shell_obs_meme_desc": "Animasi & video meme",
+  "shell_obs_chat": "Chat Overlay",
+  "shell_obs_chat_desc": "Chat TikTok Live",
+  "shell_obs_alerts": "Gift & Follow Alerts",
+  "shell_obs_alerts_desc": "Popup gift & follow",
+  "shell_obs_hint": "Klik untuk salin URL. Paste di OBS \u2192 Browser Source.",
+  "shell_settings": "Pengaturan",
+  "shell_about": "Tentang"
 }

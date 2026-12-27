@@ -54,12 +54,18 @@ let shortcutsEnabled = false; // default OFF
 
 function getLocalIP() {
   const nets = os.networkInterfaces();
+  const candidates = [];
   for (const name of Object.keys(nets)) {
     for (const net of nets[name]) {
-      if (net.family === 'IPv4' && !net.internal) return net.address;
+      if (net.family === 'IPv4' && !net.internal) candidates.push(net.address);
     }
   }
-  return 'localhost';
+  const isPrivateLan = ip =>
+    ip.startsWith('192.168.') ||
+    ip.startsWith('10.') ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(ip);
+  const nonLinkLocal = candidates.filter(ip => !ip.startsWith('169.254.'));
+  return nonLinkLocal.find(isPrivateLan) || nonLinkLocal[0] || candidates[0] || 'localhost';
 }
 
 // ── START SERVER ─────────────────────────────────────────
@@ -97,15 +103,18 @@ function startServer() {
 // ── WINDOW ───────────────────────────────────────────────
 function createWindow() {
   Menu.setApplicationMenu(null);
+  const cfg = loadConfig();
+  const bgColor = cfg.theme === 'light' ? '#EEF0F8' : '#0B0E1F';
   mainWindow = new BrowserWindow({
     width: 1200, height: 720, minWidth: 800, minHeight: 560,
     title: 'Stream Kit AIO',
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
-    backgroundColor: '#09090d',
+    backgroundColor: bgColor,
 
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
+      sandbox: true,
       preload: path.join(__dirname, 'preload.js'),
     },
     show: false,
@@ -133,13 +142,21 @@ function createWindow() {
   setTimeout(() => tryLoad(), 1500);
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
+    try {
+      const proto = new URL(url).protocol;
+      if (proto === 'http:' || proto === 'https:') shell.openExternal(url);
+    } catch {}
     return { action: 'deny' };
   });
   mainWindow.webContents.on('will-navigate', (e, url) => {
-    if (!url.startsWith('http://127.0.0.1') && !url.startsWith('http://localhost')) {
-      e.preventDefault(); shell.openExternal(url);
-    }
+    try {
+      const parsed = new URL(url);
+      const allowed = parsed.origin === `http://127.0.0.1:${PORT}` || parsed.origin === `http://localhost:${PORT}`;
+      if (!allowed) {
+        e.preventDefault();
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') shell.openExternal(url);
+      }
+    } catch { e.preventDefault(); }
   });
 
   // Show window when page actually finishes loading, not just when frame is ready
@@ -242,7 +259,7 @@ function toggleShortcutsFromTray() {
 // ── IN-GAME CHAT OVERLAY WINDOW ─────────────────────────
 function loadOverlayBounds() {
   try {
-    const TT_FILE = path.join(path.dirname(require.main.filename), 'tiktok_settings.json');
+    const TT_FILE = path.join(USER_DATA, 'tiktok_settings.json');
     const data = JSON.parse(fs.readFileSync(TT_FILE, 'utf8'));
     const ig = data.inGameOverlay || {};
     return { x: ig.x || 30, y: ig.y || 30, width: ig.width || 380, height: ig.height || 450 };
@@ -253,7 +270,7 @@ function saveOverlayBounds() {
   if (!overlayWin) return;
   try {
     const b = overlayWin.getBounds();
-    const TT_FILE = path.join(path.dirname(require.main.filename), 'tiktok_settings.json');
+    const TT_FILE = path.join(USER_DATA, 'tiktok_settings.json');
     let data = {};
     try { data = JSON.parse(fs.readFileSync(TT_FILE, 'utf8')); } catch {}
     if (!data.inGameOverlay) data.inGameOverlay = {};
@@ -274,7 +291,7 @@ function createOverlayWindow() {
     skipTaskbar: true, resizable: true, focusable: false,
     backgroundColor: '#00000000',
     webPreferences: {
-      nodeIntegration: false, contextIsolation: true,
+      nodeIntegration: false, contextIsolation: true, sandbox: true,
       preload: path.join(__dirname, 'preload.js'),
     },
   });
@@ -314,15 +331,16 @@ function toggleOverlayEditMode() {
 
 // ── GLOBAL SHORTCUT ──────────────────────────────────────
 ipcMain.on('register-shortcuts', (event, shortcuts) => {
-  // Hapus yang lama biar ga dobel/bentrok
   globalShortcut.unregisterAll();
-  
+
   if (!shortcuts || !Array.isArray(shortcuts)) return;
 
-  shortcuts.forEach(sc => {
+  const MAX_SHORTCUTS = 100;
+  shortcuts.slice(0, MAX_SHORTCUTS).forEach(sc => {
+    if (!sc || typeof sc.combo !== 'string' || typeof sc.action !== 'string') return;
+    if (sc.combo.length > 50 || sc.action.length > 200) return;
     try {
       globalShortcut.register(sc.combo, () => {
-        // Kalau tombol dipencet, suruh UI deck.html jalanin meme-nya
         if (mainWindow) {
           mainWindow.webContents.send('shortcut-triggered', sc.action);
         }
@@ -351,17 +369,36 @@ ipcMain.on('open-text-folder', () => {
   shell.openPath(TEXT_DIR);
 });
 ipcMain.handle('get-config', () => loadConfig());
-ipcMain.handle('save-config', (e, cfg) => { saveConfig(cfg); return { ok: true }; });
+ipcMain.handle('save-config', (e, cfg) => {
+  if (!cfg || typeof cfg !== 'object') return { ok: false };
+  const current = loadConfig();
+  const safe = { ...current };
+  for (const key of Object.keys(cfg)) {
+    if (key === 'assetsDir') continue;
+    safe[key] = cfg[key];
+  }
+  saveConfig(safe);
+  return { ok: true };
+});
 ipcMain.handle('choose-folder', async () => {
   const r = await dialog.showOpenDialog(mainWindow, { properties: ['openDirectory'], title: 'Pilih Folder Assets' });
-  return r.canceled ? null : r.filePaths[0];
+  if (r.canceled) return null;
+  const chosen = r.filePaths[0];
+  const current = loadConfig();
+  current.assetsDir = chosen;
+  saveConfig(current);
+  return chosen;
 });
 ipcMain.handle('get-local-ip', () => getLocalIP());
 ipcMain.on('toggle-overlay', () => toggleOverlay());
 ipcMain.on('toggle-overlay-edit', () => toggleOverlayEditMode());
 ipcMain.on('set-overlay-bounds', (e, bounds) => {
-  if (!overlayWin) return;
-  overlayWin.setBounds({ x: bounds.x||30, y: bounds.y||30, width: bounds.width||380, height: bounds.height||450 });
+  if (!overlayWin || !bounds || typeof bounds !== 'object') return;
+  const x = Number.isFinite(bounds.x) ? bounds.x : 30;
+  const y = Number.isFinite(bounds.y) ? bounds.y : 30;
+  const width = (Number.isFinite(bounds.width) && bounds.width >= 100 && bounds.width <= 4000) ? bounds.width : 380;
+  const height = (Number.isFinite(bounds.height) && bounds.height >= 100 && bounds.height <= 4000) ? bounds.height : 450;
+  overlayWin.setBounds({ x, y, width, height });
   saveOverlayBounds();
 });
 

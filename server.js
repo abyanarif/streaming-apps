@@ -3,8 +3,10 @@ const http = require('http');
 const { Server } = require('socket.io');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const multer = require('multer');
 const { execFile, execFileSync } = require('child_process');
+const os = require('os');
 let TikTokLiveConnection;
 const tiktokReady = import('tiktok-live-connector').then(mod => {
   TikTokLiveConnection = mod.TikTokLiveConnection || mod.default?.TikTokLiveConnection || mod.default;
@@ -12,7 +14,41 @@ const tiktokReady = import('tiktok-live-connector').then(mod => {
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server);
+const io = new Server(server, {
+  allowRequest: (req, callback) => {
+    const lanCfg = loadLanConfig();
+    const allowedHosts = getAllowedHosts(lanCfg.enabled);
+
+    const host = (req.headers.host || '').replace(/:\d+$/, '').toLowerCase();
+    if (!allowedHosts.has(host)) return callback('Forbidden', false);
+
+    const sfs = req.headers['sec-fetch-site'];
+    if (sfs && sfs !== 'same-origin' && sfs !== 'none') return callback('Forbidden', false);
+
+    const origin = req.headers.origin;
+    if (origin) {
+      try {
+        if (!allowedHosts.has(new URL(origin).hostname.toLowerCase())) return callback('Forbidden', false);
+      } catch { return callback('Forbidden', false); }
+    }
+
+    const ip = req.socket?.remoteAddress || req.connection?.remoteAddress || '';
+    if (ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1') return callback(null, true);
+
+    if (!lanCfg.enabled || !lanCfg.token) return callback('Forbidden', false);
+
+    const cookies = parseCookies(req.headers.cookie || '');
+    const clientToken = cookies.ksk_lan;
+    if (!clientToken) return callback('Forbidden', false);
+
+    const tokenBuf = Buffer.from(lanCfg.token, 'utf8');
+    const clientBuf = Buffer.from(String(clientToken), 'utf8');
+    if (tokenBuf.length !== clientBuf.length || !crypto.timingSafeEqual(tokenBuf, clientBuf)) {
+      return callback('Forbidden', false);
+    }
+    callback(null, true);
+  }
+});
 
 // ── PATHS ────────────────────────────────────────────────
 // Kalau jalan di Electron → pakai USER_DATA_DIR dari env (AppData user)
@@ -26,12 +62,131 @@ const MEDIA_DIR  = process.env.ASSETS_DIR_OVERRIDE || process.env.MEDIA_DIR || p
 const META_FILE  = path.join(BASE_DIR, 'meta.json');
 const THUMB_DIR  = path.join(BASE_DIR, 'thumbs');
 const TEXT_DIR   = path.join(MEDIA_DIR, 'text');
+const RESTORE_TMP_DIR    = path.join(BASE_DIR, '_restore_tmp');
 const COUNTER_META      = path.join(BASE_DIR, 'counters.json');
 const DECK_SETTINGS_FILE = path.join(BASE_DIR, 'deck_settings.json');
 const SB_SETTINGS_FILE  = path.join(BASE_DIR, 'soundboard_settings.json');
 const TT_SETTINGS_FILE  = path.join(BASE_DIR, 'tiktok_settings.json');
 const STATS_FILE        = path.join(BASE_DIR, 'stats.json');
 const PERF_FILE         = path.join(BASE_DIR, 'perf_settings.json');
+
+const MEDIA_EXTS = new Set(['.jpg','.jpeg','.png','.gif','.webp','.mp4','.webm','.mov','.mp3','.wav','.ogg']);
+const ASSETS_SERVE_EXTS = new Set([...MEDIA_EXTS, '.txt']);
+const RESTORE_ALLOWED_CONFIGS = new Set([
+  'meta.json', 'counters.json', 'deck_settings.json',
+  'soundboard_settings.json', 'tiktok_settings.json', 'config.json'
+]);
+const RESTORE_ALLOWED_THUMB_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp']);
+const RESTORE_MAX_FILES = Number.isFinite(Number(process.env.RESTORE_MAX_FILES)) && Number(process.env.RESTORE_MAX_FILES) > 0
+  ? Number(process.env.RESTORE_MAX_FILES)
+  : 1000;
+const RESTORE_MAX_TOTAL_BYTES = Number.isFinite(Number(process.env.RESTORE_MAX_TOTAL_BYTES)) && Number(process.env.RESTORE_MAX_TOTAL_BYTES) > 0
+  ? Number(process.env.RESTORE_MAX_TOTAL_BYTES)
+  : 1024 * 1024 * 1024; // 1 GB
+
+// Resolve name strictly inside base directory; returns null on traversal or invalid input.
+function safeJoin(base, name) {
+  if (typeof name !== 'string' || !name || name.includes('\0')) return null;
+  if (path.isAbsolute(name) || /^[a-zA-Z]:/.test(name) || name.startsWith('\\') || name.startsWith('/')) {
+    return null;
+  }
+  const normalizedName = name.replace(/\\/g, '/');
+  const resolvedBase = path.resolve(base);
+  const resolved = path.resolve(resolvedBase, normalizedName);
+  const rel = path.relative(resolvedBase, resolved);
+  if (!rel || rel === '..' || rel.startsWith('..' + path.sep) || rel.startsWith('../') || path.isAbsolute(rel)) {
+    return null;
+  }
+  return resolved;
+}
+
+// Validate a single-segment route filename without extra decodeURIComponent.
+function resolveSingleFilename(base, rawParam) {
+  if (typeof rawParam !== 'string' || !rawParam || rawParam.includes('\0')) return null;
+  if (rawParam.includes('/') || rawParam.includes('\\') || rawParam === '.' || rawParam === '..') return null;
+  if (/%2f|%5c|%00/i.test(rawParam)) return null;
+  if (!safeJoin(base, rawParam)) return null;
+  return rawParam;
+}
+
+function isAllowedMediaExt(filename) {
+  return MEDIA_EXTS.has(path.extname(String(filename || '')).toLowerCase());
+}
+
+// ── LAN ACCESS ──────────────────────────────────────────
+const LAN_FILE = path.join(BASE_DIR, 'lan_access.json');
+let _lanConfigCache = null;
+
+function loadLanConfig() {
+  if (_lanConfigCache) return _lanConfigCache;
+  try {
+    _lanConfigCache = JSON.parse(fs.readFileSync(LAN_FILE, 'utf8'));
+    return _lanConfigCache;
+  } catch { return { enabled: false, token: null }; }
+}
+
+function saveLanConfig(cfg) {
+  _lanConfigCache = cfg;
+  try { fs.writeFileSync(LAN_FILE, JSON.stringify(cfg, null, 2)); return true; }
+  catch { return false; }
+}
+
+function isLoopback(req) {
+  const ip = req.socket?.remoteAddress || req.connection?.remoteAddress || '';
+  return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+}
+
+function getAllowedHosts(lanEnabled) {
+  const hosts = new Set(['localhost', '127.0.0.1', '[::1]']);
+  if (!lanEnabled) return hosts;
+  const nets = os.networkInterfaces();
+  for (const name of Object.keys(nets)) {
+    for (const net of nets[name]) {
+      if (net.family === 'IPv4') hosts.add(net.address);
+    }
+  }
+  return hosts;
+}
+
+function parseCookies(cookieHeader) {
+  const cookies = {};
+  if (!cookieHeader) return cookies;
+  for (const pair of cookieHeader.split(';')) {
+    const eq = pair.indexOf('=');
+    if (eq < 0) continue;
+    cookies[pair.slice(0, eq).trim()] = pair.slice(eq + 1).trim();
+  }
+  return cookies;
+}
+
+function isLanAllowedPath(method, urlPath) {
+  const m = method.toUpperCase();
+  const p = urlPath;
+
+  if (m === 'GET' || m === 'HEAD') {
+    if (p === '/deck.html' || p === '/soundboard.html' || p === '/soundboard' ||
+        p === '/obs.html' || p === '/obs-chat.html' || p === '/obs-alerts.html') return true;
+    if (p === '/ksk-ui.js') return true;
+    if (p.startsWith('/lang/')) return true;
+    if (p.startsWith('/assets/')) return true;
+    if (p.startsWith('/css/') || p.startsWith('/js/') || p.startsWith('/fonts/') || p.startsWith('/icons/')) return true;
+    if (p === '/api/media' || p === '/api/deck-settings' || p === '/api/soundboard-settings' ||
+        p === '/api/tiktok/settings' || p === '/api/counters' || p === '/api/local-ip') return true;
+    if (/^\/api\/thumb\/[^/]+$/.test(p)) return true;
+    if (/^\/api\/counters\/[^/]+\/value$/.test(p)) return true;
+    if (/^\/trigger\/[^/]+$/.test(p)) return true;
+    if (p === '/hide' || p === '/stop-audio') return true;
+    if (p === '/api/lan-auth') return true;
+  }
+
+  if (m === 'POST') {
+    if (p === '/trigger' || p === '/hide' || p === '/stop-audio') return true;
+    if (/^\/api\/counters\/[^/]+\/value$/.test(p)) return true;
+    if (/^\/api\/counters\/[^/]+\/op$/.test(p)) return true;
+  }
+
+  return false;
+}
 
 // Bikin folder kalau belum ada
 [MEDIA_DIR, THUMB_DIR, TEXT_DIR].forEach(d => {
@@ -41,6 +196,50 @@ const PERF_FILE         = path.join(BASE_DIR, 'perf_settings.json');
 console.log(`[paths] base=${BASE_DIR}`);
 console.log(`[paths] media=${MEDIA_DIR}`);
 console.log(`[paths] mode=${IS_ELECTRON ? 'electron' : 'standalone'}`);
+
+// ── SECURITY MIDDLEWARE ──────────────────────────────────
+app.use((req, res, next) => {
+  const lanCfg = loadLanConfig();
+  const allowedHosts = getAllowedHosts(lanCfg.enabled);
+
+  const host = (req.headers.host || '').replace(/:\d+$/, '').toLowerCase();
+  if (!allowedHosts.has(host)) return res.status(403).end();
+
+  const sfs = req.headers['sec-fetch-site'];
+  if (sfs && sfs !== 'same-origin' && sfs !== 'none') return res.status(403).end();
+
+  const origin = req.headers.origin;
+  if (origin) {
+    try {
+      if (!allowedHosts.has(new URL(origin).hostname.toLowerCase())) return res.status(403).end();
+    } catch { return res.status(403).end(); }
+  }
+
+  if (isLoopback(req)) return next();
+
+  if (!lanCfg.enabled || !lanCfg.token) return res.status(403).end();
+
+  const urlPath = req.path || req.url.split('?')[0];
+  if (!isLanAllowedPath(req.method, urlPath)) return res.status(403).end();
+
+  if (urlPath === '/api/lan-auth') return next();
+
+  const cookies = parseCookies(req.headers.cookie || '');
+  const clientToken = cookies.ksk_lan;
+  if (!clientToken) return res.status(403).end();
+
+  const tokenBuf = Buffer.from(lanCfg.token, 'utf8');
+  const clientBuf = Buffer.from(String(clientToken), 'utf8');
+  if (tokenBuf.length !== clientBuf.length || !crypto.timingSafeEqual(tokenBuf, clientBuf)) {
+    return res.status(403).end();
+  }
+
+  const cl = parseInt(req.headers['content-length'] || '0', 10);
+  if (cl > 4096) return res.status(413).end();
+
+  req._isLan = true;
+  next();
+});
 
 // ── MIDDLEWARE ───────────────────────────────────────────
 app.use(express.json({ limit: '50mb' }));
@@ -64,8 +263,44 @@ app.get('/customdeck', (req, res) => res.sendFile(path.join(__dirname, 'public',
 app.get('/soundboard', (req, res) => res.sendFile(path.join(__dirname, 'public', 'soundboard.html')));
 app.get('/tiktok', (req, res) => res.sendFile(path.join(__dirname, 'public', 'tiktok.html')));
 
-// Assets dari folder data user
-app.use('/assets', express.static(MEDIA_DIR));
+// Assets dari folder data user — batasi ekstensi media & counter .txt + nosniff
+app.use('/assets', (req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  if (req.method !== 'GET' && req.method !== 'HEAD') return res.status(405).end();
+
+  let relPath;
+  try {
+    relPath = decodeURIComponent(req.path);
+  } catch {
+    return res.status(400).end();
+  }
+  const trimmed = relPath.replace(/^\/+/, '');
+  if (!trimmed || trimmed.includes('\0') || trimmed.includes('\\') || /%2f|%5c|%00/i.test(trimmed)) {
+    return res.status(403).end();
+  }
+  const segments = trimmed.split('/');
+  if (segments.some(seg => !seg || seg === '.' || seg === '..' || /^[a-zA-Z]:/.test(seg))) {
+    return res.status(403).end();
+  }
+  const ext = path.extname(trimmed).toLowerCase();
+  if (!ASSETS_SERVE_EXTS.has(ext)) {
+    return res.status(403).end();
+  }
+  if (ext === '.txt' && (segments.length !== 2 || segments[0] !== 'text')) {
+    return res.status(403).end();
+  }
+  if (!safeJoin(MEDIA_DIR, trimmed)) {
+    return res.status(403).end();
+  }
+  next();
+}, express.static(MEDIA_DIR, {
+  dotfiles: 'deny',
+  index: false,
+  fallthrough: true,
+  setHeaders: (res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+  }
+}));
 
 // ── META HELPERS ─────────────────────────────────────────
 function loadMeta() {
@@ -104,38 +339,96 @@ try {
 }
 
 // ── MULTER ───────────────────────────────────────────────
+const pendingUploadNames = new Set();
+
+function sanitizeUploadName(originalname) {
+  const raw = path.basename(String(originalname || '').replace(/\\/g, '/'));
+  const safe = raw.replace(/[^a-zA-Z0-9._\-]/g, '_');
+  const ext = path.extname(safe).toLowerCase();
+  const base = safe.slice(0, safe.length - ext.length).replace(/^\.+/, '') || 'file';
+  return { base, ext };
+}
+
+function allocateUploadFilename(dir, base, ext) {
+  let i = 0;
+  while (true) {
+    const candidate = i === 0 ? `${base}${ext}` : `${base}-${i}${ext}`;
+    const dest = safeJoin(dir, candidate);
+    if (!dest) return null;
+    if (!fs.existsSync(dest) && !pendingUploadNames.has(candidate)) {
+      pendingUploadNames.add(candidate);
+      return candidate;
+    }
+    i++;
+  }
+}
+
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, MEDIA_DIR),
   filename: (req, file, cb) => {
-    const safe = file.originalname.replace(/[^a-zA-Z0-9._\-]/g, '_');
-    cb(null, safe);
+    const { base, ext } = sanitizeUploadName(file.originalname);
+    const candidate = allocateUploadFilename(MEDIA_DIR, base, ext);
+    if (!candidate) {
+      const err = new Error('Invalid upload filename');
+      err.status = 400;
+      return cb(err);
+    }
+    if (!req._reservedUploadNames) req._reservedUploadNames = [];
+    req._reservedUploadNames.push(candidate);
+    cb(null, candidate);
   }
 });
-const upload = multer({ storage, limits: { fileSize: 500 * 1024 * 1024 } });
+
+const upload = multer({
+  storage,
+  limits: { fileSize: 500 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    if (!isAllowedMediaExt(file.originalname)) {
+      const err = new Error(`Unsupported file type: ${path.extname(String(file.originalname || '')) || 'unknown'}`);
+      err.status = 400;
+      return cb(err);
+    }
+    cb(null, true);
+  }
+});
 
 // ── MEDIA API ────────────────────────────────────────────
 app.get('/api/media', (req, res) => {
   try {
     const meta = loadMeta();
-    const exts = ['.jpg','.jpeg','.png','.gif','.webp','.mp4','.webm','.mov','.mp3','.wav','.ogg'];
     const files = fs.readdirSync(MEDIA_DIR)
-      .filter(f => !f.startsWith('_') && exts.includes(path.extname(f).toLowerCase()))
+      .filter(f => !f.startsWith('_') && isAllowedMediaExt(f) && safeJoin(MEDIA_DIR, f))
       .map(f => {
-        const stat = fs.statSync(path.join(MEDIA_DIR, f));
+        const stat = fs.statSync(safeJoin(MEDIA_DIR, f));
         return { name: f, size: stat.size, mtime: stat.mtime, settings: meta[f] || null };
       });
     res.json(files);
   } catch(e) { console.error(e); res.json([]); }
 });
 
-app.post('/upload', upload.any(), (req, res) => {
-  if (!req.files || !req.files.length) return res.status(400).json({ ok: false, error: 'No files' });
-  console.log('Uploaded:', req.files.map(f => f.filename));
-  res.json({ ok: true, files: req.files.map(f => f.filename) });
+app.post('/upload', (req, res) => {
+  upload.any()(req, res, (err) => {
+    if (req._reservedUploadNames) {
+      for (const name of req._reservedUploadNames) pendingUploadNames.delete(name);
+    }
+    if (err) {
+      if (Array.isArray(req.files)) {
+        for (const f of req.files) {
+          try { if (f.path && fs.existsSync(f.path)) fs.unlinkSync(f.path); } catch {}
+        }
+      }
+      const status = err.status || (err instanceof multer.MulterError ? 400 : 400);
+      return res.status(status).json({ ok: false, error: err.message });
+    }
+    if (!req.files || !req.files.length) return res.status(400).json({ ok: false, error: 'No files' });
+    console.log('Uploaded:', req.files.map(f => f.filename));
+    res.json({ ok: true, files: req.files.map(f => f.filename) });
+  });
 });
 
 app.post('/api/media/:filename/settings', (req, res) => {
-  const filename = decodeURIComponent(req.params.filename);
+  const filename = resolveSingleFilename(MEDIA_DIR, req.params.filename);
+  if (!filename) return res.status(400).json({ ok: false, error: 'Invalid filename' });
   const meta = loadMeta();
   meta[filename] = req.body;
   res.json({ ok: saveMeta(meta) });
@@ -143,10 +436,12 @@ app.post('/api/media/:filename/settings', (req, res) => {
 
 app.delete('/api/media/:filename', (req, res) => {
   try {
-    const filename = decodeURIComponent(req.params.filename);
-    const fp = path.join(MEDIA_DIR, filename);
+    const filename = resolveSingleFilename(MEDIA_DIR, req.params.filename);
+    if (!filename) return res.status(400).json({ ok: false, error: 'Invalid filename' });
+    const fp = safeJoin(MEDIA_DIR, filename);
+    const tp = safeJoin(THUMB_DIR, filename + '.jpg');
+    if (!fp || !tp) return res.status(400).json({ ok: false, error: 'Invalid filename' });
     if (fs.existsSync(fp)) fs.unlinkSync(fp);
-    const tp = path.join(THUMB_DIR, filename + '.jpg');
     if (fs.existsSync(tp)) fs.unlinkSync(tp);
     const meta = loadMeta();
     delete meta[filename];
@@ -157,9 +452,11 @@ app.delete('/api/media/:filename', (req, res) => {
 
 // ── THUMBNAIL ────────────────────────────────────────────
 app.get('/api/thumb/:filename', (req, res) => {
-  const filename = decodeURIComponent(req.params.filename);
-  const videoPath = path.join(MEDIA_DIR, filename);
-  const thumbPath = path.join(THUMB_DIR, filename + '.jpg');
+  const filename = resolveSingleFilename(MEDIA_DIR, req.params.filename);
+  if (!filename) return res.status(400).json({ ok: false, error: 'Invalid filename' });
+  const videoPath = safeJoin(MEDIA_DIR, filename);
+  const thumbPath = safeJoin(THUMB_DIR, filename + '.jpg');
+  if (!videoPath || !thumbPath) return res.status(400).json({ ok: false, error: 'Invalid filename' });
 
   if (!fs.existsSync(videoPath)) return res.status(404).end();
   if (fs.existsSync(thumbPath)) return res.sendFile(thumbPath);
@@ -182,8 +479,9 @@ app.post('/trigger', (req, res) => {
   res.json({ ok: true });
 });
 app.get('/trigger/:filename', (req, res) => {
+  const filename = resolveSingleFilename(MEDIA_DIR, req.params.filename);
+  if (!filename) return res.status(400).json({ ok: false, error: 'Invalid filename' });
   incrementTrigger();
-  const filename = decodeURIComponent(req.params.filename);
   const meta = loadMeta();
   io.emit('show-media', { filename, ...(meta[filename] || {}) });
   res.json({ ok: true });
@@ -208,8 +506,10 @@ app.post('/api/counters', (req, res) => {
   if (!name || !String(name).trim()) return res.status(400).json({ ok: false, error: 'Nama wajib diisi' });
   const cleanName = String(name).trim().replace(/[<>"'`]/g, '');
   const filename = cleanName.replace(/\s+/g, '_').replace(/[^a-zA-Z0-9_\-\.]/g, '') + '.txt';
-  if (!filename.replace('.txt','')) return res.status(400).json({ ok: false, error: 'Nama tidak valid' });
-  const filepath = path.join(TEXT_DIR, filename);
+  const stem = filename.slice(0, -4);
+  if (!stem || !/[a-zA-Z0-9]/.test(stem)) return res.status(400).json({ ok: false, error: 'Nama tidak valid' });
+  const filepath = safeJoin(TEXT_DIR, filename);
+  if (!filepath) return res.status(400).json({ ok: false, error: 'Nama tidak valid' });
   const list = loadCounterMeta();
   if (list.find(c => c.filename === filename)) return res.status(409).json({ ok: false, error: 'Counter sudah ada' });
   try {
@@ -221,26 +521,34 @@ app.post('/api/counters', (req, res) => {
 });
 
 app.get('/api/counters/:filename/value', (req, res) => {
-  const filename = path.basename(decodeURIComponent(req.params.filename));
-  const filepath = path.join(TEXT_DIR, filename);
+  const filename = resolveSingleFilename(TEXT_DIR, req.params.filename);
+  if (!filename) return res.status(400).json({ ok: false, error: 'Invalid filename' });
+  const filepath = safeJoin(TEXT_DIR, filename);
+  if (!filepath) return res.status(400).json({ ok: false, error: 'Invalid filename' });
   if (!fs.existsSync(filepath)) return res.status(404).json({ ok: false });
   try { res.json({ ok: true, value: fs.readFileSync(filepath, 'utf8').trim() }); }
   catch(e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 
 app.post('/api/counters/:filename/value', (req, res) => {
-  const filename = path.basename(decodeURIComponent(req.params.filename));
-  const filepath = path.join(TEXT_DIR, filename);
+  const filename = resolveSingleFilename(TEXT_DIR, req.params.filename);
+  if (!filename) return res.status(400).json({ ok: false, error: 'Invalid filename' });
+  const filepath = safeJoin(TEXT_DIR, filename);
+  if (!filepath) return res.status(400).json({ ok: false, error: 'Invalid filename' });
   if (!fs.existsSync(filepath)) return res.status(404).json({ ok: false });
   const { value } = req.body || {};
-  try { fs.writeFileSync(filepath, String(value ?? '0'), 'utf8'); res.json({ ok: true }); }
+  const strVal = String(value ?? '0');
+  if (req._isLan && strVal.length > 100) return res.status(400).json({ ok: false, error: 'Value too long' });
+  try { fs.writeFileSync(filepath, strVal, 'utf8'); res.json({ ok: true }); }
   catch(e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 
 // Atomic counter op — server baca file, hitung, tulis, emit socket
 app.post('/api/counters/:filename/op', (req, res) => {
-  const filename = path.basename(decodeURIComponent(req.params.filename));
-  const filepath = path.join(TEXT_DIR, filename);
+  const filename = resolveSingleFilename(TEXT_DIR, req.params.filename);
+  if (!filename) return res.status(400).json({ ok: false, error: 'Invalid filename' });
+  const filepath = safeJoin(TEXT_DIR, filename);
+  if (!filepath) return res.status(400).json({ ok: false, error: 'Invalid filename' });
   if (!fs.existsSync(filepath)) return res.status(404).json({ ok: false });
   const { op } = req.body || {};
   try {
@@ -256,8 +564,10 @@ app.post('/api/counters/:filename/op', (req, res) => {
 });
 
 app.delete('/api/counters/:filename', (req, res) => {
-  const filename = path.basename(decodeURIComponent(req.params.filename));
-  const filepath = path.join(TEXT_DIR, filename);
+  const filename = resolveSingleFilename(TEXT_DIR, req.params.filename);
+  if (!filename) return res.status(400).json({ ok: false, error: 'Invalid filename' });
+  const filepath = safeJoin(TEXT_DIR, filename);
+  if (!filepath) return res.status(400).json({ ok: false, error: 'Invalid filename' });
   try {
     if (fs.existsSync(filepath)) fs.unlinkSync(filepath);
     saveCounterMeta(loadCounterMeta().filter(c => c.filename !== filename));
@@ -350,8 +660,7 @@ function processTTCommand(data, settings) {
     io.emit('tiktok-cmd-triggered', { user: u.nickname, command: cmd, target: mapping.target });
   } else if (mapping.action === 'random_meme') {
     try {
-      const exts = ['.mp3','.wav','.ogg','.mp4','.webm','.mov','.jpg','.jpeg','.png','.gif','.webp'];
-      const files = fs.readdirSync(MEDIA_DIR).filter(f => !f.startsWith('_') && exts.includes(path.extname(f).toLowerCase()));
+      const files = fs.readdirSync(MEDIA_DIR).filter(f => !f.startsWith('_') && isAllowedMediaExt(f));
       if (files.length) {
         const pick = files[Math.floor(Math.random() * files.length)];
         const meta = loadMeta();
@@ -494,22 +803,54 @@ app.post('/api/tiktok/connect', async (req, res) => {
 
 app.post('/api/tiktok/disconnect', (req, res) => { disconnectTikTok(); res.json({ ok:true }); });
 
+app.post('/api/tiktok/test-chat', (req, res) => {
+  const names = ['TestUser', 'Viewer123', 'GamerPro', 'StreamFan', 'CoolGuy99'];
+  const msgs = ['Halo kak! 👋', 'Semangat streamnya!', 'Wkwkwk ngakak 😂', 'Mantap kak 🔥', 'Gg wp!'];
+  io.emit('tiktok-chat', { user: names[Math.floor(Math.random()*names.length)], comment: msgs[Math.floor(Math.random()*msgs.length)] });
+  res.json({ ok:true });
+});
+
+app.post('/api/tiktok/test-gift', (req, res) => {
+  const names = ['TestUser', 'BigSpender', 'Generous1', 'FanBoy'];
+  const gifts = ['Rose', 'TikTok Universe', 'Lion', 'Drama Queen', 'Finger Heart'];
+  const counts = [1, 5, 10, 50];
+  io.emit('tiktok-gift', { user: names[Math.floor(Math.random()*names.length)], giftName: gifts[Math.floor(Math.random()*gifts.length)], repeatCount: counts[Math.floor(Math.random()*counts.length)], repeatEnd: true });
+  res.json({ ok:true });
+});
+
+app.post('/api/tiktok/test-follow', (req, res) => {
+  const names = ['NewFollower', 'JustJoined', 'FreshFan', 'CuriousViewer', 'StreamNewbie'];
+  const user = names[Math.floor(Math.random()*names.length)];
+  io.emit('tiktok-follow-alert', { user, message: user + ' joined the stream!' });
+  res.json({ ok:true });
+});
+
 app.get('/api/tiktok/status', (req, res) => {
   res.json({ connected:ttConnected, username:ttUsername, roomId:ttRoomInfo?ttRoomInfo.roomId:null, viewers:ttRoomInfo?(ttRoomInfo.viewerCount||0):0 });
 });
 
 // ── LOCAL IP (untuk QR / phone connect) ─────────────────
-const os = require('os');
-app.get('/api/local-ip', (req, res) => {
+function selectLocalIPv4() {
   const nets = os.networkInterfaces();
+  const candidates = [];
   for (const name of Object.keys(nets)) {
     for (const net of nets[name]) {
       if (net.family === 'IPv4' && !net.internal) {
-        return res.json({ ip: net.address, port: PORT });
+        candidates.push({ name, address: net.address });
       }
     }
   }
-  res.json({ ip: 'localhost', port: PORT });
+  const isPrivateLan = ip =>
+    ip.startsWith('192.168.') ||
+    ip.startsWith('10.') ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(ip);
+  const nonLinkLocal = candidates.filter(c => !c.address.startsWith('169.254.'));
+  const preferred = nonLinkLocal.find(c => isPrivateLan(c.address)) || nonLinkLocal[0] || candidates[0];
+  return preferred ? preferred.address : 'localhost';
+}
+
+app.get('/api/local-ip', (req, res) => {
+  res.json({ ip: selectLocalIPv4(), port: PORT });
 });
 
 // ── CONFIG API ──────────────────────────────────────────
@@ -542,6 +883,70 @@ app.post('/api/choose-folder', async (req, res) => {
   // Kirim request ke Electron main process lewat IPC tidak bisa dari server
   // User harus pilih dari Settings di Electron window
   res.json({ ok: false, error: 'Use Electron Settings dialog' });
+});
+
+// ── LAN ACCESS API ──────────────────────────────────────
+app.get('/api/lan-auth', (req, res) => {
+  const lanCfg = loadLanConfig();
+  if (!lanCfg.enabled || !lanCfg.token) {
+    return res.status(403).json({ ok: false, error: 'LAN access is disabled' });
+  }
+  const token = req.query.token;
+  if (!token) return res.status(400).json({ ok: false, error: 'Token required' });
+
+  const tokenBuf = Buffer.from(lanCfg.token, 'utf8');
+  const clientBuf = Buffer.from(String(token), 'utf8');
+  if (tokenBuf.length !== clientBuf.length || !crypto.timingSafeEqual(tokenBuf, clientBuf)) {
+    return res.status(403).json({ ok: false, error: 'Invalid token' });
+  }
+
+  const maxAge = 30 * 24 * 60 * 60;
+  res.setHeader('Set-Cookie',
+    `ksk_lan=${encodeURIComponent(lanCfg.token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}`);
+  let redirect = req.query.redirect || '/deck.html';
+  if (!redirect.startsWith('/') || redirect.includes('//') || redirect.includes('..')) {
+    redirect = '/deck.html';
+  }
+  res.redirect(redirect);
+});
+
+app.post('/api/lan-access', (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const { enabled } = req.body || {};
+  const cfg = loadLanConfig();
+
+  if (enabled) {
+    cfg.enabled = true;
+    if (!cfg.token) cfg.token = crypto.randomBytes(32).toString('hex');
+    saveLanConfig(cfg);
+    res.json({ ok: true, enabled: true });
+    setTimeout(() => rebindServer('0.0.0.0'), 100);
+  } else {
+    cfg.enabled = false;
+    cfg.token = null;
+    saveLanConfig(cfg);
+    res.json({ ok: true, enabled: false });
+    setTimeout(() => {
+      disconnectLanSockets();
+      rebindServer('127.0.0.1');
+    }, 100);
+  }
+});
+
+app.get('/api/lan-token', (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const cfg = loadLanConfig();
+  res.json({ ok: true, enabled: cfg.enabled, token: cfg.token });
+});
+
+app.post('/api/lan-revoke', (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const cfg = loadLanConfig();
+  if (!cfg.enabled) return res.json({ ok: false, error: 'LAN access is not enabled' });
+  cfg.token = crypto.randomBytes(32).toString('hex');
+  saveLanConfig(cfg);
+  disconnectLanSockets();
+  res.json({ ok: true });
 });
 
 // ── BACKUP & RESTORE ────────────────────────────────────
@@ -581,64 +986,259 @@ app.get('/api/backup', (req, res) => {
   archive.finalize();
 });
 
-const restoreUpload = multer({ dest: path.join(BASE_DIR, '_restore_tmp'), limits: { fileSize: 2 * 1024 * 1024 * 1024 } });
-app.post('/api/restore', restoreUpload.single('backup'), async (req, res) => {
-  if (!unzipper) return res.status(500).json({ ok: false, error: 'unzipper not installed. Run: npm install unzipper' });
-  if (!req.file) return res.status(400).json({ ok: false, error: 'No file uploaded' });
+function isPlainObject(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
 
-  const zipPath = req.file.path;
-  try {
-    const zip = await unzipper.Open.file(zipPath);
-    let restoredFiles = 0;
-    let restoredConfigs = 0;
+function validateRestoreEntry(entry) {
+  const rawPath = entry.path;
+  if (typeof rawPath !== 'string' || !rawPath || rawPath.includes('\0')) {
+    return { error: 'Invalid archive entry path' };
+  }
+  if (rawPath.startsWith('/') || rawPath.startsWith('\\') || /^[a-zA-Z]:/.test(rawPath)) {
+    return { error: 'Absolute path not allowed in archive' };
+  }
 
-    for (const entry of zip.files) {
-      if (entry.type === 'Directory') continue;
-      const rel = entry.path.replace(/\\/g, '/');
+  const unixMode = (entry.vars && entry.vars.externalFileAttributes >>> 16) || 0;
+  if ((unixMode & 0o170000) === 0o120000) {
+    return { error: 'Symlinks are not allowed in archive' };
+  }
 
-      if (rel.startsWith('config/')) {
-        const fname = path.basename(rel);
-        const allowed = ['meta.json', 'counters.json', 'deck_settings.json', 'soundboard_settings.json', 'tiktok_settings.json', 'config.json'];
-        if (allowed.includes(fname)) {
-          const dest = path.join(BASE_DIR, fname);
-          const content = await entry.buffer();
-          fs.writeFileSync(dest, content);
-          restoredConfigs++;
-        }
-      } else if (rel.startsWith('assets/')) {
-        const subPath = rel.slice('assets/'.length);
-        if (!subPath) continue;
-        const dest = path.join(MEDIA_DIR, subPath);
-        const dir = path.dirname(dest);
-        if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-        const content = await entry.buffer();
-        fs.writeFileSync(dest, content);
-        restoredFiles++;
-      } else if (rel.startsWith('thumbs/')) {
-        const subPath = rel.slice('thumbs/'.length);
-        if (!subPath) continue;
-        const dest = path.join(THUMB_DIR, subPath);
-        const content = await entry.buffer();
-        fs.writeFileSync(dest, content);
+  const normalized = rawPath.replace(/\\/g, '/');
+  const trimmed = entry.type === 'Directory' ? normalized.replace(/\/+$/, '') : normalized;
+  if (!trimmed) return { skip: true };
+
+  const segments = trimmed.split('/');
+  if (segments.some(seg => !seg || seg === '.' || seg === '..' || /^[a-zA-Z]:/.test(seg))) {
+    return { error: `Unsafe path in archive: ${rawPath}` };
+  }
+
+  if (entry.type === 'Directory') {
+    if (!['config', 'assets', 'thumbs'].includes(segments[0])) {
+      return { error: `Unexpected directory in archive: ${rawPath}` };
+    }
+    return { skip: true };
+  }
+
+  if (segments[0] === 'config') {
+    if (segments.length !== 2 || !RESTORE_ALLOWED_CONFIGS.has(segments[1])) {
+      return { error: `Disallowed config entry in archive: ${rawPath}` };
+    }
+    const dest = safeJoin(BASE_DIR, segments[1]);
+    if (!dest) return { error: `Invalid config destination: ${rawPath}` };
+    return { kind: 'config', name: segments[1], rel: trimmed, dest };
+  }
+
+  if (segments[0] === 'assets') {
+    if (segments.length < 2) return { error: `Invalid asset entry: ${rawPath}` };
+    const subPath = segments.slice(1).join('/');
+    const ext = path.extname(subPath).toLowerCase();
+    if (ext === '.txt') {
+      if (segments.length !== 3 || segments[1] !== 'text') {
+        return { error: `Disallowed text asset path in archive: ${rawPath}` };
       }
+    } else if (!MEDIA_EXTS.has(ext)) {
+      return { error: `Disallowed asset extension in archive: ${rawPath}` };
+    }
+    const dest = safeJoin(MEDIA_DIR, subPath);
+    if (!dest) return { error: `Invalid asset destination: ${rawPath}` };
+    return { kind: 'asset', rel: trimmed, dest };
+  }
+
+  if (segments[0] === 'thumbs') {
+    if (segments.length !== 2) {
+      return { error: `Invalid thumbnail path in archive: ${rawPath}` };
+    }
+    const subPath = segments[1];
+    const ext = path.extname(subPath).toLowerCase();
+    if (!RESTORE_ALLOWED_THUMB_EXTS.has(ext)) {
+      return { error: `Disallowed thumbnail extension in archive: ${rawPath}` };
+    }
+    const dest = safeJoin(THUMB_DIR, subPath);
+    if (!dest) return { error: `Invalid thumbnail destination: ${rawPath}` };
+    return { kind: 'thumb', rel: trimmed, dest };
+  }
+
+  return { error: `Unexpected path in archive: ${rawPath}` };
+}
+
+function validateConfigJsonFile(fname, filePath) {
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch {
+    return `Invalid JSON in config/${fname}`;
+  }
+  if (fname === 'counters.json') {
+    if (!Array.isArray(parsed)) return `config/${fname} must be a JSON array`;
+  } else if (!isPlainObject(parsed)) {
+    return `config/${fname} must be a JSON object`;
+  }
+  return null;
+}
+
+function streamEntryToFile(entry, destPath, remainingBytes) {
+  return new Promise((resolve, reject) => {
+    let written = 0;
+    let settled = false;
+    const fail = (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    };
+    const out = fs.createWriteStream(destPath);
+    const stream = entry.stream();
+    stream.on('data', (chunk) => {
+      written += chunk.length;
+      if (written > remainingBytes) {
+        const err = new Error('Backup exceeds maximum allowed extracted size');
+        err.status = 400;
+        stream.destroy();
+        out.destroy();
+        fail(err);
+      }
+    });
+    stream.on('error', fail);
+    out.on('error', fail);
+    out.on('finish', () => {
+      if (!settled) {
+        settled = true;
+        resolve(written);
+      }
+    });
+    stream.pipe(out);
+  });
+}
+
+const restoreStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    try {
+      fs.mkdirSync(RESTORE_TMP_DIR, { recursive: true });
+      cb(null, RESTORE_TMP_DIR);
+    } catch (e) { cb(e); }
+  },
+  filename: (req, file, cb) => cb(null, `upload-${crypto.randomUUID()}.zip`),
+});
+const restoreUpload = multer({ storage: restoreStorage, limits: { fileSize: 2 * 1024 * 1024 * 1024 } });
+
+app.post('/api/restore', (req, res) => {
+  restoreUpload.single('backup')(req, res, async (uploadErr) => {
+    if (uploadErr) {
+      return res.status(400).json({ ok: false, error: uploadErr.message });
+    }
+    if (!unzipper) return res.status(500).json({ ok: false, error: 'unzipper not installed. Run: npm install unzipper' });
+    if (!req.file) return res.status(400).json({ ok: false, error: 'No file uploaded' });
+
+    const zipPath = req.file.path;
+    const stageDir = safeJoin(RESTORE_TMP_DIR, `stage-${crypto.randomUUID()}`);
+    if (!stageDir) {
+      try { fs.unlinkSync(zipPath); } catch {}
+      return res.status(500).json({ ok: false, error: 'Failed to initialize staging directory' });
     }
 
-    try { fs.unlinkSync(zipPath); } catch {}
-    try { fs.rmdirSync(path.join(BASE_DIR, '_restore_tmp')); } catch {}
+    try {
+      const zip = await unzipper.Open.file(zipPath);
+      const plan = [];
+      let declaredBytes = 0;
 
-    res.json({ ok: true, restoredFiles, restoredConfigs });
-  } catch(e) {
-    try { fs.unlinkSync(zipPath); } catch {}
-    console.error('Restore error:', e);
-    res.status(500).json({ ok: false, error: e.message });
-  }
+      // Phase 1: validate every entry before writing anything.
+      for (const entry of zip.files) {
+        const check = validateRestoreEntry(entry);
+        if (check.error) {
+          return res.status(400).json({ ok: false, error: check.error });
+        }
+        if (check.skip) continue;
+        if (plan.length >= RESTORE_MAX_FILES) {
+          return res.status(400).json({ ok: false, error: `Backup exceeds maximum file count (${RESTORE_MAX_FILES})` });
+        }
+        const est = Number(entry.uncompressedSize) || 0;
+        if (est < 0) {
+          return res.status(400).json({ ok: false, error: 'Invalid archive entry size' });
+        }
+        declaredBytes += est;
+        if (declaredBytes > RESTORE_MAX_TOTAL_BYTES) {
+          return res.status(400).json({ ok: false, error: 'Backup exceeds maximum allowed extracted size' });
+        }
+        plan.push({ entry, ...check });
+      }
+
+      // Phase 2: extract to staging dir while enforcing actual byte total and JSON validity.
+      fs.mkdirSync(stageDir, { recursive: true });
+      let totalWritten = 0;
+      const staged = [];
+
+      for (const item of plan) {
+        const stagePath = safeJoin(stageDir, item.rel);
+        if (!stagePath) {
+          return res.status(400).json({ ok: false, error: `Unsafe staging path: ${item.rel}` });
+        }
+        fs.mkdirSync(path.dirname(stagePath), { recursive: true });
+        const written = await streamEntryToFile(item.entry, stagePath, RESTORE_MAX_TOTAL_BYTES - totalWritten);
+        totalWritten += written;
+        if (item.kind === 'config') {
+          const jsonErr = validateConfigJsonFile(item.name, stagePath);
+          if (jsonErr) {
+            return res.status(400).json({ ok: false, error: jsonErr });
+          }
+        }
+        staged.push({ ...item, stagePath });
+      }
+
+      // Phase 3: commit validated files to final destinations.
+      let restoredFiles = 0;
+      let restoredConfigs = 0;
+      for (const item of staged) {
+        fs.mkdirSync(path.dirname(item.dest), { recursive: true });
+        fs.copyFileSync(item.stagePath, item.dest);
+        if (item.kind === 'config') restoredConfigs++;
+        else if (item.kind === 'asset') restoredFiles++;
+      }
+
+      res.json({ ok: true, restoredFiles, restoredConfigs });
+    } catch(e) {
+      console.error('Restore error:', e);
+      const status = e.status === 400 ? 400 : 500;
+      res.status(status).json({ ok: false, error: e.message });
+    } finally {
+      try { if (fs.existsSync(zipPath)) fs.unlinkSync(zipPath); } catch {}
+      try { if (fs.existsSync(stageDir)) fs.rmSync(stageDir, { recursive: true, force: true }); } catch {}
+    }
+  });
 });
 
 // ── SOCKET ───────────────────────────────────────────────
 io.on('connection', s => console.log('Client connected:', s.id));
 
+// ── REBIND HELPERS ──────────────────────────────────────
+function disconnectLanSockets() {
+  for (const [, socket] of io.sockets.sockets) {
+    const addr = socket.handshake?.address || '';
+    if (addr !== '127.0.0.1' && addr !== '::1' && addr !== '::ffff:127.0.0.1') {
+      socket.disconnect(true);
+    }
+  }
+}
+
+function rebindServer(addr) {
+  server.close(() => {
+    server.listen(PORT, addr, () => {
+      console.log(`[rebind] Listening on ${addr}:${PORT}`);
+    }).on('error', (err) => {
+      console.error(`[rebind] listen error on ${addr}:${PORT}:`, err.message);
+      server.listen(PORT, '127.0.0.1', () => {
+        console.log(`[rebind] Fallback to 127.0.0.1:${PORT}`);
+      });
+    });
+  });
+  if (typeof server.closeAllConnections === 'function') {
+    server.closeAllConnections();
+  }
+}
+
 // ── START ────────────────────────────────────────────────
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`KSK Server | port:${PORT} | media:${MEDIA_DIR} | ffmpeg:${hasFfmpeg}`);
+const _lanInit = loadLanConfig();
+const LISTEN_ADDR = _lanInit.enabled ? '0.0.0.0' : '127.0.0.1';
+server.listen(PORT, LISTEN_ADDR, () => {
+  console.log(`KSK Server | port:${PORT} | listen:${LISTEN_ADDR} | media:${MEDIA_DIR} | ffmpeg:${hasFfmpeg}`);
 });

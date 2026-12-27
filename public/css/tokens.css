@@ -1,0 +1,74 @@
+/* Design tokens — single source of truth for all colors, radii, spacing.
+   Components must NOT use hex values directly; reference these variables. */
+
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --bg: #0B0E1F;
+  --surface-1: #121631;
+  --surface-2: #1A1F40;
+  --surface-3: #242B55;
+  --line: #2C3360;
+  --line-control: #5D669B;
+
+  /* Text */
+  --text: #F1F3FF;
+  --text-muted: #9AA2CC;
+
+  /* Brand */
+  --primary: #4F5DE8;
+  --primary-hover: #4350D6;
+  --on-primary: #FFFFFF;
+  --accent-text: #9DA8FF;
+
+  /* Semantic */
+  --live: #FF4D6D;
+  --on-live: #1A050A;
+  --success: #3DD6A0;
+  --warning: #FFC457;
+  --danger: #FF7A70;
+
+  /* Elevation */
+  --glow: 0 8px 32px rgb(79 93 232 / .35);
+  --shadow-pop: 0 16px 48px rgb(3 5 18 / .55);
+
+  /* Radii */
+  --r-sm: 8px;
+  --r-md: 14px;
+  --r-lg: 24px;
+  --r-pill: 999px;
+
+  /* Spacing */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+
+  /* Typography */
+  --font: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #EEF0F8;
+  --surface-1: #FFFFFF;
+  --surface-2: #F7F8FD;
+  --surface-3: #E6E9F8;
+  --line: #DADEEF;
+  --line-control: #7F86AD;
+  --text: #171B35;
+  --text-muted: #555C7D;
+  --accent-text: #3A46C4;
+  --live: #D6204A;
+  --on-live: #FFFFFF;
+  --success: #0B7A55;
+  --warning: #8A5A00;
+  --danger: #C0352B;
+  --glow: 0 8px 24px rgb(79 93 232 / .22);
+  --shadow-pop: 0 16px 40px rgb(30 36 90 / .18);
+}

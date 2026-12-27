@@ -100,5 +100,21 @@
   "menu_obs_desc": "Browser Source URL for OBS.",
   "menu_obs_btn": "→ OPEN",
   "menu_kd_desc": "Kill, Death, Win, Loss tracker for streams.",
-  "menu_kd_btn": "→ SETUP"
+  "menu_kd_btn": "→ SETUP",
+
+  "shell_live": "Live",
+  "shell_offline": "Offline",
+  "shell_connecting": "Connecting\u2026",
+  "shell_failed": "Failed",
+  "shell_viewers": "viewers",
+  "shell_obs_title": "OBS Browser Source",
+  "shell_obs_meme": "Meme Overlay",
+  "shell_obs_meme_desc": "Meme animations & video",
+  "shell_obs_chat": "Chat Overlay",
+  "shell_obs_chat_desc": "TikTok Live chat",
+  "shell_obs_alerts": "Gift & Follow Alerts",
+  "shell_obs_alerts_desc": "Gift & follow popup",
+  "shell_obs_hint": "Click to copy URL. Paste in OBS \u2192 Browser Source.",
+  "shell_settings": "Settings",
+  "shell_about": "About"
 }
