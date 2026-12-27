@@ -518,6 +518,85 @@ describe('server.js network access control', () => {
         await offCtx.stop();
       }
     });
+
+    it('rebinds cleanly to 0.0.0.0 and back even with an active Socket.IO WebSocket', async () => {
+      const wsCtx = await startTestServer();
+      let wsSocket = null;
+      const wait = (ms) => new Promise(r => setTimeout(r, ms));
+      const pollToken = async (expectedEnabled, timeoutMs = 3000) => {
+        const deadline = Date.now() + timeoutMs;
+        let lastErr = null;
+        while (Date.now() < deadline) {
+          try {
+            const res = await loopbackReq(wsCtx.port, 'GET', '/api/lan-token');
+            if (res.status === 200) {
+              const data = res.json();
+              if (data.enabled === expectedEnabled) return data;
+            }
+          } catch (e) {
+            lastErr = e;
+          }
+          await wait(100);
+        }
+        throw lastErr || new Error(`Timed out waiting for lan enabled=${expectedEnabled}`);
+      };
+
+      try {
+        // Open a real Socket.IO WebSocket connection and keep it open
+        wsSocket = await new Promise((resolve, reject) => {
+          const req = http.request({
+            host: '127.0.0.1',
+            port: wsCtx.port,
+            path: '/socket.io/?EIO=4&transport=websocket',
+            headers: {
+              Host: `127.0.0.1:${wsCtx.port}`,
+              Origin: `http://127.0.0.1:${wsCtx.port}`,
+              Connection: 'Upgrade',
+              Upgrade: 'websocket',
+              'Sec-WebSocket-Version': '13',
+              'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==',
+            },
+          });
+          req.on('upgrade', (res, socket) => {
+            socket.on('error', () => {});
+            resolve(socket);
+          });
+          req.on('response', (res) => {
+            res.resume();
+            reject(new Error(`Expected WebSocket upgrade, got HTTP ${res.statusCode}`));
+          });
+          req.on('error', reject);
+          req.end();
+        });
+
+        // Toggle LAN ON while WebSocket is still open
+        const onRes = await loopbackReq(wsCtx.port, 'POST', '/api/lan-access', {
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: true }),
+        });
+        assert.equal(onRes.status, 200);
+        assert.equal(onRes.json().enabled, true);
+
+        await wait(300);
+        const afterOn = await pollToken(true);
+        assert.ok(afterOn.token && afterOn.token.length >= 32, 'Expected valid LAN token after rebind');
+
+        // Toggle LAN OFF and confirm server stays responsive
+        const offRes = await loopbackReq(wsCtx.port, 'POST', '/api/lan-access', {
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: false }),
+        });
+        assert.equal(offRes.status, 200);
+        assert.equal(offRes.json().enabled, false);
+
+        await wait(300);
+        const afterOff = await pollToken(false);
+        assert.equal(afterOff.token, null);
+      } finally {
+        if (wsSocket) { try { wsSocket.destroy(); } catch {} }
+        await wsCtx.stop();
+      }
+    });
   });
 
   // ── 7. Socket.IO handshake ────────────────────────────
