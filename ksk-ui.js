@@ -92,6 +92,7 @@ const KSK = (() => {
     await loadLang(code);
     injectShell();
     applyPageStrings();
+    window.dispatchEvent(new CustomEvent('ksk-lang-changed', { detail: { code: _langCode } }));
   }
 
   // ── Theme ─────────────────────────────────────────────────────────
@@ -130,8 +131,8 @@ const KSK = (() => {
       _ttStatusBound = true;
       s.on('tiktok-status', onTikTokStatus);
       s.on('tiktok-viewers', d => {
-        const count = d && (d.count ?? d.viewers ?? d.viewerCount);
-        if (typeof count === 'number') {
+        const count = Number(d && (d.count ?? d.viewers ?? d.viewerCount));
+        if (Number.isFinite(count)) {
           _ttViewers = count;
           renderStatus();
         }
@@ -145,14 +146,17 @@ const KSK = (() => {
   function onTikTokStatus(d) {
     if (d.connected) {
       _ttState = 'live';
-      const v = d.viewers ?? d.count;
-      if (typeof v === 'number') _ttViewers = v;
+      const v = Number(d.viewers ?? d.count);
+      if (Number.isFinite(v)) _ttViewers = v;
     } else if (d.connecting) {
       _ttState = 'connecting';
+      _ttViewers = 0;
     } else if (d.reason && d.reason !== 'manual') {
       _ttState = 'failed';
+      _ttViewers = 0;
     } else {
       _ttState = 'offline';
+      _ttViewers = 0;
     }
     renderStatus();
   }
@@ -265,18 +269,19 @@ const KSK = (() => {
     </a>`;
 
     const langs = [
-      { code: 'id', flag: '\u{1F1EE}\u{1F1E9}', name: 'ID' },
-      { code: 'en', flag: '\u{1F1EC}\u{1F1E7}', name: 'EN' },
+      { code: 'id', name: 'ID', label: 'Bahasa Indonesia' },
+      { code: 'en', name: 'EN', label: 'English' },
     ];
     const langBtns = langs.map(l =>
-      `<button class="ksk-lang-btn${_langCode === l.code ? ' active' : ''}" data-lang="${l.code}" aria-label="${l.name}">
-        ${l.flag} <span class="ksk-lang-name">${l.name}</span>
-      </button>`
+      `<button type="button" class="ksk-lang-btn${_langCode === l.code ? ' active' : ''}" data-lang="${l.code}" aria-label="${l.label}">${l.name}</button>`
     ).join('');
 
     return `
       <div class="ksk-sidebar-header">
-        <div class="ksk-logo">SK<span> AIO</span></div>
+        <a href="/" class="ksk-logo" aria-label="Stream Kit AIO">
+          <img class="ksk-logo-mark" src="/icons/logo.png" alt="" width="30" height="30">
+          <span class="ksk-logo-text">Stream Kit <span>AIO</span></span>
+        </a>
         <button class="ksk-sidebar-close" id="ksk-sidebar-close" aria-label="Close menu">${I.x}</button>
       </div>
       <nav class="ksk-sidebar-nav">

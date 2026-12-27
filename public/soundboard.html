@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>KSK — Soundboard</title>
+<link rel="icon" type="image/png" href="/icons/logo.png">
 <link rel="stylesheet" href="/css/tokens.css">
 <link rel="stylesheet" href="/css/base.css">
 <link rel="stylesheet" href="/css/components.css">
@@ -20,16 +21,16 @@
   <div class="controls-bar">
     <input type="text" class="sbox" id="srch" placeholder="Search sounds..." oninput="render()" aria-label="Search sounds">
     <div class="vol-wrap">
-      <img src="/icons/volume-2.svg" class="icon" alt="" aria-hidden="true">
+      <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#volume-2"/></svg>
       <input type="range" id="global-vol" min="0" max="100" value="80" oninput="onGlobalVol(this.value)" aria-label="Global volume">
       <span class="vol-val" id="vol-disp">80%</span>
     </div>
-    <button class="stop-btn" onclick="stopAll()" aria-label="Stop all audio"><img src="/icons/stop-circle.svg" class="icon" alt="" aria-hidden="true"> Stop</button>
+    <button class="stop-btn" onclick="stopAll()" aria-label="Stop all audio"><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#stop-circle"/></svg> Stop</button>
     <button class="monitor-btn on" id="monitor-btn" onclick="toggleMonitor()" aria-label="Toggle local monitor">
       <div class="monitor-dot"></div>Monitor
     </button>
-    <button class="ctrl-btn" id="edit-btn" onclick="toggleEditMode()" aria-label="Toggle edit mode"><img src="/icons/pencil.svg" class="icon" alt="" aria-hidden="true"></button>
-    <button class="ctrl-btn" onclick="openSettings()" aria-label="Settings"><img src="/icons/settings.svg" class="icon" alt="" aria-hidden="true"></button>
+    <button class="ctrl-btn" id="edit-btn" onclick="toggleEditMode()" aria-label="Toggle edit mode"><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#pencil"/></svg></button>
+    <button class="ctrl-btn" onclick="openSettings()" aria-label="Settings"><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#settings"/></svg></button>
   </div>
 
   <div class="tabbar" id="tabbar"></div>
@@ -42,7 +43,7 @@
 <dialog class="modal" id="edit-overlay" style="width:min(380px,calc(100vw - 32px));">
   <div class="modal-header">
     <h2 id="edit-title">Edit Sound</h2>
-    <button class="modal-close" onclick="closeEdit()" aria-label="Close"><img src="/icons/x.svg" class="icon" alt="" aria-hidden="true"></button>
+    <button class="modal-close" onclick="closeEdit()" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#x"/></svg></button>
   </div>
   <div class="modal-body">
     <div id="edit-preview" style="text-align:center;padding:var(--s-4) 0;">
@@ -68,9 +69,9 @@
       <div class="fl">Button Color</div>
       <div class="color-grid" id="color-grid"></div>
       <div class="color-custom-wrap">
-        <input type="color" class="color-custom-inp" id="edit-color-custom" value="#38bdf8" oninput="pickCustomColor(this.value)">
+        <input type="color" class="color-custom-inp" id="edit-color-custom" value="#38D9F5" oninput="pickCustomColor(this.value)">
         <span class="text-sm text-muted">Custom</span>
-        <span id="edit-color-hex" class="font-mono text-sm" style="color:var(--accent-text);">#38bdf8</span>
+        <span id="edit-color-hex" class="font-mono text-sm" style="color:var(--accent-text);">#38D9F5</span>
       </div>
     </div>
   </div>
@@ -83,8 +84,8 @@
 <!-- SETTINGS MODAL -->
 <dialog class="modal" id="settings-overlay" style="width:min(340px,calc(100vw - 32px));">
   <div class="modal-header">
-    <h2><img src="/icons/settings.svg" class="icon" alt="" aria-hidden="true"> Soundboard Settings</h2>
-    <button class="modal-close" onclick="closeSettings()" aria-label="Close"><img src="/icons/x.svg" class="icon" alt="" aria-hidden="true"></button>
+    <h2><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#settings"/></svg> Soundboard Settings</h2>
+    <button class="modal-close" onclick="closeSettings()" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#x"/></svg></button>
   </div>
   <div class="modal-body">
     <div>
@@ -102,7 +103,7 @@
 <dialog class="modal" id="group-overlay" style="width:min(420px,calc(100vw - 32px));">
   <div class="modal-header">
     <h2 id="group-title">New Group</h2>
-    <button class="modal-close" onclick="closeGroupPanel()" aria-label="Close"><img src="/icons/x.svg" class="icon" alt="" aria-hidden="true"></button>
+    <button class="modal-close" onclick="closeGroupPanel()" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#x"/></svg></button>
   </div>
   <div class="modal-body">
     <div>

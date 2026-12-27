@@ -9,7 +9,7 @@ window.socket = socket;
 KSK.init('soundboard');
 
 function icon(name, cls) {
-  return `<img src="/icons/${name}.svg" class="icon${cls ? ' ' + cls : ''}" alt="" aria-hidden="true">`;
+  return `<svg class="icon${cls ? ' ' + cls : ''}" aria-hidden="true"><use href="/icons/sprite.svg#${name}"/></svg>`;
 }
 
 function escAttr(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
@@ -104,9 +104,14 @@ function getEmoji(f) {
   return '\u{1F3B5}';
 }
 
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+function safeHexColor(c, fallback = '#1e1e28') {
+  return typeof c === 'string' && HEX_COLOR_RE.test(c.trim()) ? c.trim() : fallback;
+}
+
 function getBtnColor(f) {
   const btn = settings.buttons[f.name];
-  return (btn && btn.color) || '#1e1e28';
+  return safeHexColor(btn && btn.color);
 }
 
 function getBtnVolume(f) {
@@ -166,7 +171,7 @@ function render() {
       ? `background:${color};`
       : `background:linear-gradient(135deg, ${color}dd, ${color}88);`;
 
-    return `<div class="sb-btn${isPlaying ? ' playing' : ''}" style="${bgStyle}"
+    return `<div class="sb-btn${isPlaying ? ' playing' : ''}" style="${escAttr(bgStyle)}"
       data-nm="${nm}" tabindex="0"
       draggable="${editMode ? 'true' : 'false'}">
       <div class="sb-drag" title="Drag to reorder">${icon('grip-vertical')}</div>
@@ -285,7 +290,7 @@ function openEdit(name) {
   document.getElementById('edit-vol').value = btn.volume != null ? btn.volume : 100;
   document.getElementById('edit-vol-disp').textContent = (btn.volume != null ? btn.volume : 100) + '%';
 
-  editColor = btn.color || '#1e1e28';
+  editColor = safeHexColor(btn.color);
   buildColorGrid();
   document.getElementById('edit-color-custom').value = editColor;
   document.getElementById('edit-color-hex').textContent = editColor;
@@ -310,15 +315,15 @@ function buildColorGrid() {
 }
 
 function pickColor(c) {
-  editColor = c;
-  document.getElementById('edit-color-custom').value = c;
-  document.getElementById('edit-color-hex').textContent = c;
+  editColor = safeHexColor(c);
+  document.getElementById('edit-color-custom').value = editColor;
+  document.getElementById('edit-color-hex').textContent = editColor;
   buildColorGrid();
 }
 
 function pickCustomColor(c) {
-  editColor = c;
-  document.getElementById('edit-color-hex').textContent = c;
+  editColor = safeHexColor(c);
+  document.getElementById('edit-color-hex').textContent = editColor;
   document.querySelectorAll('#color-grid .color-swatch').forEach(s => s.classList.remove('on'));
 }
 
@@ -329,7 +334,7 @@ function saveEdit() {
     emoji: document.getElementById('edit-emoji').value.trim() || null,
     label: document.getElementById('edit-label').value.trim() || null,
     volume: parseInt(document.getElementById('edit-vol').value),
-    color: editColor
+    color: safeHexColor(editColor)
   };
   saveSettings();
   closeEdit();

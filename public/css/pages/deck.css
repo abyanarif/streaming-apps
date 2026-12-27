@@ -32,7 +32,7 @@
   user-select: none; border-radius: var(--r-sm) var(--r-sm) 0 0;
 }
 .dk-tab:hover { color: var(--text); }
-.dk-tab.on { color: var(--primary); border-bottom-color: var(--primary); }
+.dk-tab.on { color: var(--accent-text); border-bottom-color: var(--primary); }
 .dk-tab-add {
   padding: var(--s-2) var(--s-3); color: var(--text-muted); cursor: pointer;
   border-bottom: 2px solid transparent; flex-shrink: 0;
@@ -49,7 +49,7 @@
 .tab-edit-btn .icon, .tab-del-btn .icon { width: 12px; height: 12px; }
 .tab-edit-btn {
   background: color-mix(in srgb, var(--primary) 15%, transparent);
-  color: var(--primary);
+  color: var(--accent-text);
 }
 .tab-edit-btn:hover { background: color-mix(in srgb, var(--primary) 25%, transparent); }
 .tab-del-btn {
@@ -78,7 +78,7 @@
   border-color: var(--success);
   box-shadow: 0 0 0 1px var(--success), 0 0 12px color-mix(in srgb, var(--success) 20%, transparent);
 }
-.dk-card.nc { border-color: var(--accent-text); border-style: dashed; opacity: .6; }
+.dk-card.nc { border-color: var(--primary); border-style: dashed; opacity: .6; }
 .dk-card img {
   width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none;
 }
@@ -112,7 +112,7 @@
 /* Shortcut badge on card */
 .dk-sc-badge {
   position: absolute; bottom: 6px; left: 0; right: 0; text-align: center;
-  font-size: 11px; font-weight: 800; color: var(--primary);
+  font-size: 11px; font-weight: 800; color: var(--accent-text);
   background: rgba(0,0,0,.7); padding: 2px var(--s-1);
   letter-spacing: 0; pointer-events: none; display: none;
   text-transform: uppercase;
@@ -143,18 +143,18 @@
   background: rgba(0,0,0,.65); border-radius: var(--r-sm);
 }
 .dk-sc-handle .icon { width: 14px; height: 14px; }
-.dk-sc-handle:hover { color: var(--primary); }
+.dk-sc-handle:hover { color: var(--accent-text); }
 .sc-mode .dk-card .dk-sc-handle { display: flex; }
 .dk-card.drag-over { border-color: var(--primary) !important; box-shadow: 0 0 0 2px var(--primary); }
 .dk-card.dragging { opacity: .4; transform: scale(0.96); }
 
 /* ── EDIT MODE BUTTONS ──────────────────────────────────── */
 .dk-bar .btn-compact.edit-on {
-  border-color: var(--primary); color: var(--primary);
+  border-color: var(--primary); color: var(--accent-text);
   background: color-mix(in srgb, var(--primary) 10%, transparent);
 }
 .dk-bar .sc-mode-btn.active {
-  border-color: var(--primary) !important; color: var(--primary) !important;
+  border-color: var(--primary) !important; color: var(--accent-text) !important;
   background: color-mix(in srgb, var(--primary) 10%, transparent) !important;
 }
 
@@ -270,7 +270,7 @@
   transition: all 120ms var(--ease); background: var(--surface-3);
 }
 .dk-cpick-card:hover {
-  border-color: var(--accent-text);
+  border-color: var(--primary);
   background: color-mix(in srgb, var(--primary) 10%, transparent);
 }
 .dk-cpick-card.on {
@@ -372,7 +372,7 @@
   transition: all 120ms var(--ease);
 }
 .dk-counter-gear .icon { width: 14px; height: 14px; }
-.dk-counter-gear:hover { border-color: var(--primary); color: var(--primary); }
+.dk-counter-gear:hover { border-color: var(--primary); color: var(--accent-text); }
 .edit-mode-counters .dk-counter-gear,
 .sc-mode-counters .dk-counter-gear { display: flex; }
 
@@ -390,7 +390,7 @@
   transition: all 120ms var(--ease); text-align: center;
 }
 .dk-mod-btn.on {
-  border-color: var(--primary); color: var(--primary);
+  border-color: var(--primary); color: var(--accent-text);
   background: color-mix(in srgb, var(--primary) 10%, transparent);
 }
 
@@ -404,7 +404,7 @@
   cursor: pointer; color: var(--text-muted);
   border-bottom: 2px solid transparent; transition: all 120ms var(--ease);
 }
-.dk-key-tab.on { color: var(--primary); border-bottom-color: var(--primary); }
+.dk-key-tab.on { color: var(--accent-text); border-bottom-color: var(--primary); }
 
 /* Key grid */
 .dk-key-grid { display: grid; gap: var(--s-1); }
@@ -417,9 +417,9 @@
   border: 1px solid var(--line); background: transparent; color: var(--text-muted);
   transition: all 120ms var(--ease); text-align: center;
 }
-.dk-key-btn:hover { border-color: var(--primary); color: var(--primary); }
+.dk-key-btn:hover { border-color: var(--primary); color: var(--accent-text); }
 .dk-key-btn.on {
-  border-color: var(--primary); color: var(--primary);
+  border-color: var(--primary); color: var(--accent-text);
   background: color-mix(in srgb, var(--primary) 15%, transparent);
 }
 .dk-key-btn.used {
@@ -434,7 +434,7 @@
   background: var(--surface-3); border: 1px solid var(--line); min-height: 36px;
   font-weight: 500;
 }
-.dk-sc-prev-box b { color: var(--primary); font-size: 14px; font-weight: 800; letter-spacing: -0.5px; }
+.dk-sc-prev-box b { color: var(--accent-text); font-size: 14px; font-weight: 800; letter-spacing: -0.5px; }
 .dk-sc-prev-warn {
   color: var(--danger); font-size: 11px; margin-top: var(--s-1); font-weight: 700;
 }
@@ -460,7 +460,7 @@
   text-transform: uppercase;
 }
 .dk-mode-bar--edit .dk-mode-label { color: var(--danger); }
-.dk-mode-bar--sc .dk-mode-label { color: var(--primary); }
+.dk-mode-bar--sc .dk-mode-label { color: var(--accent-text); }
 .dk-mode-hint { font-size: 11px; color: var(--text-muted); }
 .dk-mode-left { display: flex; align-items: center; gap: var(--s-2); flex: 1; }
 

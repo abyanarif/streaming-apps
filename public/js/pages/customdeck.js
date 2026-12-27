@@ -11,10 +11,32 @@ let cropTop = 0, cropBottom = 0, cropLeft = 0, cropRight = 0;
 let audioThumbImgData = null;
 
 function icon(name, cls) {
-  return '<img src="/icons/' + name + '.svg" class="icon' + (cls ? ' ' + cls : '') + '" alt="">';
+  return '<svg class="icon' + (cls ? ' ' + cls : '') + '" aria-hidden="true"><use href="/icons/sprite.svg#' + name + '"/></svg>';
 }
 function escHtml(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function safeThumbUrl(u) {
+  if (typeof u !== 'string') return null;
+  const s = u.trim();
+  if (!s) return null;
+  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
+  if (/^\/(assets|api\/thumb)\/[^?#\s\\]+$/.test(s) && !s.includes('..')) return s;
+  return null;
+}
+function renderThumbPreviewImg(container, url) {
+  if (!container) return;
+  const safe = safeThumbUrl(url);
+  if (!safe) {
+    const span = document.createElement('span');
+    span.textContent = 'none';
+    container.replaceChildren(span);
+    return;
+  }
+  const img = document.createElement('img');
+  img.src = safe;
+  img.alt = '';
+  container.replaceChildren(img);
 }
 function escAttr(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -76,13 +98,14 @@ function render() {
     if (t === 'image') {
       thumb = '<img src="/assets/' + encodeURIComponent(f.name) + '" loading="lazy" alt="">';
     } else if (t === 'video') {
-      const td = f.settings && f.settings.thumbnailData;
+      const td = safeThumbUrl(f.settings && f.settings.thumbnailData);
       thumb = '<img src="' + escAttr(td || '/api/thumb/' + encodeURIComponent(f.name)) + '" loading="lazy" alt=""'
         + ' style="width:100%;height:100%;object-fit:cover;display:block;" data-fallback-icon="video">';
     } else {
       const s = f.settings || {};
-      if (s.audioThumbMode === 'image' && s.audioThumbImg) {
-        thumb = '<img src="' + escAttr(s.audioThumbImg) + '" loading="lazy" alt="" style="width:100%;height:100%;object-fit:cover;display:block;">';
+      const safeAudioImg = safeThumbUrl(s.audioThumbImg);
+      if (s.audioThumbMode === 'image' && safeAudioImg) {
+        thumb = '<img src="' + escAttr(safeAudioImg) + '" loading="lazy" alt="" style="width:100%;height:100%;object-fit:cover;display:block;">';
       } else if (s.audioThumbMode === 'text' && s.audioThumbText) {
         thumb = '<div class="vaudio"><div class="vaudio-ic emoji">' + escHtml(s.audioThumbText) + '</div></div>';
       } else {
@@ -178,11 +201,11 @@ function openM(e, name) {
     v.onloadedmetadata = () => {
       origW = v.videoWidth; origH = v.videoHeight;
       fillSz(s);
-      setCanvasThumb(null, s.thumbnailData || null);
+      setCanvasThumb(null, safeThumbUrl(s.thumbnailData));
     };
     mp.innerHTML = '';
     mp.appendChild(v);
-    initThumbPicker(url, s.thumbnailData || null);
+    initThumbPicker(url, safeThumbUrl(s.thumbnailData));
   } else {
     mp.innerHTML = '<div class="aprev">' + icon('music') + '</div>';
     setCanvasThumb(null, null);
@@ -235,12 +258,13 @@ function openM(e, name) {
     const athMode = s.audioThumbMode || 'text';
     setAudioThumbMode(athMode);
     document.getElementById('athumb-text').value = s.audioThumbText || '';
-    if (s.audioThumbImg) {
-      document.getElementById('athumb-img-preview').innerHTML = '<img src="' + escAttr(s.audioThumbImg) + '">';
+    const safeAudioImg = safeThumbUrl(s.audioThumbImg);
+    if (safeAudioImg) {
+      renderThumbPreviewImg(document.getElementById('athumb-img-preview'), safeAudioImg);
     } else {
       document.getElementById('athumb-img-preview').textContent = 'none';
     }
-    audioThumbImgData = s.audioThumbImg || null;
+    audioThumbImgData = safeAudioImg;
   }
 
   if (t !== 'audio') {
@@ -343,8 +367,8 @@ function updPprevCrop() {
 function setCanvasThumb(imgUrl, tdUrl) {
   const pb = document.getElementById('pprev-thumb');
   if (!pb) return;
-  const src = imgUrl || tdUrl || null;
-  pb.style.backgroundImage = src ? 'url("' + src + '")' : 'none';
+  const src = safeThumbUrl(imgUrl) || safeThumbUrl(tdUrl) || null;
+  pb.style.backgroundImage = src ? 'url("' + src.replace(/"/g, '%22') + '")' : 'none';
   const bg = document.getElementById('pthumb');
   if (bg) bg.style.backgroundImage = 'none';
 }
@@ -542,7 +566,7 @@ function updCropOverlay() {
   mb.style.cssText = 'position:absolute;top:' + cB + '%;left:' + pL + '%;width:' + pW + '%;height:' + Math.max(0, pT + pH - cB) + '%;background:rgba(0,0,0,.5);';
   ml.style.cssText = 'position:absolute;top:' + cT + '%;left:' + pL + '%;width:' + Math.max(0, cL - pL) + '%;height:' + Math.max(0, cB - cT) + '%;background:rgba(0,0,0,.5);';
   mr.style.cssText = 'position:absolute;top:' + cT + '%;left:' + cR + '%;width:' + Math.max(0, pL + pW - cR) + '%;height:' + Math.max(0, cB - cT) + '%;background:rgba(0,0,0,.5);';
-  border.style.cssText = 'position:absolute;left:' + cL + '%;top:' + cT + '%;width:' + (cR - cL) + '%;height:' + (cB - cT) + '%;border:1.5px dashed rgba(255,122,112,.8);z-index:7;pointer-events:none;';
+  border.style.cssText = 'position:absolute;left:' + cL + '%;top:' + cT + '%;width:' + (cR - cL) + '%;height:' + (cB - cT) + '%;border:1.5px dashed var(--danger);z-index:7;pointer-events:none;';
 
   updPprevCrop();
 }
@@ -605,12 +629,13 @@ function initThumbPicker(url, savedThumb) {
   const timeEl = document.getElementById('thumb-time');
   const curEl = document.getElementById('thumb-cur');
 
-  if (savedThumb) {
-    thumbDataUrl = savedThumb;
-    curEl.innerHTML = '<img src="' + escAttr(savedThumb) + '">';
+  const safeSaved = safeThumbUrl(savedThumb);
+  if (safeSaved) {
+    thumbDataUrl = safeSaved;
+    renderThumbPreviewImg(curEl, safeSaved);
   } else {
     thumbDataUrl = null;
-    curEl.innerHTML = '<span>none</span>';
+    renderThumbPreviewImg(curEl, null);
   }
 
   tv.src = url;
@@ -642,10 +667,11 @@ function captureThumb() {
   c.width = Math.round(tv.videoWidth * scale);
   c.height = Math.round(tv.videoHeight * scale);
   c.getContext('2d').drawImage(tv, 0, 0, c.width, c.height);
-  thumbDataUrl = c.toDataURL('image/jpeg', 0.85);
+  const captured = safeThumbUrl(c.toDataURL('image/jpeg', 0.85));
+  thumbDataUrl = captured;
   thumbChanged = true;
-  document.getElementById('thumb-cur').innerHTML = '<img src="' + escAttr(thumbDataUrl) + '">';
-  setCanvasThumb(null, thumbDataUrl);
+  renderThumbPreviewImg(document.getElementById('thumb-cur'), captured);
+  setCanvasThumb(null, captured);
   toast('Thumbnail captured!');
 }
 
@@ -728,10 +754,21 @@ function onAudioThumbText() {
 }
 function onAudioThumbImg(file) {
   if (!file) return;
+  if (file.type && !/^image\/(png|jpeg|jpg|webp|gif)$/i.test(file.type)) {
+    toast('Format thumbnail tidak didukung. Gunakan PNG, JPG, WEBP, atau GIF.');
+    document.getElementById('athumb-img-input').value = '';
+    return;
+  }
   const reader = new FileReader();
   reader.onload = (e) => {
-    audioThumbImgData = e.target.result;
-    document.getElementById('athumb-img-preview').innerHTML = '<img src="' + escAttr(audioThumbImgData) + '">';
+    const safe = safeThumbUrl(e.target.result);
+    if (!safe) {
+      toast('Gambar thumbnail tidak valid. Gunakan PNG, JPG, WEBP, atau GIF.');
+      document.getElementById('athumb-img-input').value = '';
+      return;
+    }
+    audioThumbImgData = safe;
+    renderThumbPreviewImg(document.getElementById('athumb-img-preview'), safe);
   };
   reader.readAsDataURL(file);
 }
@@ -1019,11 +1056,12 @@ document.getElementById('grid').addEventListener('error', (e) => {
   if (!img || img.tagName !== 'IMG' || !img.dataset.fallbackIcon) return;
   const div = document.createElement('div');
   div.className = 'vaudio';
-  const ic = document.createElement('img');
-  ic.src = '/icons/' + img.dataset.fallbackIcon + '.svg';
-  ic.className = 'icon';
-  ic.alt = '';
+  const ic = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  ic.setAttribute('class', 'icon');
   ic.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', '/icons/sprite.svg#' + img.dataset.fallbackIcon);
+  ic.appendChild(use);
   div.appendChild(ic);
   img.replaceWith(div);
 }, true);

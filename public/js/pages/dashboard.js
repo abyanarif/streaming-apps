@@ -5,7 +5,7 @@ window.socket = socket;
 
 /* ── LUCIDE ICON HELPER ───────────────────────────────── */
 function icon(name, cls) {
-  return `<img src="/icons/${name}.svg" class="icon${cls ? ' ' + cls : ''}" alt="" aria-hidden="true">`;
+  return `<svg class="icon${cls ? ' ' + cls : ''}" aria-hidden="true"><use href="/icons/sprite.svg#${name}"/></svg>`;
 }
 
 /* ── ESCAPE HELPERS ───────────────────────────────────── */
@@ -125,12 +125,13 @@ socket.on('show-media', () => { setTimeout(loadStats, 400); });
 socket.on('tiktok-status', () => loadTTQuickStatus());
 socket.on('tiktok-settings-updated', () => loadTTQuickStatus());
 socket.on('tiktok-viewers', d => {
+  const panel = document.getElementById('tt-quick-panel');
   const el = document.getElementById('tt-quick-viewers');
-  if (el) {
-    el.classList.add('visible');
-    const count = (d && (d.count ?? d.viewers ?? d.viewerCount)) || 0;
-    el.querySelector('span').textContent = count;
-  }
+  if (!el || !panel || !panel.classList.contains('live')) return;
+  const count = Number(d && (d.count ?? d.viewers ?? d.viewerCount));
+  if (!Number.isFinite(count)) return;
+  el.classList.add('visible');
+  el.querySelector('span').textContent = count;
 });
 
 /* ── BASE URL ─────────────────────────────────────────── */
@@ -682,7 +683,8 @@ async function loadTTQuickStatus() {
       if (accountEl) accountEl.textContent = 'Tersambung ke @' + (d.username || savedUsername);
       if (viewersEl) {
         viewersEl.classList.add('visible');
-        viewersEl.querySelector('span').textContent = d.viewers || 0;
+        const v = Number(d.viewers ?? d.count);
+        viewersEl.querySelector('span').textContent = Number.isFinite(v) ? v : 0;
       }
       if (panelLink) panelLink.className = 'btn btn-compact btn-secondary';
       connectBtn.classList.add('hidden');

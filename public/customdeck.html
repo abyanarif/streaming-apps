@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>KSK — Custom Deck</title>
+<link rel="icon" type="image/png" href="/icons/logo.png">
 <link rel="stylesheet" href="/css/tokens.css">
 <link rel="stylesheet" href="/css/base.css">
 <link rel="stylesheet" href="/css/components.css">
@@ -49,7 +50,7 @@
       <h2 id="mtit">Configure</h2>
       <div class="mfn" id="mfn"></div>
     </div>
-    <button class="modal-close" onclick="closeM()"><img src="/icons/x.svg" class="icon" alt="Close"></button>
+    <button class="modal-close" onclick="closeM()"><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#x"/></svg></button>
   </div>
   <div class="modal-body">
     <!-- Preview -->
@@ -75,10 +76,10 @@
             </div>
             <div class="thumb-btns">
               <button class="btn btn-primary btn-compact" onclick="captureThumb()">
-                <img src="/icons/image.svg" class="icon" alt=""> Use this frame
+                <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#image"/></svg> Use this frame
               </button>
               <button class="btn btn-ghost btn-compact" onclick="clearThumb()">
-                <img src="/icons/x.svg" class="icon" alt=""> Remove
+                <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#x"/></svg> Remove
               </button>
             </div>
           </div>
@@ -102,10 +103,10 @@
           <div class="athumb-img-preview" id="athumb-img-preview">none</div>
           <div class="athumb-img-actions">
             <button class="btn btn-primary btn-compact" onclick="document.getElementById('athumb-img-input').click()">
-              <img src="/icons/folder-open.svg" class="icon" alt=""> Pick Image
+              <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#folder-open"/></svg> Pick Image
             </button>
             <button class="btn btn-danger btn-compact" onclick="clearAudioThumbImg()">
-              <img src="/icons/x.svg" class="icon" alt=""> Remove
+              <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#x"/></svg> Remove
             </button>
           </div>
         </div>
@@ -117,13 +118,13 @@
     <div class="acc" id="acc-anim">
       <div class="acc-hd" onclick="toggleAcc('acc-anim')">
         <div class="acc-hd-left">
-          <span class="acc-hd-icon"><img src="/icons/zap.svg" class="icon" alt=""></span>
+          <span class="acc-hd-icon"><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#zap"/></svg></span>
           <div>
             <div class="acc-hd-title">Animation</div>
             <div class="acc-hd-summary" id="acc-anim-summary">pop → fade · 400ms · 5s</div>
           </div>
         </div>
-        <span class="acc-arrow"><img src="/icons/chevron-right.svg" class="icon" alt=""></span>
+        <span class="acc-arrow"><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#chevron-right"/></svg></span>
       </div>
       <div class="acc-body">
         <div class="frow">
@@ -163,13 +164,13 @@
     <div class="acc" id="acc-pos">
       <div class="acc-hd" onclick="toggleAcc('acc-pos')">
         <div class="acc-hd-left">
-          <span class="acc-hd-icon"><img src="/icons/move.svg" class="icon" alt=""></span>
+          <span class="acc-hd-icon"><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#move"/></svg></span>
           <div>
             <div class="acc-hd-title">Position &amp; Size</div>
             <div class="acc-hd-summary" id="acc-pos-summary">600×400 · center</div>
           </div>
         </div>
-        <span class="acc-arrow"><img src="/icons/chevron-right.svg" class="icon" alt=""></span>
+        <span class="acc-arrow"><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#chevron-right"/></svg></span>
       </div>
       <div class="acc-body" style="overflow:hidden;">
         <div class="fg"><div class="fl">Size</div>
@@ -178,7 +179,7 @@
               <span class="fl">Custom px</span>
               <div style="display:flex;gap:var(--s-1);align-items:center;">
                 <button class="rstbtn lock-btn on" id="lock-ar" onclick="toggleLockAR()" title="Lock aspect ratio">AR</button>
-                <button class="rstbtn" onclick="resetSz()"><img src="/icons/refresh-cw.svg" class="icon" alt="" style="width:12px;height:12px;vertical-align:middle;"> reset</button>
+                <button class="rstbtn" onclick="resetSz()"><svg class="icon" style="width:12px;height:12px;vertical-align:middle;" aria-hidden="true"><use href="/icons/sprite.svg#refresh-cw"/></svg> reset</button>
               </div>
             </div>
             <div class="whrow">
@@ -212,13 +213,13 @@
               </div>
               <!-- Crop toggle -->
               <button class="crop-toggle" id="crop-toggle" onclick="toggleCropMode()" title="Crop mode">
-                <img src="/icons/square.svg" class="icon" alt="Crop">
+                <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#square"/></svg>
               </button>
               <!-- Draggable preview box -->
               <div class="pprev" id="pprev">
                 <div class="pprev-thumb" id="pprev-thumb"></div>
                 <div class="pprev-overlay"></div>
-                <div class="pprev-move"><img src="/icons/move.svg" class="icon" alt=""></div>
+                <div class="pprev-move"><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#move"/></svg></div>
                 <div class="prh" data-d="nw"></div>
                 <div class="prh" data-d="n"></div>
                 <div class="prh" data-d="ne"></div>
@@ -256,13 +257,13 @@
     <div class="acc" id="acc-audio">
       <div class="acc-hd" onclick="toggleAcc('acc-audio')">
         <div class="acc-hd-left">
-          <span class="acc-hd-icon"><img src="/icons/volume-2.svg" class="icon" alt=""></span>
+          <span class="acc-hd-icon"><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#volume-2"/></svg></span>
           <div>
             <div class="acc-hd-title">Audio</div>
             <div class="acc-hd-summary" id="acc-audio-summary">80% · no companion</div>
           </div>
         </div>
-        <span class="acc-arrow"><img src="/icons/chevron-right.svg" class="icon" alt=""></span>
+        <span class="acc-arrow"><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#chevron-right"/></svg></span>
       </div>
       <div class="acc-body">
         <div class="fg"><div class="fl">Volume</div>
@@ -278,13 +279,13 @@
     <div class="acc" id="acc-chroma">
       <div class="acc-hd" onclick="toggleAcc('acc-chroma')">
         <div class="acc-hd-left">
-          <span class="acc-hd-icon"><img src="/icons/circle.svg" class="icon" alt="" style="color:var(--success)"></span>
+          <span class="acc-hd-icon"><svg class="icon" style="color:var(--success)" aria-hidden="true"><use href="/icons/sprite.svg#circle"/></svg></span>
           <div>
             <div class="acc-hd-title">Chroma Key</div>
             <div class="acc-hd-summary" id="acc-chroma-summary">off</div>
           </div>
         </div>
-        <span class="acc-arrow"><img src="/icons/chevron-right.svg" class="icon" alt=""></span>
+        <span class="acc-arrow"><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#chevron-right"/></svg></span>
       </div>
       <div class="acc-body">
         <div class="chroma-toggle-row" onclick="document.getElementById('chroma-toggle').click();">
@@ -313,7 +314,7 @@
 
   <div class="modal-footer">
     <button class="btn btn-secondary btn-compact" onclick="playPreview()">
-      <img src="/icons/play.svg" class="icon" alt=""> Preview
+      <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#play"/></svg> Preview
     </button>
     <div style="display:flex;gap:var(--s-2);">
       <button class="btn btn-ghost btn-compact" onclick="closeM()">Cancel</button>
@@ -326,10 +327,10 @@
 <dialog class="modal" id="phone-connect-modal">
   <div class="modal-header">
     <div>
-      <h2><img src="/icons/wifi.svg" class="icon" alt="" aria-hidden="true" style="vertical-align:middle;"> Open on Phone</h2>
+      <h2><svg class="icon" style="vertical-align:middle;" aria-hidden="true"><use href="/icons/sprite.svg#wifi"/></svg> Open on Phone</h2>
       <div class="mfn">Make sure phone &amp; PC are on the same WiFi</div>
     </div>
-    <button type="button" class="modal-close" onclick="closePhoneConnect()" aria-label="Close"><img src="/icons/x.svg" class="icon" alt=""></button>
+    <button type="button" class="modal-close" onclick="closePhoneConnect()" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#x"/></svg></button>
   </div>
   <div class="modal-body">
     <div id="cd-connect-loading" class="connect-state">
@@ -353,7 +354,7 @@
       <div class="phone-url" id="phone-connect-url">-</div>
       <div class="connect-firewall-tip">Jika HP gagal membuka halaman, ubah profil WiFi di Windows ke <b>Private</b> atau izinkan aplikasi di Windows Firewall.</div>
       <button type="button" class="btn btn-primary btn-compact" onclick="copyPhoneConnectUrl()" style="width:100%;">
-        <img src="/icons/copy.svg" class="icon" alt="" aria-hidden="true"> Salin URL
+        <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#copy"/></svg> Salin URL
       </button>
       <a href="/?settings=1" class="btn btn-ghost btn-compact" style="width:100%;text-decoration:none;justify-content:center;">Atur atau Cabut Akses di Settings</a>
     </div>
@@ -372,7 +373,7 @@
 </dialog>
 
 <script src="/socket.io/socket.io.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="/js/vendor/qrcode.min.js"></script>
 <script src="/ksk-ui.js"></script>
 <script src="/js/pages/customdeck.js"></script>
 </body>

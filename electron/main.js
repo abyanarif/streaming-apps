@@ -49,6 +49,9 @@ let overlayWin = null;
 let overlayEditMode = false;
 let tray = null;
 let serverProcess = null;
+let serverStartupFailed = false;
+let serverEaddrInUse = false;
+let serverListening = false;
 const PORT = 3000;
 let shortcutsEnabled = false; // default OFF
 
@@ -68,8 +71,19 @@ function getLocalIP() {
   return nonLinkLocal.find(isPrivateLan) || nonLinkLocal[0] || candidates[0] || 'localhost';
 }
 
+function killServerProcess() {
+  if (!serverProcess) return;
+  try { serverProcess.kill(); } catch {}
+  serverProcess = null;
+  serverListening = false;
+}
+
 // ── START SERVER ─────────────────────────────────────────
 function startServer() {
+  serverStartupFailed = false;
+  serverEaddrInUse = false;
+  serverListening = false;
+
   const cfg = loadConfig();
   const assetsDir = cfg.assetsDir || ASSETS_DIR;
 
@@ -95,16 +109,37 @@ function startServer() {
     silent: true,
   });
 
-  serverProcess.stdout.on('data', d => log(`[server] ${d.toString().trim()}`));
-  serverProcess.stderr.on('data', d => log(`[server:err] ${d.toString().trim()}`));
-  serverProcess.on('exit', code => log(`Server exited: ${code}`));
+  serverProcess.stdout.on('data', d => {
+    const msg = d.toString().trim();
+    if (msg.includes('KSK Server | port:')) serverListening = true;
+    log(`[server] ${msg}`);
+  });
+  serverProcess.stderr.on('data', d => {
+    const msg = d.toString().trim();
+    if (msg.includes('EADDRINUSE')) serverEaddrInUse = true;
+    log(`[server:err] ${msg}`);
+  });
+  serverProcess.on('exit', code => {
+    log(`Server exited: ${code}`);
+    serverProcess = null;
+    serverListening = false;
+    if (!app.isQuitting && code !== 0) {
+      serverStartupFailed = true;
+      const detail = serverEaddrInUse
+        ? `Port ${PORT} sedang dipakai proses lain (kemungkinan node server.js atau instance Stream Kit AIO lama).\nTutup proses tersebut lalu buka ulang aplikasi.\n\nLog: ${LOG_FILE}`
+        : `Server gagal berjalan (kode keluar ${code}).\n\nLog: ${LOG_FILE}`;
+      dialog.showErrorBox('Server Gagal Start', detail);
+      app.isQuitting = true;
+      app.quit();
+    }
+  });
 }
 
 // ── WINDOW ───────────────────────────────────────────────
 function createWindow() {
   Menu.setApplicationMenu(null);
   const cfg = loadConfig();
-  const bgColor = cfg.theme === 'light' ? '#EEF0F8' : '#0B0E1F';
+  const bgColor = cfg.theme === 'light' ? '#EDE9F8' : '#0A0518';
   mainWindow = new BrowserWindow({
     width: 1200, height: 720, minWidth: 800, minHeight: 560,
     title: 'Stream Kit AIO',
@@ -122,10 +157,17 @@ function createWindow() {
   
 
   const tryLoad = (attempts = 0) => {
+    if (serverStartupFailed) return;
+    if (!serverListening) {
+      if (attempts < 40) setTimeout(() => tryLoad(attempts + 1), 500);
+      else dialog.showErrorBox('Error', 'Server gagal start.\nLog: ' + LOG_FILE);
+      return;
+    }
     const http = require('http');
     const req = http.get(`http://127.0.0.1:${PORT}/`, (res) => {
       // Consume response data to free up memory
       res.resume();
+      if (serverStartupFailed || !serverListening) return;
       log(`Server ready (attempt ${attempts})`);
       mainWindow.loadURL(`http://127.0.0.1:${PORT}/`).then(() => {
         log('Page loaded successfully');
@@ -134,6 +176,7 @@ function createWindow() {
       });
     });
     req.on('error', () => {
+      if (serverStartupFailed) return;
       if (attempts < 40) setTimeout(() => tryLoad(attempts + 1), 500);
       else dialog.showErrorBox('Error', 'Server gagal start.\nLog: ' + LOG_FILE);
     });
@@ -405,13 +448,18 @@ ipcMain.on('open-text-folder', () => {
   shell.openPath(TEXT_DIR);
 });
 ipcMain.handle('get-config', () => loadConfig());
+const ALLOWED_CONFIG_VALIDATORS = {
+  theme: (v) => v === 'dark' || v === 'light',
+};
 ipcMain.handle('save-config', (e, cfg) => {
-  if (!cfg || typeof cfg !== 'object') return { ok: false };
+  if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return { ok: false, error: 'Invalid config' };
   const current = loadConfig();
   const safe = { ...current };
-  for (const key of Object.keys(cfg)) {
-    if (key === 'assetsDir') continue;
-    safe[key] = cfg[key];
+  for (const [key, validate] of Object.entries(ALLOWED_CONFIG_VALIDATORS)) {
+    if (Object.prototype.hasOwnProperty.call(cfg, key)) {
+      if (!validate(cfg[key])) return { ok: false, error: `Invalid value for ${key}` };
+      safe[key] = cfg[key];
+    }
   }
   saveConfig(safe);
   return { ok: true };
@@ -459,7 +507,11 @@ app.whenReady().then(() => {
   } catch(e) { log('Failed to register overlay shortcuts: ' + e.message); }
 });
 app.on('window-all-closed', e => e.preventDefault());
-app.on('before-quit', () => { if (serverProcess) serverProcess.kill(); logStream.end(); });
-app.on('will-quit', () => { 
-  globalShortcut.unregisterAll(); 
+app.on('before-quit', () => { killServerProcess(); logStream.end(); });
+app.on('will-quit', () => {
+  killServerProcess();
+  globalShortcut.unregisterAll();
 });
+process.on('exit', () => killServerProcess());
+process.on('SIGINT', () => { app.isQuitting = true; killServerProcess(); app.quit(); });
+process.on('SIGTERM', () => { app.isQuitting = true; killServerProcess(); app.quit(); });

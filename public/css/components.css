@@ -120,7 +120,7 @@
 .input:focus {
   outline: none;
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgb(79 93 232 / .25);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 25%, transparent);
 }
 .input:disabled {
   opacity: .5;
@@ -130,7 +130,7 @@
   border-color: var(--danger);
 }
 .input-error:focus {
-  box-shadow: 0 0 0 3px rgb(255 122 112 / .25);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 25%, transparent);
 }
 .input-hint {
   font-size: 12px;
@@ -153,9 +153,12 @@ textarea.input {
 select.input {
   appearance: none;
   padding-right: var(--s-6);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%239AA2CC' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23ABA0CC' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right var(--s-2) center;
+}
+:root[data-theme="light"] select.input {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235C5278' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 
 /* ── TOGGLE ──────────────────────────────────────────────── */
@@ -396,7 +399,7 @@ select.input {
   border-radius: var(--r-sm);
 }
 .event-gift {
-  background: rgb(255 196 87 / .06);
+  background: color-mix(in srgb, var(--warning) 8%, transparent);
 }
 .event .icon {
   flex-shrink: 0;
@@ -458,7 +461,7 @@ dialog.modal {
   overflow: hidden;
 }
 dialog.modal::backdrop {
-  background: rgb(3 5 18 / .6);
+  background: var(--backdrop);
   backdrop-filter: blur(4px);
 }
 dialog.modal[open] {

@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>TikTok Live — Stream Kit AIO</title>
+<title>TikTok Live - Stream Kit AIO</title>
+<link rel="icon" type="image/png" href="/icons/logo.png">
 <link rel="stylesheet" href="/css/tokens.css">
 <link rel="stylesheet" href="/css/base.css">
 <link rel="stylesheet" href="/css/components.css">
@@ -19,197 +20,314 @@
 <div class="main-wrap">
   <div class="tt-scroll">
     <div class="tt-layout">
-      <!-- LEFT: Settings -->
+      <!-- LEFT: Tabbed Settings -->
       <div class="tt-left">
+        <div class="tt-tabs" role="tablist" aria-label="Pengaturan TikTok Live">
+          <button type="button" class="tt-tab active" role="tab" id="tab-btn-connect" data-tab="connect" aria-selected="true" aria-controls="panel-connect" tabindex="0">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#wifi"/></svg>
+            <span data-i18n="tt_tab_connect">Koneksi</span>
+          </button>
+          <button type="button" class="tt-tab" role="tab" id="tab-btn-gifts" data-tab="gifts" aria-selected="false" aria-controls="panel-gifts" tabindex="-1">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#gift"/></svg>
+            <span data-i18n="tt_tab_gifts">Trigger gift</span>
+          </button>
+          <button type="button" class="tt-tab" role="tab" id="tab-btn-commands" data-tab="commands" aria-selected="false" aria-controls="panel-commands" tabindex="-1">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#message-circle"/></svg>
+            <span data-i18n="tt_tab_commands">Perintah chat</span>
+          </button>
+          <button type="button" class="tt-tab" role="tab" id="tab-btn-overlay" data-tab="overlay" aria-selected="false" aria-controls="panel-overlay" tabindex="-1">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#monitor"/></svg>
+            <span data-i18n="tt_tab_overlay">Overlay</span>
+          </button>
+          <button type="button" class="tt-tab" role="tab" id="tab-btn-spam" data-tab="spam" aria-selected="false" aria-controls="panel-spam" tabindex="-1">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#shield-check"/></svg>
+            <span data-i18n="tt_tab_spam">Anti-spam</span>
+          </button>
+        </div>
 
-        <!-- CONNECT -->
-        <div class="tt-card tt-connect" id="cc">
-          <div style="padding:var(--s-4);">
-            <label class="tt-lbl" for="tt-user">Username TikTok</label>
-            <div class="tt-row">
-              <div class="tt-user-wrap flex-1">
-                <span class="tt-user-at">@</span>
-                <input type="text" id="tt-user" class="input w-full" placeholder="username" onkeydown="if(event.key==='Enter')doConnect()">
+        <!-- TAB: CONNECT -->
+        <section class="tt-panel" id="panel-connect" role="tabpanel" aria-labelledby="tab-btn-connect">
+          <div class="tt-card tt-connect" id="cc">
+            <h2 class="tt-section-title" data-i18n="tt_connect_title">Koneksi TikTok Live</h2>
+            <label class="tt-lbl" for="tt-user" data-i18n="tt_username_label">Username TikTok</label>
+            <div class="tt-connect-row">
+              <div class="tt-user-wrap">
+                <span class="tt-user-at" aria-hidden="true">@</span>
+                <input type="text" id="tt-user" class="input tt-user-input" data-i18n-placeholder="tt_username_placeholder" placeholder="username" autocomplete="off">
               </div>
-              <button class="btn btn-primary" id="btn-con" onclick="doConnect()"><span class="btn-label">Connect</span></button>
-              <button class="btn btn-danger hidden" id="btn-dis" onclick="doDisconnect()">Disconnect</button>
-            </div>
-            <div id="tt-err" class="tt-err"></div>
-            <div id="tt-info" class="tt-info"></div>
-          </div>
-        </div>
-
-        <!-- CHAT COMMANDS -->
-        <div class="tt-card">
-          <div class="tt-card-hd" onclick="togSec(this)">
-            <img src="/icons/message-circle.svg" class="icon" alt="" aria-hidden="true">
-            <span class="tt-card-title">Chat Commands</span>
-            <span class="tt-card-arrow"><img src="/icons/chevron-down.svg" class="icon" alt="" aria-hidden="true"></span>
-          </div>
-          <div class="tt-card-body">
-            <div class="tt-hint">Viewer ketik perintah di chat (misal <code class="font-mono" style="color:var(--accent-text);">!wkwk</code>) untuk trigger meme/sound di OBS.</div>
-            <table class="map-table">
-              <thead><tr><th>Command</th><th>Aksi</th><th>Target File</th><th></th></tr></thead>
-              <tbody id="cmd-rows"></tbody>
-            </table>
-            <button type="button" class="btn btn-compact btn-secondary w-full" style="margin-top:var(--s-2);" onclick="addCmd()"><img src="/icons/plus.svg" class="icon" alt="" aria-hidden="true"> Tambah Command</button>
-          </div>
-        </div>
-
-        <!-- GIFT TRIGGERS -->
-        <div class="tt-card">
-          <div class="tt-card-hd" onclick="togSec(this)">
-            <img src="/icons/gift.svg" class="icon" alt="" aria-hidden="true">
-            <span class="tt-card-title">Gift Triggers</span>
-            <span class="tt-card-arrow"><img src="/icons/chevron-down.svg" class="icon" alt="" aria-hidden="true"></span>
-          </div>
-          <div class="tt-card-body">
-            <div class="tt-hint">Viewer kirim gift tertentu (misal <b>Rose</b>) akan auto-trigger meme/sound.</div>
-            <table class="map-table">
-              <thead><tr><th>Nama Gift</th><th>Target File</th><th></th></tr></thead>
-              <tbody id="gift-rows"></tbody>
-            </table>
-            <button class="btn btn-compact btn-secondary w-full" style="margin-top:var(--s-2);" onclick="addGift()"><img src="/icons/plus.svg" class="icon" alt="" aria-hidden="true"> Tambah Gift Mapping</button>
-            <button class="btn btn-compact btn-ghost w-full" style="margin-top:var(--s-2);color:var(--warning);border-color:color-mix(in srgb, var(--warning) 30%, transparent);" onclick="testGift()"><img src="/icons/play.svg" class="icon" alt="" aria-hidden="true"> Test Gift Alert</button>
-          </div>
-        </div>
-
-        <!-- FOLLOW ALERT -->
-        <div class="tt-card">
-          <div class="tt-card-hd" onclick="togSec(this)">
-            <img src="/icons/users.svg" class="icon" alt="" aria-hidden="true">
-            <span class="tt-card-title">Follow Alert</span>
-            <span class="tt-card-arrow"><img src="/icons/chevron-down.svg" class="icon" alt="" aria-hidden="true"></span>
-          </div>
-          <div class="tt-card-body">
-            <div class="tt-row">
-              <span style="font-size:12px;font-weight:600;">Aktif</span>
-              <label class="toggle"><input type="checkbox" id="tgl-follow"><span class="toggle-track"></span></label>
-            </div>
-            <div style="margin-bottom:var(--s-2);">
-              <label class="tt-lbl" for="follow-snd">Sound Alert</label>
-              <select class="input w-full" id="follow-snd"><option value="">-- Tidak ada --</option></select>
-            </div>
-            <div>
-              <label class="tt-lbl" for="follow-msg">Pesan (gunakan {user})</label>
-              <input type="text" class="input w-full" id="follow-msg" value="Terima kasih {user}!">
-            </div>
-            <button class="btn btn-compact btn-ghost w-full" style="margin-top:var(--s-3);color:var(--success);border-color:color-mix(in srgb, var(--success) 30%, transparent);" onclick="testFollow()"><img src="/icons/play.svg" class="icon" alt="" aria-hidden="true"> Test Follow Alert</button>
-          </div>
-        </div>
-
-        <!-- CHAT OVERLAY OBS -->
-        <div class="tt-card">
-          <div class="tt-card-hd" onclick="togSec(this)">
-            <img src="/icons/message-circle.svg" class="icon" alt="" aria-hidden="true">
-            <span class="tt-card-title">Chat Overlay (OBS + In-Game)</span>
-            <span class="tt-card-arrow"><img src="/icons/chevron-down.svg" class="icon" alt="" aria-hidden="true"></span>
-          </div>
-          <div class="tt-card-body">
-            <div class="tt-row">
-              <span style="font-size:12px;font-weight:600;">Tampilkan di OBS</span>
-              <label class="toggle"><input type="checkbox" id="tgl-chat"><span class="toggle-track"></span></label>
-            </div>
-            <div class="tt-hint">Tema berlaku untuk OBS overlay dan In-Game overlay. Posisi diatur di OBS / Ctrl+Shift+P.</div>
-            <label class="tt-lbl">Tema Overlay</label>
-            <div class="theme-grid" id="theme-grid">
-              <button class="theme-btn" data-theme="bersih" onclick="pickTheme('bersih')">
-                <div class="theme-preview" style="background:rgb(0 0 0 / .55);border:1px solid var(--line);color:var(--accent-text);">Aa Bb</div>
-                Bersih
+              <button type="button" class="btn btn-primary" id="btn-con">
+                <span class="btn-label" data-i18n="tt_connect_btn">Hubungkan</span>
               </button>
-              <button class="theme-btn" data-theme="gelembung" onclick="pickTheme('gelembung')">
-                <div class="theme-preview" style="background:rgb(0 0 0 / .7);border-left:3px solid var(--primary);border-top:1px solid var(--line);border-right:1px solid var(--line);border-bottom:1px solid var(--line);color:var(--accent-text);">Aa Bb</div>
-                Gelembung
-              </button>
-              <button class="theme-btn" data-theme="bubble" onclick="pickTheme('bubble')">
-                <div class="theme-preview" style="background:rgb(255 255 255 / .9);border:1px solid rgb(0 0 0 / .08);border-radius:var(--r-pill);color:#6366f1;">Aa Bb</div>
-                Bubble
-              </button>
-              <button class="theme-btn" data-theme="anime" onclick="pickTheme('anime')">
-                <div class="theme-preview" style="background:rgb(255 248 220 / .9);border:2px solid #c0392b;color:#c0392b;font-style:italic;font-weight:900;">Aa Bb</div>
-                Anime
-              </button>
-              <button class="theme-btn" data-theme="pixel" onclick="pickTheme('pixel')">
-                <div class="theme-preview" style="background:rgb(0 8 0 / .85);border:1px solid rgb(0 255 65 / .2);border-radius:0;color:#0f0;font-family:monospace;text-transform:uppercase;">Aa Bb</div>
-                Pixel
-              </button>
-              <button class="theme-btn" data-theme="cozy" onclick="pickTheme('cozy')">
-                <div class="theme-preview" style="background:rgb(255 228 230 / .9);border:1px solid rgb(255 183 197 / .35);border-radius:var(--r-pill);color:#be185d;">Aa Bb</div>
-                Cozy
+              <button type="button" class="btn btn-danger hidden" id="btn-dis">
+                <span data-i18n="tt_disconnect_btn">Putuskan</span>
               </button>
             </div>
-            <div class="tt-grid-3">
-              <div><label class="tt-lbl" for="ch-max">Max Pesan</label><input type="number" class="input w-full" id="ch-max" value="15" min="5" max="50"></div>
-              <div><label class="tt-lbl" for="ch-fs">Font Size</label><input type="number" class="input w-full" id="ch-fs" value="14" min="10" max="28"></div>
-              <div><label class="tt-lbl">Opacity (<span id="ch-op-val">0.85</span>)</label><input type="range" class="tt-range" id="ch-op" min="0.3" max="1" step="0.05" value="0.85" oninput="document.getElementById('ch-op-val').textContent=this.value"></div>
-            </div>
-            <button class="btn btn-compact btn-ghost w-full" style="color:var(--accent-text);border-color:color-mix(in srgb, var(--primary) 30%, transparent);" onclick="testChat()"><img src="/icons/play.svg" class="icon" alt="" aria-hidden="true"> Test Chat Message</button>
+            <div id="tt-err" class="tt-err" role="alert"></div>
+            <div id="tt-info" class="tt-info" aria-live="polite"></div>
           </div>
-        </div>
+        </section>
 
-        <!-- SPAM GUARD -->
-        <div class="tt-card">
-          <div class="tt-card-hd" onclick="togSec(this)">
-            <img src="/icons/shield-check.svg" class="icon" alt="" aria-hidden="true">
-            <span class="tt-card-title">Spam Guard</span>
-            <span class="tt-card-arrow"><img src="/icons/chevron-down.svg" class="icon" alt="" aria-hidden="true"></span>
-          </div>
-          <div class="tt-card-body">
-            <div class="tt-row">
-              <span style="font-size:12px;font-weight:600;">Aktif</span>
-              <label class="toggle"><input type="checkbox" id="tgl-spam" checked><span class="toggle-track"></span></label>
+        <!-- TAB: GIFT TRIGGERS & FOLLOW ALERT -->
+        <section class="tt-panel" id="panel-gifts" role="tabpanel" aria-labelledby="tab-btn-gifts" hidden>
+          <div class="tt-card">
+            <div class="tt-card-body">
+              <h2 class="tt-section-title" data-i18n="tt_gifts_title">Trigger gift</h2>
+              <p class="tt-hint" data-i18n="tt_gifts_hint">Atur meme atau suara yang otomatis diputar saat penonton mengirim gift tertentu.</p>
+              <div class="trigger-list" id="gift-rows"></div>
+              <div class="tt-empty" id="gift-empty">
+                <svg class="icon icon-lg" aria-hidden="true"><use href="/icons/sprite.svg#gift"/></svg>
+                <p data-i18n="tt_gifts_empty">Belum ada trigger gift. Tambahkan satu agar gift langsung memicu meme atau suara.</p>
+              </div>
+              <div class="tt-actions">
+                <button type="button" class="btn btn-compact btn-secondary" id="btn-add-gift">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#plus"/></svg>
+                  <span data-i18n="tt_gifts_add">Tambah gift</span>
+                </button>
+                <button type="button" class="btn btn-compact btn-ghost tt-btn-warn" id="btn-test-gift">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#play"/></svg>
+                  <span data-i18n="tt_gifts_test_alert">Tes alert gift</span>
+                </button>
+              </div>
             </div>
-            <div class="tt-grid-2">
-              <div><label class="tt-lbl" for="sp-cd">Cooldown (detik)</label><input type="number" class="input w-full" id="sp-cd" value="5" min="1" max="60"></div>
-              <div><label class="tt-lbl" for="sp-mx">Max trigger / menit</label><input type="number" class="input w-full" id="sp-mx" value="10" min="1" max="100"></div>
-            </div>
           </div>
-        </div>
 
-        <!-- IN-GAME OVERLAY -->
-        <div class="tt-card">
-          <div class="tt-card-hd" onclick="togSec(this)">
-            <img src="/icons/monitor.svg" class="icon" alt="" aria-hidden="true">
-            <span class="tt-card-title">In-Game Chat Overlay</span>
-            <span class="tt-card-arrow"><img src="/icons/chevron-down.svg" class="icon" alt="" aria-hidden="true"></span>
-          </div>
-          <div class="tt-card-body">
-            <div class="tt-hint">Overlay transparan di atas game — lihat chat TikTok tanpa monitor ke-2.<br>Shortcut: <kbd style="background:var(--surface-2);border:1px solid var(--line);padding:1px 5px;border-radius:var(--r-sm);font-size:11px;color:var(--accent-text);">Ctrl+Shift+O</kbd> toggle on/off &nbsp;|&nbsp; <kbd style="background:var(--surface-2);border:1px solid var(--line);padding:1px 5px;border-radius:var(--r-sm);font-size:11px;color:var(--warning);">Ctrl+Shift+P</kbd> toggle edit mode</div>
-            <div class="tt-row" style="flex-wrap:wrap;">
-              <button class="btn btn-compact btn-primary" onclick="toggleIGOverlay()">Toggle Overlay (Ctrl+Shift+O)</button>
-              <button class="btn btn-compact btn-secondary" style="color:var(--warning);border-color:color-mix(in srgb, var(--warning) 30%, transparent);" onclick="toggleIGEditMode()">Edit Mode (Ctrl+Shift+P)</button>
+          <div class="tt-card">
+            <div class="tt-card-body">
+              <div class="tt-card-title-row">
+                <h2 class="tt-section-title" data-i18n="tt_follow_title">Alert follow</h2>
+                <label class="tt-toggle-wrap">
+                  <span class="tt-toggle-lbl" data-i18n="tt_follow_active">Aktifkan alert follow</span>
+                  <span class="toggle"><input type="checkbox" id="tgl-follow"><span class="toggle-track"></span></span>
+                </label>
+              </div>
+              <div class="tt-field">
+                <label class="tt-lbl" for="follow-snd" data-i18n="tt_follow_sound">Suara alert</label>
+                <select class="input tt-field-input" id="follow-snd"></select>
+              </div>
+              <div class="tt-field">
+                <label class="tt-lbl" for="follow-msg" data-i18n="tt_follow_msg_label">Pesan alert (gunakan {user})</label>
+                <input type="text" class="input tt-field-input" id="follow-msg" value="Terima kasih {user}!">
+              </div>
+              <div class="tt-actions">
+                <button type="button" class="btn btn-compact btn-ghost tt-btn-ok" id="btn-test-follow">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#play"/></svg>
+                  <span data-i18n="tt_follow_test">Tes alert follow</span>
+                </button>
+              </div>
             </div>
-            <div class="tt-grid-2">
-              <div><label class="tt-lbl">Opacity (<span id="ig-op-val">0.7</span>)</label><input type="range" class="tt-range" id="ig-op" min="0.3" max="1" step="0.05" value="0.7" oninput="document.getElementById('ig-op-val').textContent=this.value"></div>
-              <div><label class="tt-lbl" for="ig-fs">Font Size</label><input type="number" class="input w-full" id="ig-fs" value="14" min="10" max="28"></div>
-            </div>
           </div>
-        </div>
+        </section>
 
-        <button class="btn btn-primary w-full" style="padding:var(--s-3);font-size:14px;" onclick="saveAll()"><img src="/icons/check.svg" class="icon" alt="" aria-hidden="true"> Simpan Semua Settings</button>
+        <!-- TAB: CHAT COMMANDS -->
+        <section class="tt-panel" id="panel-commands" role="tabpanel" aria-labelledby="tab-btn-commands" hidden>
+          <div class="tt-card">
+            <div class="tt-card-body">
+              <h2 class="tt-section-title" data-i18n="tt_cmds_title">Perintah chat</h2>
+              <p class="tt-hint" data-i18n="tt_cmds_hint">Penonton mengetik perintah seperti !wkwk di chat untuk memutar meme atau suara di OBS.</p>
+              <div class="trigger-list" id="cmd-rows"></div>
+              <div class="tt-empty" id="cmd-empty">
+                <svg class="icon icon-lg" aria-hidden="true"><use href="/icons/sprite.svg#message-circle"/></svg>
+                <p data-i18n="tt_cmds_empty">Belum ada perintah chat. Tambahkan perintah pertama agar penonton bisa ikut berinteraksi.</p>
+              </div>
+              <div class="tt-actions">
+                <button type="button" class="btn btn-compact btn-secondary" id="btn-add-cmd">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#plus"/></svg>
+                  <span data-i18n="tt_cmds_add">Tambah perintah</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB: OVERLAY -->
+        <section class="tt-panel" id="panel-overlay" role="tabpanel" aria-labelledby="tab-btn-overlay" hidden>
+          <div class="tt-card">
+            <div class="tt-card-body">
+              <div class="tt-card-title-row">
+                <h2 class="tt-section-title" data-i18n="tt_overlay_chat_title">Chat overlay (OBS + in-game)</h2>
+                <label class="tt-toggle-wrap">
+                  <span class="tt-toggle-lbl" data-i18n="tt_overlay_show_obs">Tampilkan di OBS</span>
+                  <span class="toggle"><input type="checkbox" id="tgl-chat"><span class="toggle-track"></span></span>
+                </label>
+              </div>
+              <p class="tt-hint" data-i18n="tt_overlay_hint">Tema berlaku untuk overlay OBS dan in-game. Atur posisi langsung di OBS atau tekan Ctrl+Shift+P.</p>
+              <span class="tt-lbl" data-i18n="tt_overlay_theme_label">Tema overlay</span>
+              <div class="theme-grid" id="theme-grid">
+                <button type="button" class="theme-btn" data-theme="bersih">
+                  <div class="theme-preview" data-preview="bersih">Aa Bb</div>
+                  <span data-i18n="tt_theme_bersih">Bersih</span>
+                </button>
+                <button type="button" class="theme-btn" data-theme="gelembung">
+                  <div class="theme-preview" data-preview="gelembung">Aa Bb</div>
+                  <span data-i18n="tt_theme_gelembung">Gelembung</span>
+                </button>
+                <button type="button" class="theme-btn" data-theme="bubble">
+                  <div class="theme-preview" data-preview="bubble">Aa Bb</div>
+                  <span data-i18n="tt_theme_bubble">Bubble</span>
+                </button>
+                <button type="button" class="theme-btn" data-theme="anime">
+                  <div class="theme-preview" data-preview="anime">Aa Bb</div>
+                  <span data-i18n="tt_theme_anime">Anime</span>
+                </button>
+                <button type="button" class="theme-btn" data-theme="pixel">
+                  <div class="theme-preview" data-preview="pixel">Aa Bb</div>
+                  <span data-i18n="tt_theme_pixel">Pixel</span>
+                </button>
+                <button type="button" class="theme-btn" data-theme="cozy">
+                  <div class="theme-preview" data-preview="cozy">Aa Bb</div>
+                  <span data-i18n="tt_theme_cozy">Cozy</span>
+                </button>
+              </div>
+              <div class="tt-grid-3">
+                <div class="tt-field">
+                  <label class="tt-lbl" for="ch-max" data-i18n="tt_overlay_max_msg">Maks pesan</label>
+                  <input type="number" class="input tt-field-input" id="ch-max" value="15" min="5" max="50">
+                </div>
+                <div class="tt-field">
+                  <label class="tt-lbl" for="ch-fs" data-i18n="tt_overlay_font_size">Ukuran teks</label>
+                  <input type="number" class="input tt-field-input" id="ch-fs" value="14" min="10" max="28">
+                </div>
+                <div class="tt-field">
+                  <label class="tt-lbl" for="ch-op"><span data-i18n="tt_overlay_opacity">Opasitas</span> (<span class="tabnum" id="ch-op-val">0.85</span>)</label>
+                  <input type="range" class="tt-range" id="ch-op" min="0.3" max="1" step="0.05" value="0.85">
+                </div>
+              </div>
+              <div class="tt-actions">
+                <button type="button" class="btn btn-compact btn-ghost tt-btn-accent" id="btn-test-chat">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#play"/></svg>
+                  <span data-i18n="tt_overlay_test_chat">Tes pesan chat</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="tt-card">
+            <div class="tt-card-body">
+              <h2 class="tt-section-title" data-i18n="tt_ingame_title">Chat overlay in-game</h2>
+              <p class="tt-hint" data-i18n="tt_ingame_hint">Overlay transparan di atas game agar kamu bisa baca chat TikTok tanpa monitor kedua.</p>
+              <div class="tt-shortcuts">
+                <span><kbd class="tt-kbd">Ctrl+Shift+O</kbd> <span data-i18n="tt_ingame_toggle">Toggle overlay</span></span>
+                <span><kbd class="tt-kbd">Ctrl+Shift+P</kbd> <span data-i18n="tt_ingame_edit">Mode edit</span></span>
+              </div>
+              <div class="tt-actions">
+                <button type="button" class="btn btn-compact btn-primary" id="btn-ig-toggle">
+                  <span data-i18n="tt_ingame_toggle">Toggle overlay</span>
+                </button>
+                <button type="button" class="btn btn-compact btn-secondary tt-btn-warn" id="btn-ig-edit">
+                  <span data-i18n="tt_ingame_edit">Mode edit</span>
+                </button>
+              </div>
+              <div class="tt-grid-2">
+                <div class="tt-field">
+                  <label class="tt-lbl" for="ig-op"><span data-i18n="tt_overlay_opacity">Opasitas</span> (<span class="tabnum" id="ig-op-val">0.7</span>)</label>
+                  <input type="range" class="tt-range" id="ig-op" min="0.3" max="1" step="0.05" value="0.7">
+                </div>
+                <div class="tt-field">
+                  <label class="tt-lbl" for="ig-fs" data-i18n="tt_overlay_font_size">Ukuran teks</label>
+                  <input type="number" class="input tt-field-input" id="ig-fs" value="14" min="10" max="28">
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB: ANTI-SPAM -->
+        <section class="tt-panel" id="panel-spam" role="tabpanel" aria-labelledby="tab-btn-spam" hidden>
+          <div class="tt-card">
+            <div class="tt-card-body">
+              <div class="tt-card-title-row">
+                <h2 class="tt-section-title" data-i18n="tt_spam_title">Anti-spam perintah</h2>
+                <label class="tt-toggle-wrap">
+                  <span class="tt-toggle-lbl" data-i18n="tt_spam_active">Aktifkan anti-spam</span>
+                  <span class="toggle"><input type="checkbox" id="tgl-spam" checked><span class="toggle-track"></span></span>
+                </label>
+              </div>
+              <p class="tt-hint" data-i18n="tt_spam_hint">Batasi frekuensi perintah chat per penonton supaya overlay tidak penuh spam.</p>
+              <div class="tt-grid-2">
+                <div class="tt-field">
+                  <label class="tt-lbl" for="sp-cd" data-i18n="tt_spam_cooldown">Jeda per user (detik)</label>
+                  <input type="number" class="input tt-field-input" id="sp-cd" value="5" min="1" max="60">
+                </div>
+                <div class="tt-field">
+                  <label class="tt-lbl" for="sp-mx" data-i18n="tt_spam_max_per_min">Maks trigger / menit</label>
+                  <input type="number" class="input tt-field-input" id="sp-mx" value="10" min="1" max="100">
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div class="tt-save-bar">
+          <button type="button" class="btn btn-primary" id="btn-save-all">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#check"/></svg>
+            <span data-i18n="tt_save_all">Simpan pengaturan</span>
+          </button>
+        </div>
       </div>
 
-      <!-- RIGHT: Event Log -->
-      <div class="log-panel">
-        <div class="log-header">
-          <img src="/icons/bell.svg" class="icon" alt="" aria-hidden="true">
-          <span class="log-header-title">Event Log</span>
-          <button class="btn btn-compact btn-ghost" onclick="clearLog()">Clear</button>
+      <!-- RIGHT: Activity & Likes -->
+      <aside class="log-panel" aria-label="Aktivitas dan Likes">
+        <div class="rp-tabs" role="tablist" aria-label="Panel live">
+          <button type="button" class="rp-tab active" role="tab" id="rp-btn-activity" data-rpanel="activity" aria-selected="true" aria-controls="rp-activity" tabindex="0">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#bell"/></svg>
+            <span data-i18n="tt_panel_activity">Aktivitas</span>
+          </button>
+          <button type="button" class="rp-tab" role="tab" id="rp-btn-likes" data-rpanel="likes" aria-selected="false" aria-controls="rp-likes" tabindex="-1">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#heart"/></svg>
+            <span data-i18n="tt_panel_likes">Likes</span>
+            <span class="rp-badge tabnum hidden" id="likes-tab-badge">0</span>
+          </button>
         </div>
-        <div class="log-tabs">
-          <button class="log-tab active" data-filter="all" onclick="filterLog('all',this)">Semua</button>
-          <button class="log-tab" data-filter="gift" onclick="filterLog('gift',this)">Gift<span class="tab-dot" style="background:var(--warning);"></span></button>
-          <button class="log-tab" data-filter="follow" onclick="filterLog('follow',this)">Follow</button>
+
+        <!-- ACTIVITY PANEL -->
+        <div class="rp-body" id="rp-activity" role="tabpanel" aria-labelledby="rp-btn-activity">
+          <div class="log-toolbar">
+            <div class="log-tabs">
+              <button type="button" class="log-tab active" data-filter="all" data-i18n="tt_log_filter_all">Semua</button>
+              <button type="button" class="log-tab" data-filter="gift">
+                <span data-i18n="tt_log_filter_gift">Gift</span><span class="tab-dot"></span>
+              </button>
+              <button type="button" class="log-tab" data-filter="follow" data-i18n="tt_log_filter_follow">Follow</button>
+            </div>
+            <button type="button" class="btn btn-compact btn-ghost" id="btn-log-clear" data-i18n="tt_log_clear">Bersihkan</button>
+          </div>
+          <div class="log-scroll-wrap">
+            <div class="log-list" id="log-list" aria-live="polite"></div>
+            <div class="log-empty" id="log-empty">
+              <p id="log-empty-text" data-i18n="tt_log_empty">Belum ada aktivitas. Hubungkan ke TikTok Live atau kirim pesan tes.</p>
+              <button type="button" class="btn btn-compact btn-secondary" id="btn-empty-test-chat" data-i18n="tt_log_empty_cta">Kirim chat tes</button>
+            </div>
+            <button type="button" class="btn btn-compact btn-primary log-resume hidden" id="log-resume">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#chevron-down"/></svg>
+              <span data-i18n="tt_log_resume">Kembali ke terbaru</span>
+            </button>
+          </div>
         </div>
-        <div class="log-list" id="log-list">
-          <div id="log-empty" class="log-empty">Belum ada event.<br>Connect ke TikTok Live dulu.</div>
+
+        <!-- LIKES PANEL -->
+        <div class="rp-body" id="rp-likes" role="tabpanel" aria-labelledby="rp-btn-likes" hidden>
+          <div class="likes-summary">
+            <span class="likes-summary-label" data-i18n="tt_likes_total_label">Total like live ini</span>
+            <div class="likes-total tabnum" id="likes-total">0</div>
+          </div>
+          <div class="likes-top-hd">
+            <h2 class="tt-lbl" data-i18n="tt_likes_top_title">Top 10 liker</h2>
+          </div>
+          <div class="likes-scroll-wrap">
+            <ol class="likes-list" id="likes-list"></ol>
+            <div class="tt-empty" id="likes-empty">
+              <svg class="icon icon-lg" aria-hidden="true"><use href="/icons/sprite.svg#heart"/></svg>
+              <p data-i18n="tt_likes_empty">Belum ada like masuk di live ini.</p>
+            </div>
+          </div>
         </div>
+
         <div class="log-status">
-          <span class="log-sdot" id="log-sdot" style="background:var(--danger);"></span>
+          <span class="log-sdot" id="log-sdot"></span>
           <span>TikTok</span>
-          <span id="log-vc" style="margin-left:auto;">0 viewers</span>
+          <span id="log-vc" class="tabnum log-vc">0 penonton</span>
         </div>
-      </div>
+      </aside>
     </div>
   </div>
 </div>

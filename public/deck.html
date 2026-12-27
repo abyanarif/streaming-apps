@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>KSK Deck</title>
+<link rel="icon" type="image/png" href="/icons/logo.png">
 <link rel="stylesheet" href="/css/tokens.css">
 <link rel="stylesheet" href="/css/base.css">
 <link rel="stylesheet" href="/css/shell.css">
@@ -19,13 +20,13 @@
   <div class="dk-bar">
     <input type="text" class="input" id="srch" placeholder="Search..." oninput="render()">
     <button class="btn btn-secondary btn-compact" onclick="toggleEditMode()" id="edit-mode-btn" title="Edit Mode">
-      <img src="/icons/pencil.svg" class="icon" alt="">
+      <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#pencil"/></svg>
     </button>
     <button class="btn btn-secondary btn-compact sc-mode-btn" id="sc-mode-btn" onclick="toggleShortcutMode()" title="Shortcut Mode">
-      <img src="/icons/keyboard.svg" class="icon" alt="">
+      <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#keyboard"/></svg>
     </button>
     <button class="btn btn-secondary btn-compact" onclick="openSettings()" id="settings-btn" title="Settings">
-      <img src="/icons/settings.svg" class="icon" alt="">
+      <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#settings"/></svg>
     </button>
   </div>
 
@@ -40,7 +41,7 @@
   <div class="modal-header">
     <h2>Deck Settings</h2>
     <button class="modal-close" onclick="closeSettings()">
-      <img src="/icons/x.svg" class="icon" alt="">
+      <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#x"/></svg>
     </button>
   </div>
   <div class="modal-body" style="display:flex;flex-direction:column;gap:var(--s-4);">
@@ -90,7 +91,7 @@
   <div class="modal-header">
     <h2 id="tab-panel-title">New Tab</h2>
     <button class="modal-close" onclick="closeTabPanel()">
-      <img src="/icons/x.svg" class="icon" alt="">
+      <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#x"/></svg>
     </button>
   </div>
   <div class="modal-body" style="display:flex;flex-direction:column;gap:var(--s-4);">
@@ -106,10 +107,10 @@
       <div class="dk-sc-row">
         <div class="dk-sc-preview" id="tab-sc-preview">Belum diatur</div>
         <button class="btn btn-secondary btn-compact" onclick="openShortcutModal('tab', null)">
-          <img src="/icons/keyboard.svg" class="icon" alt=""> Set
+          <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#keyboard"/></svg> Set
         </button>
         <button class="btn btn-danger btn-compact" onclick="clearTabShortcut()" title="Clear">
-          <img src="/icons/x.svg" class="icon" alt="">
+          <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#x"/></svg>
         </button>
       </div>
     </div>
@@ -134,7 +135,7 @@
   <div class="modal-header">
     <h2>Edit Counter</h2>
     <button class="modal-close" onclick="closeCounterEdit()">
-      <img src="/icons/x.svg" class="icon" alt="">
+      <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#x"/></svg>
     </button>
   </div>
   <div class="modal-body" style="display:flex;flex-direction:column;gap:var(--s-4);">
@@ -142,9 +143,9 @@
       <div class="dk-fl">Warna Counter</div>
       <div class="dk-color-presets" id="color-presets"></div>
       <div class="dk-color-custom-wrap">
-        <input type="color" class="dk-color-custom-inp" id="color-custom-inp" value="#4F5DE8" oninput="pickCustomColor(this.value)">
+        <input type="color" class="dk-color-custom-inp" id="color-custom-inp" value="#7C3AED" oninput="pickCustomColor(this.value)">
         <span style="font-size:12px;color:var(--text-muted);">Custom warna</span>
-        <span class="dk-color-hex" id="color-hex-display">#4F5DE8</span>
+        <span class="dk-color-hex" id="color-hex-display">#7C3AED</span>
       </div>
     </div>
     <div id="counter-sc-section">
@@ -153,30 +154,30 @@
         <div class="dk-counter-sc-label">+1 (Tap)</div>
         <div class="dk-counter-sc-prev" id="counter-sc-inc-preview">Belum diatur</div>
         <button class="btn btn-secondary btn-compact" onclick="openShortcutModal('counter_inc', editingCounterFilename)">
-          <img src="/icons/keyboard.svg" class="icon" alt=""> Set
+          <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#keyboard"/></svg> Set
         </button>
         <button class="btn btn-danger btn-compact" onclick="clearCounterShortcut('inc')" title="Clear">
-          <img src="/icons/x.svg" class="icon" alt="">
+          <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#x"/></svg>
         </button>
       </div>
       <div class="dk-counter-sc-row">
         <div class="dk-counter-sc-label">-1 (Min)</div>
         <div class="dk-counter-sc-prev" id="counter-sc-dec-preview">Belum diatur</div>
         <button class="btn btn-secondary btn-compact" onclick="openShortcutModal('counter_dec', editingCounterFilename)">
-          <img src="/icons/keyboard.svg" class="icon" alt=""> Set
+          <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#keyboard"/></svg> Set
         </button>
         <button class="btn btn-danger btn-compact" onclick="clearCounterShortcut('dec')" title="Clear">
-          <img src="/icons/x.svg" class="icon" alt="">
+          <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#x"/></svg>
         </button>
       </div>
       <div class="dk-counter-sc-row">
         <div class="dk-counter-sc-label">0 (Reset)</div>
         <div class="dk-counter-sc-prev" id="counter-sc-res-preview">Belum diatur</div>
         <button class="btn btn-secondary btn-compact" onclick="openShortcutModal('counter_res', editingCounterFilename)">
-          <img src="/icons/keyboard.svg" class="icon" alt=""> Set
+          <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#keyboard"/></svg> Set
         </button>
         <button class="btn btn-danger btn-compact" onclick="clearCounterShortcut('res')" title="Clear">
-          <img src="/icons/x.svg" class="icon" alt="">
+          <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#x"/></svg>
         </button>
       </div>
     </div>
@@ -190,9 +191,9 @@
 <!-- SHORTCUT MODAL -->
 <dialog class="modal" id="sc-modal">
   <div class="modal-header">
-    <h2><img src="/icons/keyboard.svg" class="icon" alt=""> Set Shortcut</h2>
+    <h2><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#keyboard"/></svg> Set Shortcut</h2>
     <button class="modal-close" onclick="closeShortcutModal()">
-      <img src="/icons/x.svg" class="icon" alt="">
+      <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#x"/></svg>
     </button>
   </div>
   <div class="modal-body" style="display:flex;flex-direction:column;gap:var(--s-3);">
@@ -219,7 +220,7 @@
     <div class="dk-sc-prev-box" id="sc-preview">Pilih modifier + key</div>
     <div class="dk-sc-actions">
       <button class="btn btn-danger btn-compact" onclick="clearShortcutModal()">
-        <img src="/icons/x.svg" class="icon" alt=""> Clear
+        <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#x"/></svg> Clear
       </button>
       <button class="btn btn-primary btn-compact" style="flex:1;" onclick="saveShortcutModal()">Simpan Shortcut</button>
     </div>
@@ -234,7 +235,7 @@
     <span class="dk-mode-hint desk-only">drag card untuk ubah urutan</span>
   </div>
   <button class="btn btn-danger btn-compact" onclick="exitEditorMode()">
-    <img src="/icons/check.svg" class="icon" alt=""> Done
+    <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#check"/></svg> Done
   </button>
 </div>
 
@@ -246,7 +247,7 @@
     <span class="dk-mode-hint desk-only">klik icon di card atau gear di counter/tab</span>
   </div>
   <button class="btn btn-primary btn-compact" onclick="toggleShortcutMode()">
-    <img src="/icons/check.svg" class="icon" alt=""> Done
+    <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#check"/></svg> Done
   </button>
 </div>
 

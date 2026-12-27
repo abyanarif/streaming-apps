@@ -4,6 +4,9 @@ const { Server } = require('socket.io');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
+if (!globalThis.crypto && crypto.webcrypto) {
+  globalThis.crypto = crypto.webcrypto;
+}
 const multer = require('multer');
 const { execFile, execFileSync } = require('child_process');
 const os = require('os');
@@ -242,6 +245,24 @@ app.use((req, res, next) => {
 });
 
 // ── MIDDLEWARE ───────────────────────────────────────────
+const CSP_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "media-src 'self' data: blob:",
+  "font-src 'self'",
+  "connect-src 'self' ws: wss:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'self'"
+].join('; ');
+
+app.use((req, res, next) => {
+  res.setHeader('Content-Security-Policy', CSP_POLICY);
+  next();
+});
 app.use(express.json({ limit: '50mb' }));
 
 // Static files — public folder ada di __dirname (folder app, bukan AppData)
@@ -611,7 +632,104 @@ let ttConnection = null;
 let ttConnected = false;
 let ttRoomInfo = null;
 let ttUsername = '';
+let ttViewers = 0;
+let ttTotalLikes = 0;
+const ttLikesMap = new Map();
+let ttLikesLastEmit = 0;
+let ttLikesTimer = null;
 const ttSpamMap = new Map();
+
+function getTikTokLikesPayload() {
+  const topLikers = Array.from(ttLikesMap.values())
+    .sort((a, b) => b.likes - a.likes)
+    .slice(0, 10)
+    .map((entry, idx) => ({
+      rank: idx + 1,
+      id: entry.id,
+      user: entry.user,
+      uniqueId: entry.uniqueId,
+      likes: entry.likes
+    }));
+  return {
+    totalLikes: ttTotalLikes,
+    topLikers
+  };
+}
+
+function resetTikTokLikes() {
+  ttTotalLikes = 0;
+  ttLikesMap.clear();
+  if (ttLikesTimer) { clearTimeout(ttLikesTimer); ttLikesTimer = null; }
+  ttLikesLastEmit = Date.now();
+  io.emit('tiktok-likes', getTikTokLikesPayload());
+}
+
+function scheduleTikTokLikesEmit() {
+  const now = Date.now();
+  const elapsed = now - ttLikesLastEmit;
+  if (elapsed >= 1000) {
+    if (ttLikesTimer) { clearTimeout(ttLikesTimer); ttLikesTimer = null; }
+    ttLikesLastEmit = now;
+    io.emit('tiktok-likes', getTikTokLikesPayload());
+    return;
+  }
+  if (!ttLikesTimer) {
+    ttLikesTimer = setTimeout(() => {
+      ttLikesTimer = null;
+      ttLikesLastEmit = Date.now();
+      io.emit('tiktok-likes', getTikTokLikesPayload());
+    }, 1000 - elapsed);
+  }
+}
+
+function recordTikTokLike(d) {
+  const u = ttUser(d);
+  const delta = Math.max(0, Number(d?.count ?? d?.likeCount ?? 0) || 0);
+  const roomTotal = Math.max(0, Number(d?.total ?? d?.totalLikeCount ?? 0) || 0);
+  const key = u.id || u.uniqueId || u.nickname;
+  if (delta > 0 && key) {
+    const existing = ttLikesMap.get(key);
+    if (existing) {
+      existing.likes += delta;
+      existing.user = u.nickname;
+      if (u.uniqueId) existing.uniqueId = u.uniqueId;
+    } else {
+      ttLikesMap.set(key, {
+        id: key,
+        user: u.nickname,
+        uniqueId: u.uniqueId,
+        likes: delta
+      });
+    }
+  }
+  ttTotalLikes = roomTotal > 0 ? Math.max(ttTotalLikes, roomTotal) : ttTotalLikes + delta;
+  scheduleTikTokLikesEmit();
+  return { user: u, delta, roomTotal };
+}
+
+function resolveRoomViewers(d, currentViewers = ttViewers) {
+  const raw = d?.viewerCount ?? d?.total;
+  if (raw === undefined || raw === null || raw === '') return currentViewers;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : currentViewers;
+}
+
+function handleRoomUserEvent(d) {
+  console.log('[TikTok] roomUser raw:', d);
+  ttViewers = resolveRoomViewers(d, ttViewers);
+  io.emit('tiktok-viewers', { count: ttViewers, viewers: ttViewers });
+}
+
+function getTikTokStatusPayload(extra = {}) {
+  return {
+    connected: ttConnected,
+    username: ttUsername,
+    roomId: ttRoomInfo ? ttRoomInfo.roomId : null,
+    viewers: ttConnected ? ttViewers : 0,
+    likes: getTikTokLikesPayload(),
+    ...extra
+  };
+}
 
 function loadTTSettings() {
   try { return JSON.parse(fs.readFileSync(TT_SETTINGS_FILE, 'utf8')); }
@@ -624,7 +742,12 @@ function saveTTSettings(data) {
 
 function ttUser(d) {
   const u = d?.user || {};
-  return { nickname: u.nickname||u.displayId||'Anonymous', uniqueId: u.displayId||'', profilePic: u.avatarLarge?.urlList?.[0]||u.avatarThumb?.urlList?.[0]||'' };
+  return {
+    id: String(u.id || u.userId || u.secUid || u.displayId || u.uniqueId || ''),
+    nickname: u.nickname||u.displayId||'Anonymous',
+    uniqueId: u.displayId||'',
+    profilePic: u.avatarLarge?.urlList?.[0]||u.avatarThumb?.urlList?.[0]||''
+  };
 }
 function ttGiftName(d) { return d.extendedGiftInfo?.name || ('Gift_'+d.giftId); }
 
@@ -694,7 +817,7 @@ async function connectTikTok(username) {
   await tiktokReady;
   return new Promise((resolve, reject) => {
     if (ttConnection) { try { ttConnection.disconnect(); } catch {} ttConnection = null; }
-    ttConnected = false; ttRoomInfo = null;
+    ttConnected = false; ttRoomInfo = null; ttViewers = 0;
     const clean = username.replace(/^@/, '');
     ttUsername = clean;
 
@@ -705,8 +828,10 @@ async function connectTikTok(username) {
 
     ttConnection.connect().then(state => {
       ttConnected = true; ttRoomInfo = state;
+      ttViewers = resolveRoomViewers({ viewerCount: state?.viewerCount ?? state?.roomInfo?.data?.user_count }, 0);
+      resetTikTokLikes();
       console.log(`[TikTok] Connected to ${clean} (room ${state.roomId})`);
-      io.emit('tiktok-status', { connected:true, username:clean, roomId:state.roomId, viewers:state.viewerCount||0 });
+      io.emit('tiktok-status', getTikTokStatusPayload());
 
       ttConnection.on('chat', d => {
         const settings = loadTTSettings();
@@ -738,21 +863,21 @@ async function connectTikTok(username) {
       });
 
       ttConnection.on('like', d => {
-        const u = ttUser(d);
-        io.emit('tiktok-like', { user:u.nickname, userId:u.uniqueId, likeCount:d.count||0, totalLikes:d.total||0 });
+        const { user: u, delta, roomTotal } = recordTikTokLike(d);
+        io.emit('tiktok-like', { user: u.nickname, userId: u.uniqueId, likeCount: delta, totalLikes: roomTotal });
       });
 
-      ttConnection.on('roomUser', d => { io.emit('tiktok-viewers', { count:d.totalUser||d.total||0 }); });
+      ttConnection.on('roomUser', handleRoomUserEvent);
 
       ttConnection.on('streamEnd', () => {
-        ttConnected = false;
-        io.emit('tiktok-status', { connected:false, reason:'stream_ended' });
+        ttConnected = false; ttViewers = 0;
+        io.emit('tiktok-status', getTikTokStatusPayload({ reason:'stream_ended' }));
         console.log('[TikTok] Stream ended');
       });
 
       ttConnection.on('disconnected', () => {
-        ttConnected = false;
-        io.emit('tiktok-status', { connected:false, reason:'disconnected' });
+        ttConnected = false; ttViewers = 0;
+        io.emit('tiktok-status', getTikTokStatusPayload({ reason:'disconnected' }));
       });
 
       ttConnection.on('error', err => {
@@ -762,7 +887,7 @@ async function connectTikTok(username) {
 
       resolve(state);
     }).catch(err => {
-      ttConnected = false;
+      ttConnected = false; ttViewers = 0;
       console.error('[TikTok] Connect failed:', err.message);
       reject(err);
     });
@@ -771,8 +896,8 @@ async function connectTikTok(username) {
 
 function disconnectTikTok() {
   if (ttConnection) { try { ttConnection.disconnect(); } catch {} ttConnection = null; }
-  ttConnected = false; ttRoomInfo = null; ttSpamMap.clear();
-  io.emit('tiktok-status', { connected:false, reason:'manual' });
+  ttConnected = false; ttRoomInfo = null; ttViewers = 0; ttSpamMap.clear();
+  io.emit('tiktok-status', getTikTokStatusPayload({ reason:'manual' }));
 }
 
 app.get('/api/tiktok/settings', (req, res) => res.json(loadTTSettings()));
@@ -797,7 +922,7 @@ app.post('/api/tiktok/connect', async (req, res) => {
     const settings = loadTTSettings();
     settings.username = username.trim();
     saveTTSettings(settings);
-    res.json({ ok:true, roomId:state.roomId, viewers:state.viewerCount||0 });
+    res.json({ ok:true, roomId:state.roomId, viewers:ttViewers });
   } catch(e) { res.json({ ok:false, error:e.message }); }
 });
 
@@ -826,7 +951,11 @@ app.post('/api/tiktok/test-follow', (req, res) => {
 });
 
 app.get('/api/tiktok/status', (req, res) => {
-  res.json({ connected:ttConnected, username:ttUsername, roomId:ttRoomInfo?ttRoomInfo.roomId:null, viewers:ttRoomInfo?(ttRoomInfo.viewerCount||0):0 });
+  res.json(getTikTokStatusPayload());
+});
+
+app.get('/api/tiktok/likes', (req, res) => {
+  res.json(getTikTokLikesPayload());
 });
 
 // ── LOCAL IP (untuk QR / phone connect) ─────────────────

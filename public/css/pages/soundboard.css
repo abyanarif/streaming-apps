@@ -85,8 +85,8 @@ body.lan-mode .ctrl-btn[onclick="openSettings()"] { display: none !important; }
   min-height: 32px;
 }
 .ctrl-btn .icon { width: 16px; height: 16px; }
-.ctrl-btn:hover { border-color: var(--primary); color: var(--primary); }
-.ctrl-btn.active { border-color: var(--primary); color: var(--primary); background: color-mix(in srgb, var(--primary) 10%, transparent); }
+.ctrl-btn:hover { border-color: var(--primary); color: var(--accent-text); }
+.ctrl-btn.active { border-color: var(--primary); color: var(--accent-text); background: color-mix(in srgb, var(--primary) 10%, transparent); }
 
 .stop-btn {
   display: flex;
@@ -156,7 +156,7 @@ body.lan-mode .ctrl-btn[onclick="openSettings()"] { display: none !important; }
   border-radius: var(--r-sm) var(--r-sm) 0 0;
 }
 .tab:hover { color: var(--text); }
-.tab.on { color: var(--primary); border-bottom-color: var(--primary); }
+.tab.on { color: var(--accent-text); border-bottom-color: var(--primary); }
 .tab-add {
   padding: 7px 10px;
   font-size: 14px;
@@ -171,7 +171,7 @@ body.lan-mode .ctrl-btn[onclick="openSettings()"] { display: none !important; }
   width: 18px; height: 18px;
   border: none;
   background: color-mix(in srgb, var(--primary) 15%, transparent);
-  color: var(--primary);
+  color: var(--accent-text);
   border-radius: 3px;
   cursor: pointer;
   font-size: 10px;
@@ -277,7 +277,7 @@ body.lan-mode .ctrl-btn[onclick="openSettings()"] { display: none !important; }
   transition: border-color 120ms var(--ease), color 120ms var(--ease);
 }
 .sb-gear .icon { width: 14px; height: 14px; }
-.sb-gear:hover { border-color: var(--primary); color: var(--primary); }
+.sb-gear:hover { border-color: var(--primary); color: var(--accent-text); }
 .edit-mode .sb-gear { display: flex; }
 .sb-drag {
   position: absolute;
@@ -310,7 +310,7 @@ body.lan-mode .ctrl-btn[onclick="openSettings()"] { display: none !important; }
   flex-shrink: 0;
 }
 .color-swatch:hover { transform: scale(1.1); }
-.color-swatch.on { border-color: #fff; box-shadow: 0 0 0 1px #fff; }
+.color-swatch.on { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); }
 .color-custom-wrap { display: flex; align-items: center; gap: var(--s-2); margin-top: 6px; }
 .color-custom-inp {
   width: 36px; height: 36px;

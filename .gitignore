@@ -17,3 +17,11 @@ Thumbs.db
 # Claude AI context
 .claude/
 APP_CONTEXT.md
+
+# Internal docs & dev-only files
+AGENTS.md
+DESIGN.md
+PROMPTS.md
+docs/
+public/styleguide.html
+build/logo-source.png

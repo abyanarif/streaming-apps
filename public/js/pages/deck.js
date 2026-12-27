@@ -1,7 +1,7 @@
 /* deck.js — Stream Deck controller */
 
 function icon(name, cls) {
-  return `<img src="/icons/${name}.svg" class="icon${cls ? ' ' + cls : ''}" alt="" aria-hidden="true">`;
+  return `<svg class="icon${cls ? ' ' + cls : ''}" aria-hidden="true"><use href="/icons/sprite.svg#${name}"/></svg>`;
 }
 function escHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function escAttr(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
@@ -12,11 +12,22 @@ function getType(n) {
   return 'audio';
 }
 function getLabel(f) { return (f.settings && f.settings.displayName) || f.name; }
+function safeThumbUrl(u) {
+  if (typeof u !== 'string') return null;
+  const s = u.trim();
+  if (!s) return null;
+  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
+  if (/^\/(assets|api\/thumb)\/[^?#\s\\]+$/.test(s) && !s.includes('..')) return s;
+  return null;
+}
+function safeCounterColor(c, fallback = 'var(--primary)') {
+  return typeof c === 'string' && /^#[0-9a-fA-F]{3,6}$/.test(c.trim()) ? c.trim() : fallback;
+}
 function getThumb(f) {
   const t = getType(f.name);
   if (t === 'image') return '/assets/' + encodeURIComponent(f.name);
   if (t === 'video') {
-    const td = f.settings && f.settings.thumbnailData;
+    const td = safeThumbUrl(f.settings && f.settings.thumbnailData);
     return td || '/api/thumb/' + encodeURIComponent(f.name);
   }
   return null;
@@ -199,8 +210,9 @@ function render() {
     let media;
     if (t === 'audio') {
       const s = f.settings || {};
-      if (s.audioThumbMode === 'image' && s.audioThumbImg) {
-        media = `<img src="${escAttr(s.audioThumbImg)}" loading="lazy" alt="">`;
+      const safeAudioImg = safeThumbUrl(s.audioThumbImg);
+      if (s.audioThumbMode === 'image' && safeAudioImg) {
+        media = `<img src="${escAttr(safeAudioImg)}" loading="lazy" alt="">`;
       } else if (s.audioThumbMode === 'text' && s.audioThumbText) {
         media = `<div class="dk-vaudio"><div class="dk-vaudio-ic">${escHtml(s.audioThumbText)}</div></div>`;
       } else {
@@ -380,9 +392,9 @@ function populateTabCounterSel(selectedVals) {
   if (!picker) return;
   let html = counters.map(c => {
     const isSel = selectedCounters.includes(c.filename);
-    const color = (settings.counterColors && settings.counterColors[c.filename]) || 'var(--primary)';
-    return `<div class="dk-cpick-card${isSel ? ' on' : ''}" data-fn="${escAttr(c.filename)}" style="${isSel ? `border-color:${color};background:color-mix(in srgb,${color} 15%,transparent);` : ''}">
-      <div style="${isSel ? `color:${color}` : ''}">${icon('zap')}</div>
+    const color = safeCounterColor(settings.counterColors && settings.counterColors[c.filename]);
+    return `<div class="dk-cpick-card${isSel ? ' on' : ''}" data-fn="${escAttr(c.filename)}" style="${isSel ? `border-color:${escAttr(color)};background:color-mix(in srgb,${escAttr(color)} 15%,transparent);` : ''}">
+      <div style="${isSel ? `color:${escAttr(color)}` : ''}">${icon('zap')}</div>
       <div class="dk-cpick-card-name">${escHtml(c.name)}</div>
     </div>`;
   }).join('');
@@ -520,7 +532,7 @@ function updateCounterDisplay() {
   const nameFontSize = Math.max(9, Math.round(cardSize * 0.1));
 
   wrap.innerHTML = counterList.map((counter, i) => {
-    const color = (settings.counterColors && settings.counterColors[counter.filename]) || 'var(--primary)';
+    const color = safeCounterColor(settings.counterColors && settings.counterColors[counter.filename]);
     return `<div class="dk-counter-btn" id="counter-btn-${i}"
       style="--counter-color:${escAttr(color)};width:${cardSize}px;height:${cardSize}px;"
       data-filename="${escAttr(counter.filename)}" data-idx="${i}">
@@ -621,20 +633,20 @@ function counterHoldCancel(idx) {
 
 /* ── COUNTER EDIT ────────────────────────────────────────── */
 const COLOR_PRESETS = [
-  { color: '#4F5DE8', name: 'Indigo' }, { color: '#3DD6A0', name: 'Green' },
-  { color: '#FF7A70', name: 'Red' }, { color: '#FFC457', name: 'Amber' },
+  { color: '#7C3AED', name: 'Violet' }, { color: '#3DD6A0', name: 'Green' },
+  { color: '#FF8A65', name: 'Coral' }, { color: '#FFC457', name: 'Amber' },
   { color: '#f97316', name: 'Orange' }, { color: '#a855f7', name: 'Purple' },
   { color: '#ec4899', name: 'Pink' }, { color: '#14b8a6', name: 'Teal' },
   { color: '#e2e8f0', name: 'White' }, { color: '#fbbf24', name: 'Gold' },
   { color: '#34d399', name: 'Emerald' }, { color: '#fb7185', name: 'Rose' },
 ];
 
-let editingCounterFilename = null, currentPickerColor = '#4F5DE8';
+let editingCounterFilename = null, currentPickerColor = '#7C3AED';
 const counterEditModal = document.getElementById('counter-edit-modal');
 
 function openCounterEdit(filename) {
   editingCounterFilename = filename;
-  currentPickerColor = (settings.counterColors && settings.counterColors[filename]) || '#4F5DE8';
+  currentPickerColor = safeCounterColor(settings.counterColors && settings.counterColors[filename], '#7C3AED');
   document.getElementById('color-custom-inp').value = currentPickerColor;
   document.getElementById('color-hex-display').textContent = currentPickerColor;
   renderColorPresets();
@@ -664,14 +676,14 @@ document.getElementById('color-presets').addEventListener('click', e => {
   renderColorPresets();
 });
 function pickCustomColor(color) {
-  currentPickerColor = color;
-  document.getElementById('color-hex-display').textContent = color;
+  currentPickerColor = safeCounterColor(color, '#7C3AED');
+  document.getElementById('color-hex-display').textContent = currentPickerColor;
   renderColorPresets();
 }
 function saveCounterEdit() {
   if (!editingCounterFilename) return;
   if (!settings.counterColors) settings.counterColors = {};
-  settings.counterColors[editingCounterFilename] = currentPickerColor;
+  settings.counterColors[editingCounterFilename] = safeCounterColor(currentPickerColor, '#7C3AED');
   saveSettings(); closeCounterEdit(); updateCounterDisplay();
 }
 
@@ -913,11 +925,12 @@ document.getElementById('grid').addEventListener('error', (e) => {
   if (!img || img.tagName !== 'IMG' || !img.dataset.fallbackIcon) return;
   const div = document.createElement('div');
   div.className = 'dk-vaudio';
-  const ic = document.createElement('img');
-  ic.src = '/icons/' + img.dataset.fallbackIcon + '.svg';
-  ic.className = 'icon';
-  ic.alt = '';
+  const ic = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  ic.setAttribute('class', 'icon');
   ic.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', '/icons/sprite.svg#' + img.dataset.fallbackIcon);
+  ic.appendChild(use);
   div.appendChild(ic);
   img.replaceWith(div);
 }, true);
