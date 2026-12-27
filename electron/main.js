@@ -49,21 +49,41 @@ let overlayWin = null;
 let overlayEditMode = false;
 let tray = null;
 let serverProcess = null;
+let serverStartupFailed = false;
+let serverEaddrInUse = false;
+let serverListening = false;
 const PORT = 3000;
 let shortcutsEnabled = false; // default OFF
 
 function getLocalIP() {
   const nets = os.networkInterfaces();
+  const candidates = [];
   for (const name of Object.keys(nets)) {
     for (const net of nets[name]) {
-      if (net.family === 'IPv4' && !net.internal) return net.address;
+      if (net.family === 'IPv4' && !net.internal) candidates.push(net.address);
     }
   }
-  return 'localhost';
+  const isPrivateLan = ip =>
+    ip.startsWith('192.168.') ||
+    ip.startsWith('10.') ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(ip);
+  const nonLinkLocal = candidates.filter(ip => !ip.startsWith('169.254.'));
+  return nonLinkLocal.find(isPrivateLan) || nonLinkLocal[0] || candidates[0] || 'localhost';
+}
+
+function killServerProcess() {
+  if (!serverProcess) return;
+  try { serverProcess.kill(); } catch {}
+  serverProcess = null;
+  serverListening = false;
 }
 
 // ── START SERVER ─────────────────────────────────────────
 function startServer() {
+  serverStartupFailed = false;
+  serverEaddrInUse = false;
+  serverListening = false;
+
   const cfg = loadConfig();
   const assetsDir = cfg.assetsDir || ASSETS_DIR;
 
@@ -89,23 +109,47 @@ function startServer() {
     silent: true,
   });
 
-  serverProcess.stdout.on('data', d => log(`[server] ${d.toString().trim()}`));
-  serverProcess.stderr.on('data', d => log(`[server:err] ${d.toString().trim()}`));
-  serverProcess.on('exit', code => log(`Server exited: ${code}`));
+  serverProcess.stdout.on('data', d => {
+    const msg = d.toString().trim();
+    if (msg.includes('KSK Server | port:')) serverListening = true;
+    log(`[server] ${msg}`);
+  });
+  serverProcess.stderr.on('data', d => {
+    const msg = d.toString().trim();
+    if (msg.includes('EADDRINUSE')) serverEaddrInUse = true;
+    log(`[server:err] ${msg}`);
+  });
+  serverProcess.on('exit', code => {
+    log(`Server exited: ${code}`);
+    serverProcess = null;
+    serverListening = false;
+    if (!app.isQuitting && code !== 0) {
+      serverStartupFailed = true;
+      const detail = serverEaddrInUse
+        ? `Port ${PORT} sedang dipakai proses lain (kemungkinan node server.js atau instance Stream Kit AIO lama).\nTutup proses tersebut lalu buka ulang aplikasi.\n\nLog: ${LOG_FILE}`
+        : `Server gagal berjalan (kode keluar ${code}).\n\nLog: ${LOG_FILE}`;
+      dialog.showErrorBox('Server Gagal Start', detail);
+      app.isQuitting = true;
+      app.quit();
+    }
+  });
 }
 
 // ── WINDOW ───────────────────────────────────────────────
 function createWindow() {
   Menu.setApplicationMenu(null);
+  const cfg = loadConfig();
+  const bgColor = cfg.theme === 'light' ? '#EDE9F8' : '#0A0518';
   mainWindow = new BrowserWindow({
     width: 1200, height: 720, minWidth: 800, minHeight: 560,
     title: 'Stream Kit AIO',
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
-    backgroundColor: '#09090d',
+    backgroundColor: bgColor,
 
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
+      sandbox: true,
       preload: path.join(__dirname, 'preload.js'),
     },
     show: false,
@@ -113,10 +157,17 @@ function createWindow() {
   
 
   const tryLoad = (attempts = 0) => {
+    if (serverStartupFailed) return;
+    if (!serverListening) {
+      if (attempts < 40) setTimeout(() => tryLoad(attempts + 1), 500);
+      else dialog.showErrorBox('Error', 'Server gagal start.\nLog: ' + LOG_FILE);
+      return;
+    }
     const http = require('http');
     const req = http.get(`http://127.0.0.1:${PORT}/`, (res) => {
       // Consume response data to free up memory
       res.resume();
+      if (serverStartupFailed || !serverListening) return;
       log(`Server ready (attempt ${attempts})`);
       mainWindow.loadURL(`http://127.0.0.1:${PORT}/`).then(() => {
         log('Page loaded successfully');
@@ -125,6 +176,7 @@ function createWindow() {
       });
     });
     req.on('error', () => {
+      if (serverStartupFailed) return;
       if (attempts < 40) setTimeout(() => tryLoad(attempts + 1), 500);
       else dialog.showErrorBox('Error', 'Server gagal start.\nLog: ' + LOG_FILE);
     });
@@ -133,13 +185,21 @@ function createWindow() {
   setTimeout(() => tryLoad(), 1500);
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
+    try {
+      const proto = new URL(url).protocol;
+      if (proto === 'http:' || proto === 'https:') shell.openExternal(url);
+    } catch {}
     return { action: 'deny' };
   });
   mainWindow.webContents.on('will-navigate', (e, url) => {
-    if (!url.startsWith('http://127.0.0.1') && !url.startsWith('http://localhost')) {
-      e.preventDefault(); shell.openExternal(url);
-    }
+    try {
+      const parsed = new URL(url);
+      const allowed = parsed.origin === `http://127.0.0.1:${PORT}` || parsed.origin === `http://localhost:${PORT}`;
+      if (!allowed) {
+        e.preventDefault();
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') shell.openExternal(url);
+      }
+    } catch { e.preventDefault(); }
   });
 
   // Show window when page actually finishes loading, not just when frame is ready
@@ -212,7 +272,7 @@ function rebuildTrayMenu() {
     { label: 'Stream Kit AIO', enabled: false },
     { type: 'separator' },
     { label: '🏠 Buka Dashboard', click: () => { if (mainWindow) { mainWindow.show(); mainWindow.focus(); } else createWindow(); } },
-    { label: '🎮 Buka Deck View', click: () => shell.openExternal(`http://${ip}:${PORT}/deck.html`) },
+    { label: '🎮 Buka Deck View', click: () => shell.openExternal(`http://127.0.0.1:${PORT}/deck.html`) },
     { type: 'separator' },
     { label: scLabel, click: () => toggleShortcutsFromTray() },
     { label: overlayWin ? '💬 Chat Overlay: ON  — Klik untuk tutup' : '💬 Chat Overlay: OFF — Klik untuk buka', click: () => { toggleOverlay(); rebuildTrayMenu(); } },
@@ -242,7 +302,7 @@ function toggleShortcutsFromTray() {
 // ── IN-GAME CHAT OVERLAY WINDOW ─────────────────────────
 function loadOverlayBounds() {
   try {
-    const TT_FILE = path.join(path.dirname(require.main.filename), 'tiktok_settings.json');
+    const TT_FILE = path.join(USER_DATA, 'tiktok_settings.json');
     const data = JSON.parse(fs.readFileSync(TT_FILE, 'utf8'));
     const ig = data.inGameOverlay || {};
     return { x: ig.x || 30, y: ig.y || 30, width: ig.width || 380, height: ig.height || 450 };
@@ -253,7 +313,7 @@ function saveOverlayBounds() {
   if (!overlayWin) return;
   try {
     const b = overlayWin.getBounds();
-    const TT_FILE = path.join(path.dirname(require.main.filename), 'tiktok_settings.json');
+    const TT_FILE = path.join(USER_DATA, 'tiktok_settings.json');
     let data = {};
     try { data = JSON.parse(fs.readFileSync(TT_FILE, 'utf8')); } catch {}
     if (!data.inGameOverlay) data.inGameOverlay = {};
@@ -274,7 +334,7 @@ function createOverlayWindow() {
     skipTaskbar: true, resizable: true, focusable: false,
     backgroundColor: '#00000000',
     webPreferences: {
-      nodeIntegration: false, contextIsolation: true,
+      nodeIntegration: false, contextIsolation: true, sandbox: true,
       preload: path.join(__dirname, 'preload.js'),
     },
   });
@@ -313,20 +373,57 @@ function toggleOverlayEditMode() {
 }
 
 // ── GLOBAL SHORTCUT ──────────────────────────────────────
+const registeredDeckShortcuts = new Set();
+const RESERVED_OVERLAY_SHORTCUTS = new Set([
+  'ctrl+shift+o',
+  'ctrl+shift+p',
+  'commandorcontrol+shift+o',
+  'commandorcontrol+shift+p'
+]);
+const ALLOWED_SHORTCUT_ACTION_TYPES = new Set([
+  'card',
+  'tab',
+  'counter_inc',
+  'counter_dec',
+  'counter_res'
+]);
+
 ipcMain.on('register-shortcuts', (event, shortcuts) => {
-  // Hapus yang lama biar ga dobel/bentrok
-  globalShortcut.unregisterAll();
-  
+  for (const combo of registeredDeckShortcuts) {
+    try { globalShortcut.unregister(combo); } catch {}
+  }
+  registeredDeckShortcuts.clear();
+
   if (!shortcuts || !Array.isArray(shortcuts)) return;
 
-  shortcuts.forEach(sc => {
+  const MAX_SHORTCUTS = 100;
+  shortcuts.slice(0, MAX_SHORTCUTS).forEach(sc => {
+    if (!sc || typeof sc.combo !== 'string' || !sc.combo.trim() || sc.combo.length > 50) return;
+    const normalizedCombo = sc.combo.trim().toLowerCase();
+    if (RESERVED_OVERLAY_SHORTCUTS.has(normalizedCombo)) return;
+
+    let safeAction = null;
+    if (typeof sc.action === 'string' && sc.action.length > 0 && sc.action.length <= 200) {
+      safeAction = sc.action;
+    } else if (
+      sc.action &&
+      typeof sc.action === 'object' &&
+      ALLOWED_SHORTCUT_ACTION_TYPES.has(sc.action.type) &&
+      typeof sc.action.target === 'string' &&
+      sc.action.target.length > 0 &&
+      sc.action.target.length <= 200
+    ) {
+      safeAction = { type: sc.action.type, target: sc.action.target };
+    }
+    if (!safeAction) return;
+
     try {
-      globalShortcut.register(sc.combo, () => {
-        // Kalau tombol dipencet, suruh UI deck.html jalanin meme-nya
+      const ok = globalShortcut.register(sc.combo, () => {
         if (mainWindow) {
-          mainWindow.webContents.send('shortcut-triggered', sc.action);
+          mainWindow.webContents.send('shortcut-triggered', safeAction);
         }
       });
+      if (ok) registeredDeckShortcuts.add(sc.combo);
     } catch (err) {
       log(`Gagal register shortcut: ${sc.combo}`);
     }
@@ -351,17 +448,41 @@ ipcMain.on('open-text-folder', () => {
   shell.openPath(TEXT_DIR);
 });
 ipcMain.handle('get-config', () => loadConfig());
-ipcMain.handle('save-config', (e, cfg) => { saveConfig(cfg); return { ok: true }; });
+const ALLOWED_CONFIG_VALIDATORS = {
+  theme: (v) => v === 'dark' || v === 'light',
+};
+ipcMain.handle('save-config', (e, cfg) => {
+  if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return { ok: false, error: 'Invalid config' };
+  const current = loadConfig();
+  const safe = { ...current };
+  for (const [key, validate] of Object.entries(ALLOWED_CONFIG_VALIDATORS)) {
+    if (Object.prototype.hasOwnProperty.call(cfg, key)) {
+      if (!validate(cfg[key])) return { ok: false, error: `Invalid value for ${key}` };
+      safe[key] = cfg[key];
+    }
+  }
+  saveConfig(safe);
+  return { ok: true };
+});
 ipcMain.handle('choose-folder', async () => {
   const r = await dialog.showOpenDialog(mainWindow, { properties: ['openDirectory'], title: 'Pilih Folder Assets' });
-  return r.canceled ? null : r.filePaths[0];
+  if (r.canceled) return null;
+  const chosen = r.filePaths[0];
+  const current = loadConfig();
+  current.assetsDir = chosen;
+  saveConfig(current);
+  return chosen;
 });
 ipcMain.handle('get-local-ip', () => getLocalIP());
 ipcMain.on('toggle-overlay', () => toggleOverlay());
 ipcMain.on('toggle-overlay-edit', () => toggleOverlayEditMode());
 ipcMain.on('set-overlay-bounds', (e, bounds) => {
-  if (!overlayWin) return;
-  overlayWin.setBounds({ x: bounds.x||30, y: bounds.y||30, width: bounds.width||380, height: bounds.height||450 });
+  if (!overlayWin || !bounds || typeof bounds !== 'object') return;
+  const x = Number.isFinite(bounds.x) ? bounds.x : 30;
+  const y = Number.isFinite(bounds.y) ? bounds.y : 30;
+  const width = (Number.isFinite(bounds.width) && bounds.width >= 100 && bounds.width <= 4000) ? bounds.width : 380;
+  const height = (Number.isFinite(bounds.height) && bounds.height >= 100 && bounds.height <= 4000) ? bounds.height : 450;
+  overlayWin.setBounds({ x, y, width, height });
   saveOverlayBounds();
 });
 
@@ -386,7 +507,11 @@ app.whenReady().then(() => {
   } catch(e) { log('Failed to register overlay shortcuts: ' + e.message); }
 });
 app.on('window-all-closed', e => e.preventDefault());
-app.on('before-quit', () => { if (serverProcess) serverProcess.kill(); logStream.end(); });
-app.on('will-quit', () => { 
-  globalShortcut.unregisterAll(); 
+app.on('before-quit', () => { killServerProcess(); logStream.end(); });
+app.on('will-quit', () => {
+  killServerProcess();
+  globalShortcut.unregisterAll();
 });
+process.on('exit', () => killServerProcess());
+process.on('SIGINT', () => { app.isQuitting = true; killServerProcess(); app.quit(); });
+process.on('SIGTERM', () => { app.isQuitting = true; killServerProcess(); app.quit(); });

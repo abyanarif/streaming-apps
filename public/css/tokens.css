@@ -1,0 +1,82 @@
+/* Design tokens — single source of truth for all colors, radii, spacing.
+   Components must NOT use hex values directly; reference these variables. */
+
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --bg: #0A0518;
+  --surface-1: #130C28;
+  --surface-2: #1B1233;
+  --surface-3: #302257;
+  --line: #352861;
+  --line-control: #7668A8;
+
+  /* Text */
+  --text: #F5F1FF;
+  --text-muted: #ABA0CC;
+
+  /* Brand */
+  --primary: #7C3AED;
+  --primary-hover: #6D28D9;
+  --on-primary: #FFFFFF;
+  --accent-text: #38D9F5;
+  /* Gradient reserved exclusively for logo and On Air top edge line */
+  --brand-gradient: linear-gradient(135deg, #00E5FF 0%, #8B5CF6 50%, #FF0A85 100%);
+
+  /* Semantic */
+  --live: #FF2E93;
+  --on-live: #1F0310;
+  --success: #3DD6A0;
+  --warning: #FFC457;
+  --danger: #FF8A65;
+
+  /* Elevation */
+  --glow: 0 8px 32px rgb(124 58 237 / .35);
+  --shadow-pop: 0 16px 48px rgb(10 5 24 / .6);
+  --backdrop: rgb(10 5 24 / .65);
+
+  /* Radii */
+  --r-sm: 8px;
+  --r-md: 14px;
+  --r-lg: 24px;
+  --r-pill: 999px;
+
+  /* Spacing */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+
+  /* Typography */
+  --font: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "Segoe UI Mono", "Consolas", monospace;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #EDE9F8;
+  --surface-1: #FFFFFF;
+  --surface-2: #F8F6FE;
+  --surface-3: #E2DBF5;
+  --line: #D8D0EE;
+  --line-control: #8076A0;
+  --text: #1C1233;
+  --text-muted: #5C5278;
+  --primary: #7C3AED;
+  --primary-hover: #6D28D9;
+  --on-primary: #FFFFFF;
+  --accent-text: #00677D;
+  --live: #C9006B;
+  --on-live: #FFFFFF;
+  --success: #0B6E4D;
+  --warning: #7D5200;
+  --danger: #B03A18;
+  --glow: 0 8px 24px rgb(124 58 237 / .22);
+  --shadow-pop: 0 16px 40px rgb(28 18 51 / .18);
+  --backdrop: rgb(28 18 51 / .45);
+}

@@ -2,8 +2,26 @@ node_modules/
 dist/
 *.log
 .env
-tiktok_settings.json
-perf_settings.json
+lan_access.json
+*_settings.json
+meta.json
+counters.json
+stats.json
+config.json
 assets/
+thumbs/
+_restore_tmp/
 .DS_Store
 Thumbs.db
+
+# Claude AI context
+.claude/
+APP_CONTEXT.md
+
+# Internal docs & dev-only files
+AGENTS.md
+DESIGN.md
+PROMPTS.md
+docs/
+public/styleguide.html
+build/logo-source.png

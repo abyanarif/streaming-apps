@@ -6,18 +6,112 @@
 <style>
 *{margin:0;padding:0;box-sizing:border-box;}
 html,body{width:100%;height:100%;background:transparent;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;}
-#chat{position:fixed;bottom:0;left:0;width:100%;height:100%;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;padding:12px;}
-.msg{padding:6px 12px;margin-bottom:4px;background:rgba(0,0,0,.55);border-radius:8px;color:#fff;font-size:14px;line-height:1.5;animation:msgIn .3s ease;max-width:100%;word-wrap:break-word;}
-.msg b{color:#38bdf8;margin-right:6px;}
-@keyframes msgIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+#chat{position:fixed;bottom:0;left:0;width:100%;height:100%;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;}
+
+.msg{display:flex;align-items:center;gap:8px;padding:5px 10px;color:#fff;animation:msgIn .25s ease;word-wrap:break-word;min-height:32px;}
+.msg:nth-child(odd){background:rgba(255,255,255,.03);}
+.msg:nth-child(even){background:rgba(255,255,255,.07);}
+.msg.gift{background:rgba(245,158,11,.1)!important;}
+.msg.follow{background:rgba(34,197,94,.08)!important;}
+
+.msg-time{font-size:.72em;color:rgba(255,255,255,.3);flex-shrink:0;font-variant-numeric:tabular-nums;min-width:34px;}
+
+.msg-avi{position:relative;flex-shrink:0;}
+.msg-avatar{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:#fff;text-transform:uppercase;}
+.msg-platform{position:absolute;bottom:-2px;right:-4px;width:12px;height:12px;border-radius:2px;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6);}
+.msg-platform svg{width:9px;height:9px;}
+
+.msg-content{flex:1;min-width:0;font-size:1em;line-height:1.4;}
+.msg-name{font-weight:700;margin-right:2px;}
+.msg-name::after{content:':';color:rgba(255,255,255,.4);}
+.msg-badge{font-size:.8em;margin-left:1px;}
+.msg-text{color:rgba(255,255,255,.88);}
+.msg-tag{display:inline;font-size:.85em;font-weight:600;margin-right:3px;}
+.msg.gift .msg-tag{color:#fbbf24;}
+.msg.follow .msg-tag{color:#4ade80;}
+
+@keyframes msgIn{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:translateX(0)}}
+
+/* ═══ THEME: BERSIH (default — Sicht style) ═══ */
+
+/* ═══ THEME: GELEMBUNG ═══ */
+[data-theme="gelembung"] .msg{border-left:3px solid transparent;padding-left:8px;}
+[data-theme="gelembung"] .msg:nth-child(odd){background:rgba(0,0,0,.45);border-color:#38bdf8;}
+[data-theme="gelembung"] .msg:nth-child(even){background:rgba(0,0,0,.55);border-color:#6366f1;}
+[data-theme="gelembung"] .msg.gift{background:rgba(245,158,11,.12)!important;border-color:#f59e0b!important;}
+[data-theme="gelembung"] .msg.follow{background:rgba(34,197,94,.1)!important;border-color:#22c55e!important;}
+
+/* ═══ THEME: BUBBLE ═══ */
+[data-theme="bubble"] #chat{gap:4px;padding:6px;}
+[data-theme="bubble"] .msg{background:rgba(255,255,255,.92)!important;border-radius:12px;padding:7px 12px;color:#1a1a2e;}
+[data-theme="bubble"] .msg:nth-child(even){background:rgba(240,240,255,.92)!important;}
+[data-theme="bubble"] .msg-name{color:#6366f1;}
+[data-theme="bubble"] .msg-name::after{color:rgba(0,0,0,.25);}
+[data-theme="bubble"] .msg-text{color:#2d2d3f;}
+[data-theme="bubble"] .msg-time{color:rgba(0,0,0,.2);}
+[data-theme="bubble"] .msg.gift{background:rgba(255,243,210,.95)!important;border:1px solid rgba(245,158,11,.2);}
+[data-theme="bubble"] .msg.gift .msg-name{color:#d97706;}
+[data-theme="bubble"] .msg.follow{background:rgba(220,255,235,.93)!important;border:1px solid rgba(34,197,94,.2);}
+[data-theme="bubble"] .msg.follow .msg-name{color:#16a34a;}
+
+/* ═══ THEME: ANIME ═══ */
+[data-theme="anime"] #chat{gap:3px;padding:4px;}
+[data-theme="anime"] .msg{background:rgba(255,248,220,.88)!important;border:2px solid #c0392b;border-radius:4px;padding:6px 10px;color:#1a1a2e;}
+[data-theme="anime"] .msg:nth-child(even){background:rgba(255,240,200,.88)!important;}
+[data-theme="anime"] .msg-name{color:#c0392b;font-weight:900;font-style:italic;}
+[data-theme="anime"] .msg-name::after{color:rgba(0,0,0,.2);}
+[data-theme="anime"] .msg-text{color:#2c2c2c;font-weight:500;}
+[data-theme="anime"] .msg-time{color:rgba(0,0,0,.2);}
+[data-theme="anime"] .msg-avatar{border:2px solid #c0392b;}
+[data-theme="anime"] .msg.gift{background:rgba(255,230,180,.92)!important;border-color:#e67e22;}
+[data-theme="anime"] .msg.follow{background:rgba(200,255,220,.88)!important;border-color:#27ae60;}
+
+/* ═══ THEME: PIXEL ═══ */
+[data-theme="pixel"] #chat{font-family:'JetBrains Mono','Courier New',monospace;}
+[data-theme="pixel"] .msg{text-transform:uppercase;letter-spacing:.5px;font-size:.85em;border-bottom:1px solid rgba(0,255,65,.08);}
+[data-theme="pixel"] .msg:nth-child(odd){background:rgba(0,8,0,.7);}
+[data-theme="pixel"] .msg:nth-child(even){background:rgba(0,15,0,.7);}
+[data-theme="pixel"] .msg-name{color:#0f0;}
+[data-theme="pixel"] .msg-name::after{color:rgba(0,255,0,.3);}
+[data-theme="pixel"] .msg-text{color:rgba(0,255,0,.8);}
+[data-theme="pixel"] .msg-time{color:rgba(0,255,0,.25);}
+[data-theme="pixel"] .msg-avatar{border-radius:2px;}
+[data-theme="pixel"] .msg.gift{background:rgba(40,30,0,.75)!important;}
+[data-theme="pixel"] .msg.gift .msg-name{color:#ffa500;}
+[data-theme="pixel"] .msg.gift .msg-text{color:rgba(255,165,0,.8);}
+[data-theme="pixel"] .msg.follow .msg-name{color:#0f0;}
+
+/* ═══ THEME: COZY ═══ */
+[data-theme="cozy"] #chat{gap:3px;padding:4px;}
+[data-theme="cozy"] .msg{border-radius:10px;padding:6px 12px;border:1px solid transparent;}
+[data-theme="cozy"] .msg:nth-child(odd){background:rgba(255,228,230,.88);border-color:rgba(255,183,197,.2);}
+[data-theme="cozy"] .msg:nth-child(even){background:rgba(255,240,245,.88);border-color:rgba(255,200,210,.2);}
+[data-theme="cozy"] .msg-name{color:#be185d;}
+[data-theme="cozy"] .msg-name::after{color:rgba(0,0,0,.2);}
+[data-theme="cozy"] .msg-text{color:#3f3f5f;}
+[data-theme="cozy"] .msg-time{color:rgba(0,0,0,.18);}
+[data-theme="cozy"] .msg-avatar{border:2px solid rgba(255,183,197,.5);}
+[data-theme="cozy"] .msg.gift{background:rgba(255,243,205,.9)!important;border-color:rgba(252,211,77,.4)!important;}
+[data-theme="cozy"] .msg.gift .msg-name{color:#b45309;}
+[data-theme="cozy"] .msg.follow{background:rgba(209,250,229,.9)!important;border-color:rgba(110,231,183,.4)!important;}
+[data-theme="cozy"] .msg.follow .msg-name{color:#047857;}
 </style>
 </head>
-<body>
+<body data-theme="bersih">
 <div id="chat"></div>
 <script src="/socket.io/socket.io.js"></script>
 <script>
 const socket=io();
-let cfg={chatOverlay:{enabled:true,maxMessages:15,fontSize:14,opacity:0.85}};
+let cfg={chatOverlay:{enabled:true,maxMessages:15,fontSize:14,opacity:0.85,theme:'bersih'}};
+
+const TT_SVG='<svg viewBox="0 0 24 24" fill="#fff"><path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-2.88 2.5 2.89 2.89 0 01-.88-5.64v-3.5a6.37 6.37 0 00-.88-.06A6.4 6.4 0 001.33 15.4 6.4 6.4 0 007.73 21.8a6.4 6.4 0 006.4-6.4V8.73a8.3 8.3 0 005.46 2.03V7.33a4.85 4.85 0 01-2-.64z"/></svg>';
+
+function hashColor(s){
+  let h=0;for(let i=0;i<s.length;i++) h=s.charCodeAt(i)+((h<<5)-h);
+  return `hsl(${((h%360)+360)%360},55%,50%)`;
+}
+function timeStr(){return new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 
 (async()=>{
   try{const r=await fetch('/api/tiktok/settings');cfg=await r.json();}catch{}
@@ -26,27 +120,48 @@ let cfg={chatOverlay:{enabled:true,maxMessages:15,fontSize:14,opacity:0.85}};
 
 function applyStyle(){
   const co=cfg.chatOverlay||{};
-  const chat=document.getElementById('chat');
-  chat.style.opacity=co.opacity||0.85;
-  chat.style.fontSize=(co.fontSize||14)+'px';
-  document.querySelectorAll('.msg').forEach(m=>m.style.fontSize=(co.fontSize||14)+'px');
+  document.getElementById('chat').style.opacity=co.opacity||0.85;
+  document.getElementById('chat').style.fontSize=(co.fontSize||14)+'px';
+  document.body.setAttribute('data-theme', co.theme||'bersih');
 }
 
-function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
-
-socket.on('tiktok-settings-updated',c=>{cfg=c;applyStyle();});
-
-socket.on('tiktok-chat',d=>{
+function addMsg(type, user, text, extra){
   if(!cfg.chatOverlay||!cfg.chatOverlay.enabled) return;
   const chat=document.getElementById('chat');
   const mx=cfg.chatOverlay.maxMessages||15;
+  const col=hashColor(user);
+  const initial=user.charAt(0).toUpperCase();
+
   const m=document.createElement('div');
-  m.className='msg';
-  m.style.fontSize=(cfg.chatOverlay.fontSize||14)+'px';
-  m.innerHTML='<b>'+esc(d.user)+'</b>'+esc(d.comment);
+  m.className='msg'+(type!=='chat'?' '+type:'');
+
+  let tagHtml='';
+  if(type==='gift') tagHtml='<span class="msg-tag">\uD83C\uDF81</span>';
+  else if(type==='follow') tagHtml='<span class="msg-tag">\u2B50</span>';
+
+  m.innerHTML=
+    `<span class="msg-time">${timeStr()}</span>`+
+    '<div class="msg-avi">'+
+      `<div class="msg-avatar" style="background:${col}">${initial}</div>`+
+      `<div class="msg-platform">${TT_SVG}</div>`+
+    '</div>'+
+    '<div class="msg-content">'+
+      tagHtml+
+      `<span class="msg-name" style="color:${col}">${esc(user)}</span> `+
+      `<span class="msg-text">${esc(text)}</span>`+
+    '</div>';
+
   chat.appendChild(m);
   while(chat.children.length>mx) chat.removeChild(chat.firstChild);
+}
+
+socket.on('tiktok-settings-updated',c=>{cfg=c;applyStyle();});
+socket.on('tiktok-chat',d=>addMsg('chat',d.user,d.comment));
+socket.on('tiktok-gift',d=>{
+  if(d.repeatCount>1&&!d.repeatEnd) return;
+  addMsg('gift',d.user,`sent ${d.giftName} x${d.repeatCount}`);
 });
+socket.on('tiktok-follow-alert',d=>addMsg('follow',d.user,d.message||'mulai mengikuti'));
 </script>
 </body>
 </html>
