@@ -17,6 +17,11 @@ const tiktokReady = import('tiktok-live-connector').then(mod => {
 
 const app = express();
 const server = http.createServer(app);
+const activeSockets = new Set();
+server.on('connection', (socket) => {
+  activeSockets.add(socket);
+  socket.on('close', () => activeSockets.delete(socket));
+});
 const io = new Server(server, {
   allowRequest: (req, callback) => {
     const lanCfg = loadLanConfig();
@@ -1348,17 +1353,57 @@ function disconnectLanSockets() {
   }
 }
 
+let isRebinding = false;
+let pendingRebindAddr = null;
+
 function rebindServer(addr) {
-  server.close(() => {
-    server.listen(PORT, addr, () => {
-      console.log(`[rebind] Listening on ${addr}:${PORT}`);
-    }).on('error', (err) => {
+  if (isRebinding) {
+    pendingRebindAddr = addr;
+    return;
+  }
+  isRebinding = true;
+  pendingRebindAddr = null;
+
+  const finish = () => {
+    isRebinding = false;
+    if (pendingRebindAddr) {
+      const nextAddr = pendingRebindAddr;
+      pendingRebindAddr = null;
+      rebindServer(nextAddr);
+    }
+  };
+
+  const doListen = () => {
+    const onErr = (err) => {
       console.error(`[rebind] listen error on ${addr}:${PORT}:`, err.message);
-      server.listen(PORT, '127.0.0.1', () => {
-        console.log(`[rebind] Fallback to 127.0.0.1:${PORT}`);
-      });
+      if (addr !== '127.0.0.1') {
+        server.listen(PORT, '127.0.0.1', () => {
+          console.log(`[rebind] Fallback to 127.0.0.1:${PORT}`);
+          finish();
+        });
+      } else {
+        finish();
+      }
+    };
+    server.once('error', onErr);
+    server.listen(PORT, addr, () => {
+      server.removeListener('error', onErr);
+      console.log(`[rebind] Listening on ${addr}:${PORT}`);
+      finish();
     });
-  });
+  };
+
+  if (!server.listening) {
+    doListen();
+    return;
+  }
+
+  server.close(doListen);
+  try { io.disconnectSockets(true); } catch {}
+  for (const sock of activeSockets) {
+    try { sock.destroy(); } catch {}
+  }
+  activeSockets.clear();
   if (typeof server.closeAllConnections === 'function') {
     server.closeAllConnections();
   }
