@@ -5,11 +5,17 @@
 <title>TikTok Chat Overlay</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;}
-html,body{width:100%;height:100%;background:transparent;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;-webkit-app-region:drag;}
+html,body{width:100%;height:100%;background:transparent;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;user-select:none;-webkit-user-select:none;}
+body{display:flex;flex-direction:column;}
 
-#chat{position:fixed;bottom:0;left:0;right:0;top:24px;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;}
+#chat{flex:1 1 0;min-height:0;width:100%;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;}
 
-.msg{display:flex;align-items:center;gap:7px;padding:4px 8px;color:#fff;animation:fadeIn .25s ease;word-wrap:break-word;min-height:28px;-webkit-app-region:no-drag;}
+.member-bar{flex:0 0 auto;width:100%;max-width:100%;min-width:0;display:flex;align-items:center;gap:6px;padding:4px 8px;font-size:.85em;line-height:1.3;color:rgba(255,255,255,.92);background:rgba(10,10,20,.68);border-bottom:1px solid rgba(255,255,255,.14);overflow:hidden;}
+.member-bar[hidden]{display:none!important;}
+.member-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0;background:#38bdf8;}
+.member-bar-text{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;}
+
+.msg{display:flex;align-items:center;gap:7px;padding:4px 8px;color:#fff;animation:fadeIn .25s ease;word-wrap:break-word;min-height:28px;}
 .msg:nth-child(odd){background:rgba(255,255,255,.03);}
 .msg:nth-child(even){background:rgba(255,255,255,.07);}
 .msg.gift{background:rgba(245,158,11,.1)!important;}
@@ -32,16 +38,27 @@ html,body{width:100%;height:100%;background:transparent;overflow:hidden;font-fam
 
 @keyframes fadeIn{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:translateX(0)}}
 
-#header{position:fixed;top:0;left:0;right:0;padding:3px 8px;background:rgba(0,0,0,.3);font-size:10px;color:rgba(255,255,255,.4);display:flex;align-items:center;gap:6px;-webkit-app-region:drag;z-index:10;}
+#header{flex:0 0 auto;width:100%;padding:3px 8px;background:rgba(0,0,0,.3);font-size:10px;color:rgba(255,255,255,.4);display:flex;align-items:center;gap:6px;z-index:10;}
 #header .dot{width:5px;height:5px;border-radius:50%;background:#ef4444;}
 #header .dot.on{background:#22c55e;animation:blink 2s infinite;}
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.4}}
 body.edit-mode{border:2px solid #f59e0b!important;background:rgba(245,158,11,.04)!important;}
-body.edit-mode #header{background:rgba(245,158,11,.5);color:#fff;cursor:move;}
+body.edit-mode,
+body.edit-mode #header,
+body.edit-mode #member-bar,
+body.edit-mode #chat,
+body.edit-mode #chat *,
+body.edit-mode #edit-badge{
+  -webkit-app-region:drag;
+  user-select:none;
+  -webkit-user-select:none;
+  cursor:move;
+}
+body.edit-mode #header{background:rgba(245,158,11,.5);color:#fff;}
 body.edit-mode #edit-badge{display:flex!important;}
-#edit-badge{display:none;align-items:center;gap:4px;margin-left:auto;background:rgba(0,0,0,.4);padding:2px 6px;border-radius:3px;font-size:9px;color:#f59e0b;font-weight:700;-webkit-app-region:no-drag;}
-#resize-handle{display:none;position:fixed;right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;-webkit-app-region:no-drag;z-index:100;}
-#resize-handle::after{content:'';position:absolute;right:2px;bottom:2px;width:8px;height:8px;border-right:2px solid #f59e0b;border-bottom:2px solid #f59e0b;}
+#edit-badge{display:none;align-items:center;gap:4px;margin-left:auto;background:rgba(0,0,0,.4);padding:2px 6px;border-radius:3px;font-size:9px;color:#f59e0b;font-weight:700;}
+#resize-handle{display:none;position:fixed;right:0;bottom:0;width:28px;height:28px;cursor:nwse-resize;-webkit-app-region:no-drag;z-index:100;touch-action:none;}
+#resize-handle::after{content:'';position:absolute;right:4px;bottom:4px;width:12px;height:12px;border-right:2px solid #f59e0b;border-bottom:2px solid #f59e0b;}
 body.edit-mode #resize-handle{display:block;}
 
 /* ═══ THEME: BERSIH (default) ═══ */
@@ -104,17 +121,56 @@ body.edit-mode #resize-handle{display:block;}
 [data-theme="cozy"] .msg.gift .msg-name{color:#b45309;}
 [data-theme="cozy"] .msg.follow{background:rgba(209,250,229,.88)!important;}
 [data-theme="cozy"] .msg.follow .msg-name{color:#047857;}
+
+[data-theme="gelembung"] .member-bar{background:rgba(0,0,0,.62);border-bottom-color:#38bdf8;color:rgba(255,255,255,.94);}
+[data-theme="bubble"] .member-bar{background:rgba(240,240,255,.95);border-bottom-color:rgba(99,102,241,.28);color:#1a1a2e;}
+[data-theme="bubble"] .member-dot{background:#6366f1;}
+[data-theme="anime"] .member-bar{background:rgba(255,248,220,.94);border-bottom:2px solid #c0392b;color:#1a1a2e;}
+[data-theme="anime"] .member-dot{background:#c0392b;}
+[data-theme="pixel"] .member-bar{font-family:'JetBrains Mono','Courier New',monospace;text-transform:uppercase;letter-spacing:.5px;font-size:.8em;background:rgba(0,12,0,.84);border-bottom-color:rgba(0,255,65,.3);color:#0f0;}
+[data-theme="pixel"] .member-dot{background:#0f0;border-radius:1px;}
+[data-theme="cozy"] .member-bar{background:rgba(255,240,245,.94);border-bottom-color:rgba(255,183,197,.5);color:#3f3f5f;}
+[data-theme="cozy"] .member-dot{background:#be185d;}
 </style>
 </head>
 <body data-theme="bersih">
 <div id="header"><div class="dot" id="sdot"></div><span id="htext">TikTok Chat — Disconnected</span><span id="edit-badge">EDIT MODE — Ctrl+Shift+P to exit</span></div>
+<div id="member-bar" class="member-bar" hidden><span class="member-dot" aria-hidden="true"></span><span id="member-bar-text" class="member-bar-text"></span></div>
 <div id="chat"></div>
-<div id="resize-handle"></div>
+<div id="resize-handle" aria-hidden="true"></div>
 <script src="/socket.io/socket.io.js"></script>
+<script src="/js/chat-member.js"></script>
 <script>
 const socket=io();
 const chatEl=document.getElementById('chat');
+const memberBarEl=document.getElementById('member-bar');
+const memberBarTextEl=document.getElementById('member-bar-text');
+let ttCfg={chatOverlay:{showMemberJoin:false,theme:'bersih'},inGameOverlay:{showMemberJoin:false}};
 let maxMsg=30, fontSize=13, opacity=0.7;
+const memberCtrl=(window.KSKChatMember&&window.KSKChatMember.mountOverlay)
+  ? window.KSKChatMember.mountOverlay({
+      socket,
+      barEl:memberBarEl,
+      textEl:memberBarTextEl,
+      getConfig:()=>ttCfg,
+      configSection:'inGameOverlay',
+      requireChatEnabled:false,
+      autoHideMs:6000
+    })
+  : { syncEnabled(){} };
+document.addEventListener('dragstart', e=>e.preventDefault());
+if(window.KSKChatMember&&window.KSKChatMember.attachOverlayResizeHandle){
+  window.KSKChatMember.attachOverlayResizeHandle({
+    handleEl:document.getElementById('resize-handle'),
+    minWidth:200,
+    minHeight:140,
+    onResize:b=>{
+      if(window.kskElectron&&window.kskElectron.setOverlayBounds){
+        window.kskElectron.setOverlayBounds(b);
+      }
+    }
+  });
+}
 
 const TT_SVG='<svg viewBox="0 0 24 24" fill="#fff"><path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-2.88 2.5 2.89 2.89 0 01-.88-5.64v-3.5a6.37 6.37 0 00-.88-.06A6.4 6.4 0 001.33 15.4 6.4 6.4 0 007.73 21.8a6.4 6.4 0 006.4-6.4V8.73a8.3 8.3 0 005.46 2.03V7.33a4.85 4.85 0 01-2-.64z"/></svg>';
 
@@ -126,9 +182,12 @@ function timeStr(){return new Date().toLocaleTimeString('id-ID',{hour:'2-digit',
   try{
     const r=await fetch('/api/tiktok/settings');
     const s=await r.json();
+    ttCfg=s&&typeof s==='object'?s:ttCfg;
     if(s.inGameOverlay){fontSize=s.inGameOverlay.fontSize||13;opacity=s.inGameOverlay.opacity||0.7;}
     document.body.setAttribute('data-theme', s.chatOverlay?.theme||'bersih');
     document.body.style.opacity=opacity;
+    if(memberBarEl) memberBarEl.style.fontSize=Math.max(10,fontSize-1)+'px';
+    memberCtrl.syncEnabled();
   }catch{}
   try{const r=await fetch('/api/tiktok/status');const d=await r.json();updateHeader(d.connected,d.username);}catch{}
 })();
@@ -174,14 +233,14 @@ socket.on('tiktok-status', d=>updateHeader(d.connected, d.username));
 socket.on('tiktok-viewers', d=>{document.getElementById('htext').textContent='TikTok Chat — '+d.count+' viewers';});
 
 socket.on('tiktok-settings-updated', cfg=>{
+  ttCfg=cfg&&typeof cfg==='object'?cfg:ttCfg;
   const ig=cfg.inGameOverlay||{};
   fontSize=ig.fontSize||13;opacity=ig.opacity||0.7;
   document.body.style.opacity=opacity;
   document.body.setAttribute('data-theme', cfg.chatOverlay?.theme||'bersih');
   document.querySelectorAll('.msg').forEach(m=>m.style.fontSize=fontSize+'px');
-  if(window.kskElectron&&window.kskElectron.setOverlayBounds){
-    window.kskElectron.setOverlayBounds({x:ig.x||30,y:ig.y||30,width:ig.width||380,height:ig.height||450});
-  }
+  if(memberBarEl) memberBarEl.style.fontSize=Math.max(10,fontSize-1)+'px';
+  memberCtrl.syncEnabled();
 });
 
 if(window.kskElectron&&window.kskElectron.onOverlayEditMode){

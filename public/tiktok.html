@@ -188,14 +188,25 @@
                   <input type="number" class="input tt-field-input" id="ch-fs" value="14" min="10" max="28">
                 </div>
                 <div class="tt-field">
-                  <label class="tt-lbl" for="ch-op"><span data-i18n="tt_overlay_opacity">Opasitas</span> (<span class="tabnum" id="ch-op-val">0.85</span>)</label>
+                  <label class="tt-lbl" for="ch-op"><span data-i18n="tt_overlay_opacity">Opasitas</span> (<span class="tabnum" id="ch-op-val">85%</span>)</label>
                   <input type="range" class="tt-range" id="ch-op" min="0.3" max="1" step="0.05" value="0.85">
                 </div>
+              </div>
+              <div class="tt-overlay-member-opt">
+                <label class="tt-toggle-wrap">
+                  <span class="tt-toggle-lbl" data-i18n="tt_overlay_show_member">Tampilkan penonton baru bergabung di overlay OBS</span>
+                  <span class="toggle"><input type="checkbox" id="tgl-chat-member"><span class="toggle-track"></span></span>
+                </label>
+                <p class="tt-hint" data-i18n="tt_overlay_member_hint">Satu baris tetap di bawah chat (maks 1 update/detik). TikTok bisa tidak mengirim semua join saat ramai, jadi bukan hitungan akurat.</p>
               </div>
               <div class="tt-actions">
                 <button type="button" class="btn btn-compact btn-ghost tt-btn-accent" id="btn-test-chat">
                   <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#play"/></svg>
                   <span data-i18n="tt_overlay_test_chat">Tes pesan chat</span>
+                </button>
+                <button type="button" class="btn btn-compact btn-ghost tt-btn-accent" id="btn-test-member">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#users"/></svg>
+                  <span data-i18n="tt_overlay_test_member">Tes bergabung</span>
                 </button>
               </div>
             </div>
@@ -215,6 +226,7 @@
                 <div class="tt-field">
                   <label class="tt-lbl" for="likes-ov-min" data-i18n="tt_likes_ov_min">Minimal like per user</label>
                   <input type="number" class="input tt-field-input" id="likes-ov-min" value="1" min="1" max="1000">
+                  <p class="tt-hint" id="likes-ov-min-hint" data-i18n="tt_likes_ov_min_hint">Like baru muncul di overlay setelah 1 penonton mencapai jumlah ini (mis. isi 5 untuk menyaring tap ringan).</p>
                 </div>
               </div>
               <div class="tt-actions">
@@ -248,13 +260,20 @@
               </div>
               <div class="tt-grid-2">
                 <div class="tt-field">
-                  <label class="tt-lbl" for="ig-op"><span data-i18n="tt_overlay_opacity">Opasitas</span> (<span class="tabnum" id="ig-op-val">0.7</span>)</label>
+                  <label class="tt-lbl" for="ig-op"><span data-i18n="tt_overlay_opacity">Opasitas</span> (<span class="tabnum" id="ig-op-val">70%</span>)</label>
                   <input type="range" class="tt-range" id="ig-op" min="0.3" max="1" step="0.05" value="0.7">
                 </div>
                 <div class="tt-field">
                   <label class="tt-lbl" for="ig-fs" data-i18n="tt_overlay_font_size">Ukuran teks</label>
                   <input type="number" class="input tt-field-input" id="ig-fs" value="14" min="10" max="28">
                 </div>
+              </div>
+              <div class="tt-overlay-member-opt">
+                <label class="tt-toggle-wrap">
+                  <span class="tt-toggle-lbl" data-i18n="tt_ingame_show_member">Tampilkan penonton baru bergabung di overlay in-game</span>
+                  <span class="toggle"><input type="checkbox" id="tgl-ig-member"><span class="toggle-track"></span></span>
+                </label>
+                <p class="tt-hint" data-i18n="tt_ingame_member_hint">Satu baris tetap di bawah header overlay selama 6 detik (tidak menutupi chat).</p>
               </div>
             </div>
           </div>
@@ -331,6 +350,10 @@
               <span data-i18n="tt_log_resume">Kembali ke terbaru</span>
             </button>
           </div>
+          <div class="member-join-bar is-idle" id="member-join-bar" aria-live="polite">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#users"/></svg>
+            <span class="member-join-text" id="member-join-text" data-i18n="tt_member_waiting">Menunggu penonton bergabung</span>
+          </div>
         </div>
 
         <!-- LIKES PANEL -->
@@ -365,6 +388,7 @@
 
 <script src="/socket.io/socket.io.js"></script>
 <script src="/ksk-ui.js"></script>
+<script src="/js/chat-member.js"></script>
 <script src="/js/pages/tiktok.js"></script>
 </body>
 </html>
