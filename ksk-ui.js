@@ -30,6 +30,7 @@ const KSK = (() => {
     check:      '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>',
     wifi:       '<svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></svg>',
     alertTri:   '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>',
+    heart:      '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"/></svg>',
   };
 
   // ── State ─────────────────────────────────────────────────────────
@@ -67,6 +68,7 @@ const KSK = (() => {
     { path: 'obs.html',       i18nName: 'shell_obs_meme',   i18nDesc: 'shell_obs_meme_desc',   icon: I.monitor },
     { path: 'obs-chat.html',  i18nName: 'shell_obs_chat',   i18nDesc: 'shell_obs_chat_desc',   icon: I.msgCircle },
     { path: 'obs-alerts.html',i18nName: 'shell_obs_alerts', i18nDesc: 'shell_obs_alerts_desc', icon: I.bell },
+    { path: 'obs-likes',      i18nName: 'shell_obs_likes',  i18nDesc: 'shell_obs_likes_desc',  icon: I.heart },
   ];
 
   // ── i18n ──────────────────────────────────────────────────────────

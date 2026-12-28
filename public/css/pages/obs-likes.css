@@ -1,0 +1,122 @@
+/* obs-likes.css — Transparent OBS Browser Source for TikTok tap-tap likes */
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/fonts/plus-jakarta-sans-latin.woff2") format("woff2");
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+}
+
+.likes-stage {
+  position: fixed;
+  inset: 0;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-start;
+  gap: 8px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.like-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(420px, calc(100vw - 24px));
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: rgba(15, 10, 30, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #F5F1FF;
+  font-size: 17px;
+  line-height: 22px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  animation: like-in 200ms cubic-bezier(.2, .8, .2, 1) forwards;
+}
+
+.like-row.bump {
+  animation: like-bump 180ms cubic-bezier(.2, .8, .2, 1);
+}
+
+.like-row.leaving {
+  animation: like-out 200ms ease forwards;
+}
+
+.like-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: #FF2E93;
+}
+
+.like-user {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.like-count {
+  flex-shrink: 0;
+  font-weight: 800;
+  color: #38D9F5;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@keyframes like-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes like-bump {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+
+@keyframes like-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .like-row,
+  .like-row.bump,
+  .like-row.leaving {
+    animation: none !important;
+  }
+}
