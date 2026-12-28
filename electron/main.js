@@ -52,8 +52,57 @@ let serverProcess = null;
 let serverStartupFailed = false;
 let serverEaddrInUse = false;
 let serverListening = false;
+let mainPageLoaded = false;
+let tryLoadTimer = null;
 const PORT = 3000;
 let shortcutsEnabled = false; // default OFF
+
+function isServerAlive() {
+  return Boolean(serverProcess && serverProcess.exitCode === null && !serverProcess.killed && !serverStartupFailed);
+}
+
+function clearTryLoadTimer() {
+  if (tryLoadTimer) {
+    clearTimeout(tryLoadTimer);
+    tryLoadTimer = null;
+  }
+}
+
+function scheduleTryLoad(attempts = 0) {
+  clearTryLoadTimer();
+  if (!mainWindow || mainWindow.isDestroyed() || mainPageLoaded || serverStartupFailed) return;
+  tryLoadTimer = setTimeout(() => {
+    tryLoadTimer = null;
+    tryLoad(attempts);
+  }, attempts === 0 ? 0 : 250);
+}
+
+function tryLoad(attempts = 0) {
+  if (!mainWindow || mainWindow.isDestroyed() || mainPageLoaded || serverStartupFailed) return;
+  if (!isServerAlive()) return;
+  if (!serverListening) {
+    if (attempts > 0 && attempts % 20 === 0) {
+      log(`Waiting for server to start (${Math.round(attempts * 0.25)}s elapsed)...`);
+    }
+    scheduleTryLoad(attempts + 1);
+    return;
+  }
+  const http = require('http');
+  const req = http.get(`http://127.0.0.1:${PORT}/`, (res) => {
+    res.resume();
+    if (!mainWindow || mainWindow.isDestroyed() || mainPageLoaded || serverStartupFailed || !serverListening) return;
+    log(`Server ready (attempt ${attempts})`);
+    mainWindow.loadURL(`http://127.0.0.1:${PORT}/`).then(() => {
+      log('Page loaded successfully');
+    }).catch(err => {
+      log(`loadURL error: ${err.message}`);
+    });
+  });
+  req.on('error', () => {
+    if (isServerAlive() && !mainPageLoaded) scheduleTryLoad(attempts + 1);
+  });
+  req.setTimeout(1000, () => req.destroy());
+}
 
 const VIRTUAL_ADAPTER_RE = /(vethernet|wsl|hyper-v|virtualbox|vbox|vmware|vmnet|docker|tailscale|zerotier|wireguard|nordlynx|openvpn|radmin|hamachi|loopback|teredo|isatap|\bvpn\b|\btun\d*|\btap\d*)/i;
 
@@ -138,13 +187,30 @@ function startServer() {
       USER_DATA_DIR: USER_DATA,
       ASSETS_DIR_OVERRIDE: assetsDir,
       ELECTRON: '1',
+      KSK_FORK_T0: String(Date.now()),
     },
     silent: true,
   });
 
+  serverProcess.on('error', err => {
+    log(`Server fork error: ${err.message}`);
+    if (!app.isQuitting && !serverStartupFailed) {
+      serverStartupFailed = true;
+      clearTryLoadTimer();
+      dialog.showErrorBox('Server Gagal Start', `Server gagal dijalankan: ${err.message}\n\nLog: ${LOG_FILE}`);
+      app.isQuitting = true;
+      app.quit();
+    }
+  });
+
   serverProcess.stdout.on('data', d => {
     const msg = d.toString().trim();
-    if (msg.includes('KSK Server | port:')) serverListening = true;
+    if (msg.includes('KSK Server | port:')) {
+      serverListening = true;
+      if (mainWindow && !mainWindow.isDestroyed() && !mainPageLoaded) {
+        scheduleTryLoad(0);
+      }
+    }
     log(`[server] ${msg}`);
   });
   serverProcess.stderr.on('data', d => {
@@ -194,33 +260,15 @@ function createWindow() {
   });
   
 
-  const tryLoad = (attempts = 0) => {
-    if (serverStartupFailed) return;
-    if (!serverListening) {
-      if (attempts < 40) setTimeout(() => tryLoad(attempts + 1), 500);
-      else dialog.showErrorBox('Error', 'Server gagal start.\nLog: ' + LOG_FILE);
-      return;
-    }
-    const http = require('http');
-    const req = http.get(`http://127.0.0.1:${PORT}/`, (res) => {
-      // Consume response data to free up memory
-      res.resume();
-      if (serverStartupFailed || !serverListening) return;
-      log(`Server ready (attempt ${attempts})`);
-      mainWindow.loadURL(`http://127.0.0.1:${PORT}/`).then(() => {
-        log('Page loaded successfully');
-      }).catch(err => {
-        log(`loadURL error: ${err.message}`);
-      });
-    });
-    req.on('error', () => {
-      if (serverStartupFailed) return;
-      if (attempts < 40) setTimeout(() => tryLoad(attempts + 1), 500);
-      else dialog.showErrorBox('Error', 'Server gagal start.\nLog: ' + LOG_FILE);
-    });
-    req.setTimeout(1000, () => req.destroy());
-  };
-  setTimeout(() => tryLoad(), 1500);
+  mainPageLoaded = false;
+  clearTryLoadTimer();
+  mainWindow.loadFile(path.join(__dirname, '..', 'public', 'loading.html')).catch(err => {
+    log(`loading.html error: ${err.message}`);
+  });
+  tryLoadTimer = setTimeout(() => {
+    tryLoadTimer = null;
+    tryLoad(0);
+  }, 250);
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     try {
@@ -240,25 +288,32 @@ function createWindow() {
     } catch { e.preventDefault(); }
   });
 
-  // Show window when page actually finishes loading, not just when frame is ready
   mainWindow.webContents.on('did-finish-load', () => {
-    if (mainWindow && !mainWindow.isVisible()) {
-      mainWindow.show();
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const curUrl = mainWindow.webContents.getURL();
+    const isAppUrl = curUrl.startsWith(`http://127.0.0.1:${PORT}/`) || curUrl.startsWith(`http://localhost:${PORT}/`);
+    if (isAppUrl) {
+      mainPageLoaded = true;
+      clearTryLoadTimer();
+      if (!mainWindow.isVisible()) mainWindow.show();
       log('Window shown (did-finish-load)');
+    } else {
+      log('Loading screen ready');
     }
   });
 
-  // Fallback: also show on ready-to-show but with a delay to allow loadURL
   mainWindow.once('ready-to-show', () => {
-    setTimeout(() => {
-      if (mainWindow && !mainWindow.isVisible()) {
-        mainWindow.show();
-        log('Window shown (ready-to-show fallback)');
-      }
-    }, 3000);
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
+      mainWindow.show();
+      log('Window shown (loading)');
+    }
   });
   mainWindow.on('close', e => { if (!app.isQuitting) { e.preventDefault(); mainWindow.hide(); } });
-  mainWindow.on('closed', () => { mainWindow = null; });
+  mainWindow.on('closed', () => {
+    clearTryLoadTimer();
+    mainPageLoaded = false;
+    mainWindow = null;
+  });
 
   // Debug: log any page load errors
   mainWindow.webContents.on('did-fail-load', (e, code, desc, url) => {

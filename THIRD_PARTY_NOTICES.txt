@@ -1,0 +1,20 @@
+THIRD-PARTY SOFTWARE NOTICES — Stream Kit AIO
+================================================
+
+Stream Kit AIO bundles the following third-party software component for
+generating video thumbnails automatically:
+
+1. FFmpeg (via ffmpeg-static v5.3.0)
+------------------------------------
+- Component : FFmpeg binary (ffmpeg.exe, version 6.1.1-essentials_build-www.gyan.dev)
+- Copyright : Copyright (c) 2000-2023 the FFmpeg developers
+- Packaging : ffmpeg-static v5.3.0 by Eugene Ware & Jannis R
+- License   : GNU General Public License v3.0 or later (GPL-3.0-or-later)
+              (built with --enable-gpl --enable-version3)
+- Sources   : https://ffmpeg.org/
+              https://www.gyan.dev/ffmpeg/builds/
+              https://github.com/eugeneware/ffmpeg-static
+
+Full license text and build README included in the installation folder:
+- FFMPEG-LICENSE.txt
+- resources\app.asar.unpacked\node_modules\ffmpeg-static\ffmpeg.exe.README

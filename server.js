@@ -1,20 +1,50 @@
-const express = require('express');
+const __T_ENTRY = Date.now();
+const __T_FORK = Number(process.env.KSK_FORK_T0) || __T_ENTRY;
+const __startupMarks = { forkToEntryMs: Math.max(0, __T_ENTRY - __T_FORK) };
+function __timeStage(name, fn) {
+  const t0 = Date.now();
+  const res = fn();
+  __startupMarks[name] = Date.now() - t0;
+  return res;
+}
+
+const express = __timeStage('expressMs', () => require('express'));
 const http = require('http');
 const net = require('net');
-const { Server } = require('socket.io');
+const { Server } = __timeStage('socketioMs', () => require('socket.io'));
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 if (!globalThis.crypto && crypto.webcrypto) {
   globalThis.crypto = crypto.webcrypto;
 }
-const multer = require('multer');
+const multer = __timeStage('multerMs', () => require('multer'));
 const { execFile, execFileSync } = require('child_process');
 const os = require('os');
-let TikTokLiveConnection;
-const tiktokReady = import('tiktok-live-connector').then(mod => {
-  TikTokLiveConnection = mod.TikTokLiveConnection || mod.default?.TikTokLiveConnection || mod.default;
-});
+let TikTokLiveConnection = null;
+let _tiktokLoaderPromise = null;
+__startupMarks.tiktokImportKickoffMs = 0;
+
+function loadTikTokConnector(loader = () => import('tiktok-live-connector')) {
+  if (_tiktokLoaderPromise) return _tiktokLoaderPromise;
+  const p = Promise.resolve()
+    .then(() => loader())
+    .then(mod => {
+      const Ctor = mod && (mod.TikTokLiveConnection || mod.default?.TikTokLiveConnection || mod.default);
+      if (typeof Ctor !== 'function') {
+        throw new Error('Modul tiktok-live-connector tidak valid.');
+      }
+      TikTokLiveConnection = Ctor;
+      return Ctor;
+    })
+    .catch(err => {
+      if (_tiktokLoaderPromise === p) _tiktokLoaderPromise = null;
+      const msg = err && err.message ? err.message : String(err);
+      throw new Error(`Gagal memuat modul TikTok Live (tiktok-live-connector): ${msg}. Silakan coba lagi.`);
+    });
+  _tiktokLoaderPromise = p;
+  return p;
+}
 
 const app = express();
 const server = http.createServer(app);
@@ -720,15 +750,62 @@ app.get('/api/stats', (req, res) => {
   res.json(loadStatsData());
 });
 
-// ── FFMPEG CHECK ─────────────────────────────────────────
-let hasFfmpeg = false;
-try {
-  execFileSync('ffmpeg', ['-version'], { timeout: 3000 });
-  hasFfmpeg = true;
-  console.log('ffmpeg: available');
-} catch {
-  console.log('ffmpeg: not available — video thumbnails disabled');
+// ── FFMPEG CHECK (non-blocking, ffmpeg-static -> PATH) ───
+function normalizeAsarUnpackedPath(binPath) {
+  if (typeof binPath !== 'string' || !binPath) return '';
+  if (/app\.asar\.unpacked/i.test(binPath)) return binPath;
+  return binPath.replace(/app\.asar([\\/])/i, 'app.asar.unpacked$1');
 }
+
+function resolveFfmpegCandidates(requireFn = require, existsFn = fs.existsSync) {
+  const candidates = [];
+  try {
+    const raw = requireFn('ffmpeg-static');
+    const unpacked = normalizeAsarUnpackedPath(raw);
+    if (unpacked && existsFn(unpacked)) {
+      candidates.push({ bin: unpacked, source: 'ffmpeg-static' });
+    }
+  } catch {}
+  candidates.push({ bin: 'ffmpeg', source: 'PATH' });
+  return candidates;
+}
+
+let hasFfmpeg = false;
+let ffmpegBin = 'ffmpeg';
+let ffmpegSource = 'none';
+let _ffmpegProbePromise = null;
+
+function probeFfmpegAsync(candidates = resolveFfmpegCandidates(), execFn = execFile) {
+  if (_ffmpegProbePromise) return _ffmpegProbePromise;
+  const t0 = Date.now();
+  _ffmpegProbePromise = (async () => {
+    for (const cand of candidates) {
+      const ok = await new Promise(resolve => {
+        try {
+          execFn(cand.bin, ['-version'], { timeout: 5000 }, err => resolve(!err));
+        } catch {
+          resolve(false);
+        }
+      });
+      if (ok) {
+        hasFfmpeg = true;
+        ffmpegBin = cand.bin;
+        ffmpegSource = cand.source;
+        console.log(`ffmpeg: available (${cand.source}) [${Date.now() - t0}ms]`);
+        return true;
+      }
+    }
+    hasFfmpeg = false;
+    ffmpegSource = 'none';
+    console.log(`ffmpeg: not available — video thumbnails disabled [${Date.now() - t0}ms]`);
+    return false;
+  })();
+  return _ffmpegProbePromise;
+}
+
+__timeStage('ffmpegCheckMs', () => {
+  probeFfmpegAsync();
+});
 
 // ── MULTER ───────────────────────────────────────────────
 const pendingUploadNames = new Set();
@@ -843,7 +920,7 @@ app.delete('/api/media/:filename', (req, res) => {
 });
 
 // ── THUMBNAIL ────────────────────────────────────────────
-app.get('/api/thumb/:filename', (req, res) => {
+app.get('/api/thumb/:filename', async (req, res) => {
   const filename = resolveSingleFilename(MEDIA_DIR, req.params.filename);
   if (!filename) return res.status(400).json({ ok: false, error: 'Invalid filename' });
   const videoPath = safeJoin(MEDIA_DIR, filename);
@@ -852,10 +929,11 @@ app.get('/api/thumb/:filename', (req, res) => {
 
   if (!fs.existsSync(videoPath)) return res.status(404).end();
   if (fs.existsSync(thumbPath)) return res.sendFile(thumbPath);
+  if (_ffmpegProbePromise) await _ffmpegProbePromise;
   if (!hasFfmpeg) return res.status(503).end();
   if (!loadPerfSettings().thumbs) return res.status(503).json({disabled:true});
 
-  execFile('ffmpeg', [
+  execFile(ffmpegBin, [
     '-i', videoPath, '-ss', '00:00:01', '-vframes', '1',
     '-vf', 'scale=320:-2', '-pix_fmt', 'yuvj420p', '-q:v', '5', '-y', thumbPath
   ], { timeout: 15000 }, (err) => {
@@ -1327,8 +1405,14 @@ function processTTGift(data, settings) {
   }
 }
 
+let ttConnectSeq = 0;
+
 async function connectTikTok(username) {
-  await tiktokReady;
+  const mySeq = ++ttConnectSeq;
+  const Connector = await loadTikTokConnector();
+  if (mySeq !== ttConnectSeq) {
+    throw new Error('Permintaan koneksi digantikan oleh permintaan baru.');
+  }
   return new Promise((resolve, reject) => {
     ttMemberThrottler.cancel();
     ttMemberSampleCount = 0;
@@ -1337,7 +1421,7 @@ async function connectTikTok(username) {
     const clean = username.replace(/^@/, '');
     ttUsername = clean;
 
-    ttConnection = new TikTokLiveConnection(clean, {
+    ttConnection = new Connector(clean, {
       processInitialData: true, enableExtendedGiftInfo: true,
       enableWebsocketUpgrade: true, requestPollingIntervalMs: 2000,
     });
@@ -1425,6 +1509,7 @@ async function connectTikTok(username) {
 }
 
 function disconnectTikTok() {
+  ttConnectSeq++;
   if (ttConnection) { try { ttConnection.disconnect(); } catch {} ttConnection = null; }
   ttConnected = false; ttRoomInfo = null; ttViewers = 0; ttSpamMap.clear();
   ttMemberThrottler.cancel();
@@ -1985,12 +2070,55 @@ app.post('/api/lan-revoke', (req, res) => {
   res.json({ ok: true });
 });
 
-// ── BACKUP & RESTORE ────────────────────────────────────
-const archiver = (() => { try { return require('archiver'); } catch { return null; } })();
-const unzipper = (() => { try { return require('unzipper'); } catch { return null; } })();
+// ── BACKUP & RESTORE (lazy-loaded) ──────────────────────
+__startupMarks.archiverMs = 0;
+__startupMarks.unzipperMs = 0;
 
-app.get('/api/backup', (req, res) => {
-  if (!archiver) return res.status(500).json({ ok: false, error: 'archiver not installed. Run: npm install archiver' });
+let _archiverPromise = null;
+function loadArchiver(loader = () => require('archiver')) {
+  if (_archiverPromise) return _archiverPromise;
+  const p = Promise.resolve()
+    .then(() => loader())
+    .then(mod => {
+      if (typeof mod !== 'function') throw new Error('Modul archiver tidak valid.');
+      return mod;
+    })
+    .catch(err => {
+      if (_archiverPromise === p) _archiverPromise = null;
+      const msg = err && err.message ? err.message : String(err);
+      throw new Error(`Gagal memuat modul backup (archiver): ${msg}. Silakan coba lagi.`);
+    });
+  _archiverPromise = p;
+  return p;
+}
+
+let _unzipperPromise = null;
+function loadUnzipper(loader = () => require('unzipper')) {
+  if (_unzipperPromise) return _unzipperPromise;
+  const p = Promise.resolve()
+    .then(() => loader())
+    .then(mod => {
+      if (!mod || !mod.Open || typeof mod.Open.file !== 'function') {
+        throw new Error('Modul unzipper tidak valid.');
+      }
+      return mod;
+    })
+    .catch(err => {
+      if (_unzipperPromise === p) _unzipperPromise = null;
+      const msg = err && err.message ? err.message : String(err);
+      throw new Error(`Gagal memuat modul restore (unzipper): ${msg}. Silakan coba lagi.`);
+    });
+  _unzipperPromise = p;
+  return p;
+}
+
+app.get('/api/backup', async (req, res) => {
+  let archiver;
+  try {
+    archiver = await loadArchiver();
+  } catch (e) {
+    return res.status(500).json({ ok: false, error: e.message });
+  }
 
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   const filename = 'KSK-Backup-' + timestamp + '.zip';
@@ -2162,8 +2290,15 @@ app.post('/api/restore', (req, res) => {
     if (uploadErr) {
       return res.status(400).json({ ok: false, error: uploadErr.message });
     }
-    if (!unzipper) return res.status(500).json({ ok: false, error: 'unzipper not installed. Run: npm install unzipper' });
     if (!req.file) return res.status(400).json({ ok: false, error: 'No file uploaded' });
+
+    let unzipper;
+    try {
+      unzipper = await loadUnzipper();
+    } catch (e) {
+      try { fs.unlinkSync(req.file.path); } catch {}
+      return res.status(500).json({ ok: false, error: e.message });
+    }
 
     const zipPath = req.file.path;
     const stageDir = safeJoin(RESTORE_TMP_DIR, `stage-${crypto.randomUUID()}`);
@@ -2316,5 +2451,9 @@ const PORT = process.env.PORT || 3000;
 const _lanInit = loadLanConfig();
 const LISTEN_ADDR = _lanInit.enabled ? '0.0.0.0' : '127.0.0.1';
 server.listen(PORT, LISTEN_ADDR, () => {
+  __startupMarks.entryToListenMs = Date.now() - __T_ENTRY;
+  __startupMarks.forkToListenMs = Date.now() - __T_FORK;
+  __startupMarks.lazyModules = ['tiktok-live-connector', 'archiver', 'unzipper'];
+  console.log('[startup] ' + JSON.stringify(__startupMarks));
   console.log(`KSK Server | port:${PORT} | listen:${LISTEN_ADDR} | media:${MEDIA_DIR} | ffmpeg:${hasFfmpeg}`);
 });
