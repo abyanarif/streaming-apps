@@ -1119,23 +1119,35 @@ function loadTTSettings() {
   const defaults = {
     username: '',
     autoConnect: false,
-    chatOverlay: { enabled: true, maxMessages: 15, fontSize: 14, opacity: 0.85, canvasW: 1920, canvasH: 1080, x: 30, y: 690, w: 420, h: 360 },
+    chatOverlay: { enabled: true, showMemberJoin: false, maxMessages: 15, fontSize: 14, opacity: 0.85, canvasW: 1920, canvasH: 1080, x: 30, y: 690, w: 420, h: 360 },
     likesOverlay: { ...DEFAULT_LIKES_OVERLAY },
     commands: {},
     gifts: {},
     followAlert: { enabled: true, sound: '', animation: 'pop', message: 'Terima kasih {user}!' },
     spamGuard: { enabled: true, cooldownMs: 5000, maxPerMinute: 10 },
-    inGameOverlay: { enabled: false, opacity: 0.7, fontSize: 14, x: 30, y: 30, width: 380, height: 450 }
+    inGameOverlay: { enabled: false, showMemberJoin: false, opacity: 0.7, fontSize: 14, x: 30, y: 30, width: 380, height: 450 }
   };
   try {
     const parsed = JSON.parse(fs.readFileSync(TT_SETTINGS_FILE, 'utf8'));
     const rawMin = Number(parsed?.likesOverlay?.minLikes);
+    const legacyShowMember = !!parsed?.chatOverlay?.showMemberJoin;
+    const parsedIg = parsed?.inGameOverlay && typeof parsed.inGameOverlay === 'object' ? parsed.inGameOverlay : {};
     return {
       ...defaults,
       ...parsed,
+      chatOverlay: {
+        ...defaults.chatOverlay,
+        ...(parsed?.chatOverlay && typeof parsed.chatOverlay === 'object' ? parsed.chatOverlay : {}),
+        showMemberJoin: legacyShowMember
+      },
       likesOverlay: {
         enabled: parsed?.likesOverlay?.enabled !== undefined ? !!parsed.likesOverlay.enabled : DEFAULT_LIKES_OVERLAY.enabled,
         minLikes: Number.isFinite(rawMin) && rawMin >= 1 ? Math.floor(rawMin) : DEFAULT_LIKES_OVERLAY.minLikes
+      },
+      inGameOverlay: {
+        ...defaults.inGameOverlay,
+        ...parsedIg,
+        showMemberJoin: parsedIg.showMemberJoin !== undefined ? !!parsedIg.showMemberJoin : legacyShowMember
       }
     };
   } catch {
@@ -1156,6 +1168,101 @@ function ttUser(d) {
     profilePic: u.avatarLarge?.urlList?.[0]||u.avatarThumb?.urlList?.[0]||''
   };
 }
+
+const MEMBER_ACTION_JOINED = 1;
+const MEMBER_SAMPLE_LOG_LIMIT = 5;
+let ttMemberSampleCount = 0;
+
+function logMemberSample(d) {
+  if (ttMemberSampleCount >= MEMBER_SAMPLE_LOG_LIMIT) return;
+  ttMemberSampleCount++;
+  console.log('[TikTok] member sample #' + ttMemberSampleCount + ':', {
+    action: d?.action,
+    actionDescription: typeof d?.actionDescription === 'string' ? d.actionDescription : '',
+    enterType: d?.enterType,
+    isSetToAdmin: !!d?.isSetToAdmin,
+    displayStyle: d?.displayStyle,
+    hasUser: !!d?.user,
+    hasNickname: !!(d?.user && typeof d.user.nickname === 'string' && d.user.nickname.trim()),
+    hasDisplayId: !!(d?.user && typeof d.user.displayId === 'string' && d.user.displayId.trim()),
+    hasUserId: !!(d?.userId && String(d.userId) !== '0')
+  });
+}
+
+function buildTikTokMemberEvent(d, isTest = false) {
+  if (isTest) {
+    const rawName = typeof d?.user === 'string'
+      ? d.user
+      : (typeof d?.user?.nickname === 'string' ? d.user.nickname : '');
+    const user = rawName.trim().slice(0, 80) || 'ViewerBaru';
+    const userId = String(d?.userId || d?.user?.id || ('test-member-' + Date.now()));
+    const uniqueId = String(d?.uniqueId || d?.user?.displayId || '');
+    return { userId, uniqueId, user, test: true };
+  }
+  if (!d || typeof d !== 'object') return null;
+  if (d.isSetToAdmin === true) return null;
+  if (Number(d.action) !== MEMBER_ACTION_JOINED) return null;
+  const rawNick = typeof d.user?.nickname === 'string' ? d.user.nickname.trim() : '';
+  const rawDisplay = typeof d.user?.displayId === 'string' ? d.user.displayId.trim() : '';
+  if (!rawNick && !rawDisplay) return null;
+  const user = rawNick || rawDisplay;
+  const topUserId = d.userId && String(d.userId) !== '0' ? String(d.userId) : '';
+  const userId = String(d.user?.id || d.user?.userId || topUserId || rawDisplay || user);
+  return { userId, uniqueId: rawDisplay, user, test: false };
+}
+
+function createMemberJoinThrottler(
+  emitFn,
+  intervalMs = 1000,
+  nowFn = () => Date.now(),
+  setTimer = (fn, ms) => setTimeout(fn, ms),
+  clearTimer = id => clearTimeout(id)
+) {
+  let lastEmit = 0;
+  let pending = null;
+  let timer = null;
+
+  function push(payload) {
+    if (!payload) return;
+    const now = nowFn();
+    if (lastEmit === 0 || (now - lastEmit) >= intervalMs) {
+      if (timer !== null) {
+        clearTimer(timer);
+        timer = null;
+      }
+      pending = null;
+      lastEmit = now;
+      emitFn(payload);
+      return;
+    }
+    pending = payload;
+    if (timer === null) {
+      const wait = Math.max(0, intervalMs - (now - lastEmit));
+      timer = setTimer(() => {
+        timer = null;
+        const next = pending;
+        pending = null;
+        if (next) {
+          lastEmit = nowFn();
+          emitFn(next);
+        }
+      }, wait);
+    }
+  }
+
+  function cancel() {
+    if (timer !== null) {
+      clearTimer(timer);
+      timer = null;
+    }
+    pending = null;
+    lastEmit = 0;
+  }
+
+  return { push, cancel };
+}
+
+const ttMemberThrottler = createMemberJoinThrottler(ev => io.emit('tiktok-member', ev), 1000);
 function ttGiftName(d) { return d.extendedGiftInfo?.name || ('Gift_'+d.giftId); }
 
 function isSpamBlocked(uniqueId, settings) {
@@ -1223,6 +1330,8 @@ function processTTGift(data, settings) {
 async function connectTikTok(username) {
   await tiktokReady;
   return new Promise((resolve, reject) => {
+    ttMemberThrottler.cancel();
+    ttMemberSampleCount = 0;
     if (ttConnection) { try { ttConnection.disconnect(); } catch {} ttConnection = null; }
     ttConnected = false; ttRoomInfo = null; ttViewers = 0;
     const clean = username.replace(/^@/, '');
@@ -1237,6 +1346,8 @@ async function connectTikTok(username) {
       ttConnected = true; ttRoomInfo = state;
       ttViewers = resolveRoomViewers({ viewerCount: state?.viewerCount ?? state?.roomInfo?.data?.user_count }, 0);
       resetTikTokLikes();
+      ttMemberThrottler.cancel();
+      ttMemberSampleCount = 0;
       console.log(`[TikTok] Connected to ${clean} (room ${state.roomId})`);
       io.emit('tiktok-status', getTikTokStatusPayload());
 
@@ -1278,14 +1389,24 @@ async function connectTikTok(username) {
 
       ttConnection.on('roomUser', handleRoomUserEvent);
 
+      ttConnection.on('member', d => {
+        logMemberSample(d);
+        const ev = buildTikTokMemberEvent(d, false);
+        if (ev) ttMemberThrottler.push(ev);
+      });
+
       ttConnection.on('streamEnd', () => {
         ttConnected = false; ttViewers = 0;
+        ttMemberThrottler.cancel();
+        ttMemberSampleCount = 0;
         io.emit('tiktok-status', getTikTokStatusPayload({ reason:'stream_ended' }));
         console.log('[TikTok] Stream ended');
       });
 
       ttConnection.on('disconnected', () => {
         ttConnected = false; ttViewers = 0;
+        ttMemberThrottler.cancel();
+        ttMemberSampleCount = 0;
         io.emit('tiktok-status', getTikTokStatusPayload({ reason:'disconnected' }));
       });
 
@@ -1306,6 +1427,8 @@ async function connectTikTok(username) {
 function disconnectTikTok() {
   if (ttConnection) { try { ttConnection.disconnect(); } catch {} ttConnection = null; }
   ttConnected = false; ttRoomInfo = null; ttViewers = 0; ttSpamMap.clear();
+  ttMemberThrottler.cancel();
+  ttMemberSampleCount = 0;
   io.emit('tiktok-status', getTikTokStatusPayload({ reason:'manual' }));
 }
 
@@ -1313,7 +1436,15 @@ app.get('/api/tiktok/settings', (req, res) => res.json(loadTTSettings()));
 app.post('/api/tiktok/settings', (req, res) => {
   const current = loadTTSettings();
   const merged = { ...current, ...req.body };
-  if (req.body.chatOverlay) merged.chatOverlay = { ...current.chatOverlay, ...req.body.chatOverlay };
+  if (req.body.chatOverlay) {
+    merged.chatOverlay = {
+      ...current.chatOverlay,
+      ...req.body.chatOverlay,
+      showMemberJoin: req.body.chatOverlay.showMemberJoin !== undefined
+        ? !!req.body.chatOverlay.showMemberJoin
+        : !!current.chatOverlay?.showMemberJoin
+    };
+  }
   if (req.body.likesOverlay) {
     const rawMin = Number(req.body.likesOverlay.minLikes);
     merged.likesOverlay = {
@@ -1324,7 +1455,19 @@ app.post('/api/tiktok/settings', (req, res) => {
   }
   if (req.body.followAlert) merged.followAlert = { ...current.followAlert, ...req.body.followAlert };
   if (req.body.spamGuard) merged.spamGuard = { ...current.spamGuard, ...req.body.spamGuard };
-  if (req.body.inGameOverlay) merged.inGameOverlay = { ...current.inGameOverlay, ...req.body.inGameOverlay };
+  if (req.body.inGameOverlay && typeof req.body.inGameOverlay === 'object') {
+    const nextIg = { ...current.inGameOverlay, ...req.body.inGameOverlay };
+    for (const key of ['x', 'y', 'width', 'height']) {
+      const raw = req.body.inGameOverlay[key];
+      if (typeof raw !== 'number' || !Number.isFinite(raw)) {
+        nextIg[key] = current.inGameOverlay?.[key];
+      }
+    }
+    nextIg.showMemberJoin = req.body.inGameOverlay.showMemberJoin !== undefined
+      ? !!req.body.inGameOverlay.showMemberJoin
+      : !!current.inGameOverlay?.showMemberJoin;
+    merged.inGameOverlay = nextIg;
+  }
   const ok = saveTTSettings(merged);
   if (ok) io.emit('tiktok-settings-updated', merged);
   res.json({ ok });
@@ -1386,6 +1529,18 @@ app.post('/api/tiktok/test-like', (req, res) => {
 
   const payload = buildTikTokLikeEvent({ id: userId, uniqueId: '', nickname: user }, likeCount, 0, true);
   io.emit('tiktok-like', payload);
+  res.json({ ok: true, payload });
+});
+
+app.post('/api/tiktok/test-member', (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const names = ['BudiGaming', 'NadiaLive', 'RakaGG', 'SariStream', 'FajarPlay'];
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const user = typeof body.user === 'string' && body.user.trim()
+    ? body.user.trim().slice(0, 80)
+    : names[Math.floor(Math.random() * names.length)];
+  const payload = buildTikTokMemberEvent({ user, userId: 'test-member-' + Date.now() }, true);
+  io.emit('tiktok-member', payload);
   res.json({ ok: true, payload });
 });
 

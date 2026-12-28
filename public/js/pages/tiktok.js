@@ -21,6 +21,17 @@ let likesRenderTimer = null;
 const MAX_LOG_ROWS = 100;
 const LIKES_THROTTLE_MS = 1000;
 
+const memberBarCtrl = (typeof window !== 'undefined' && window.KSKChatMember && typeof window.KSKChatMember.createMemberBarController === 'function')
+  ? window.KSKChatMember.createMemberBarController({
+      barEl: document.getElementById('member-join-bar'),
+      textEl: document.getElementById('member-join-text'),
+      formatJoined: user => tr('tt_member_joined', { user }),
+      formatIdle: () => tr('tt_member_waiting'),
+      autoHideMs: 0,
+      intervalMs: 1000
+    })
+  : { handleMember() {}, handleStatus() {}, reset() {}, refreshLabels() {}, syncEnabled() {} };
+
 /* ── HELPERS ──────────────────────────────────────────── */
 
 function tr(key, vars) {
@@ -61,6 +72,11 @@ function toast(msg) {
 function formatNum(n) {
   const v = Number(n) || 0;
   return v.toLocaleString('id-ID');
+}
+
+function formatOpacityPct(v) {
+  const n = Number(v);
+  return `${Math.round((Number.isFinite(n) ? n : 0) * 100)}%`;
 }
 
 function setTgl(id, v) {
@@ -156,6 +172,7 @@ socket.on('tiktok-follow-alert', d => {
   if (d && d.message) addLog('follow', d.user || 'TikTok', d.message);
 });
 socket.on('tiktok-likes', d => applyLikesData(d, false));
+socket.on('tiktok-member', d => memberBarCtrl.handleMember(d));
 socket.on('tiktok-viewers', d => applyTTViewers(d));
 socket.on('tiktok-error', d => addLog('error', 'Error', d.message));
 socket.on('tiktok-cmd-triggered', d => addLog('cmd', d.user, `${d.command} \u2192 ${d.target}`));
@@ -271,6 +288,7 @@ function applyUI() {
   populateFollowSound();
 
   setTgl('tgl-chat', S.chatOverlay?.enabled !== false);
+  setTgl('tgl-chat-member', !!S.chatOverlay?.showMemberJoin);
   const chMax = document.getElementById('ch-max');
   const chFs = document.getElementById('ch-fs');
   const chOp = document.getElementById('ch-op');
@@ -279,7 +297,7 @@ function applyUI() {
   if (chFs) chFs.value = S.chatOverlay?.fontSize || 14;
   const ovOp = S.chatOverlay?.opacity ?? 0.85;
   if (chOp) chOp.value = ovOp;
-  if (chOpVal) chOpVal.textContent = String(ovOp);
+  if (chOpVal) chOpVal.textContent = formatOpacityPct(ovOp);
   pickTheme(S.chatOverlay?.theme || 'bersih');
 
   setTgl('tgl-spam', S.spamGuard?.enabled !== false);
@@ -293,8 +311,9 @@ function applyUI() {
   const igFs = document.getElementById('ig-fs');
   const igOpNum = S.inGameOverlay?.opacity ?? 0.7;
   if (igOp) igOp.value = igOpNum;
-  if (igOpVal) igOpVal.textContent = String(igOpNum);
+  if (igOpVal) igOpVal.textContent = formatOpacityPct(igOpNum);
   if (igFs) igFs.value = S.inGameOverlay?.fontSize || 14;
+  setTgl('tgl-ig-member', S.inGameOverlay?.showMemberJoin !== undefined ? !!S.inGameOverlay.showMemberJoin : !!S.chatOverlay?.showMemberJoin);
 
   setTgl('tgl-likes-ov', S.likesOverlay?.enabled !== false);
   const likesMinEl = document.getElementById('likes-ov-min');
@@ -305,6 +324,7 @@ function applyUI() {
   syncEmptyStates();
   syncLogEmptyText();
   renderLikesUI();
+  memberBarCtrl.refreshLabels();
 }
 
 /* ── CHAT COMMANDS ────────────────────────────────────── */
@@ -524,6 +544,7 @@ function refreshRowLabelsForLang() {
   syncTTStatusUI();
   syncLogEmptyText();
   renderLikesUI();
+  memberBarCtrl.refreshLabels();
 }
 
 /* ── COLLECT & SAVE ───────────────────────────────────── */
@@ -563,6 +584,7 @@ function collectAll() {
     },
     chatOverlay: {
       enabled: isTgl('tgl-chat'),
+      showMemberJoin: document.getElementById('tgl-chat-member') ? isTgl('tgl-chat-member') : !!S.chatOverlay?.showMemberJoin,
       theme: selectedTheme,
       maxMessages: +document.getElementById('ch-max').value || 15,
       fontSize: +document.getElementById('ch-fs').value || 14,
@@ -578,8 +600,8 @@ function collectAll() {
       maxPerMinute: +document.getElementById('sp-mx').value || 10
     },
     inGameOverlay: {
-      ...S.inGameOverlay,
       enabled: S.inGameOverlay?.enabled || false,
+      showMemberJoin: document.getElementById('tgl-ig-member') ? isTgl('tgl-ig-member') : !!S.inGameOverlay?.showMemberJoin,
       opacity: +document.getElementById('ig-op').value || 0.7,
       fontSize: +document.getElementById('ig-fs').value || 14
     }
@@ -611,6 +633,7 @@ async function saveAll() {
 async function doConnect() {
   const user = document.getElementById('tt-user').value.trim();
   if (!user) { showErr(tr('tt_err_empty_user')); return; }
+  memberBarCtrl.reset();
   const btn = document.getElementById('btn-con');
   btn.disabled = true;
   btn.classList.add('btn-loading');
@@ -636,6 +659,7 @@ async function doConnect() {
 }
 
 async function doDisconnect() {
+  memberBarCtrl.reset();
   try { await fetch('/api/tiktok/disconnect', { method: 'POST' }); } catch {}
   addLog('system', 'System', tr('tt_log_disconnected'));
 }
@@ -698,6 +722,7 @@ function applyTTStatus(d) {
     }
   }
   if (d.likes) applyLikesData(d.likes, false);
+  memberBarCtrl.handleStatus(d);
   syncTTStatusUI();
 }
 
@@ -916,6 +941,32 @@ async function testChat() {
   } catch (e) { toast('Error: ' + e.message); }
 }
 
+async function testMember() {
+  try {
+    const r = await fetch('/api/tiktok/test-member', { method: 'POST' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const uiState = {
+      showMemberJoin: isTgl('tgl-chat-member'),
+      chatEnabled: isTgl('tgl-chat'),
+      inGameShowMemberJoin: isTgl('tgl-ig-member')
+    };
+    const key = (typeof window !== 'undefined' && window.KSKChatMember && typeof window.KSKChatMember.getTestMemberToastKey === 'function')
+      ? window.KSKChatMember.getTestMemberToastKey(S, uiState)
+      : (() => {
+          const savedObs = (S?.chatOverlay?.enabled !== false) && !!S?.chatOverlay?.showMemberJoin;
+          const uiObs = uiState.chatEnabled && uiState.showMemberJoin;
+          const savedIg = !!S?.inGameOverlay?.showMemberJoin;
+          const uiIg = uiState.inGameShowMemberJoin;
+          if (!savedObs && !savedIg) {
+            return (uiObs || uiIg) ? 'tt_test_member_panel_unsaved' : 'tt_test_member_panel_only';
+          }
+          if ((!savedObs && uiObs) || (!savedIg && uiIg)) return 'tt_test_member_partial_unsaved';
+          return 'tt_test_member_sent';
+        })();
+    toast(tr(key));
+  } catch (e) { toast('Error: ' + e.message); }
+}
+
 async function testGift() {
   try {
     await fetch('/api/tiktok/test-gift', { method: 'POST' });
@@ -995,14 +1046,15 @@ function bindEvents() {
 
   document.getElementById('ch-op')?.addEventListener('input', e => {
     const valEl = document.getElementById('ch-op-val');
-    if (valEl) valEl.textContent = e.target.value;
+    if (valEl) valEl.textContent = formatOpacityPct(e.target.value);
   });
   document.getElementById('ig-op')?.addEventListener('input', e => {
     const valEl = document.getElementById('ig-op-val');
-    if (valEl) valEl.textContent = e.target.value;
+    if (valEl) valEl.textContent = formatOpacityPct(e.target.value);
   });
 
   document.getElementById('btn-test-chat')?.addEventListener('click', testChat);
+  document.getElementById('btn-test-member')?.addEventListener('click', testMember);
   document.getElementById('btn-test-like')?.addEventListener('click', testLike);
   document.getElementById('btn-copy-obs-likes')?.addEventListener('click', copyObsLikesUrl);
   document.getElementById('btn-empty-test-chat')?.addEventListener('click', testChat);

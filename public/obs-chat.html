@@ -6,7 +6,13 @@
 <style>
 *{margin:0;padding:0;box-sizing:border-box;}
 html,body{width:100%;height:100%;background:transparent;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;}
-#chat{position:fixed;bottom:0;left:0;width:100%;height:100%;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;}
+body{display:flex;flex-direction:column;}
+#chat{flex:1 1 0;min-height:0;width:100%;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;}
+
+.member-bar{flex:0 0 auto;width:100%;max-width:100%;min-width:0;display:flex;align-items:center;gap:6px;padding:4px 10px;font-size:.86em;line-height:1.3;color:rgba(255,255,255,.88);background:rgba(0,0,0,.45);border-top:1px solid rgba(255,255,255,.12);overflow:hidden;}
+.member-bar[hidden]{display:none!important;}
+.member-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0;background:#38bdf8;}
+.member-bar-text{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;}
 
 .msg{display:flex;align-items:center;gap:8px;padding:5px 10px;color:#fff;animation:msgIn .25s ease;word-wrap:break-word;min-height:32px;}
 .msg:nth-child(odd){background:rgba(255,255,255,.03);}
@@ -95,14 +101,38 @@ html,body{width:100%;height:100%;background:transparent;overflow:hidden;font-fam
 [data-theme="cozy"] .msg.gift .msg-name{color:#b45309;}
 [data-theme="cozy"] .msg.follow{background:rgba(209,250,229,.9)!important;border-color:rgba(110,231,183,.4)!important;}
 [data-theme="cozy"] .msg.follow .msg-name{color:#047857;}
+
+[data-theme="gelembung"] .member-bar{background:rgba(0,0,0,.55);border-top-color:#38bdf8;color:rgba(255,255,255,.92);}
+[data-theme="bubble"] .member-bar{background:rgba(240,240,255,.94);border-top-color:rgba(99,102,241,.25);color:#1a1a2e;}
+[data-theme="bubble"] .member-dot{background:#6366f1;}
+[data-theme="anime"] .member-bar{background:rgba(255,248,220,.92);border-top:2px solid #c0392b;color:#1a1a2e;}
+[data-theme="anime"] .member-dot{background:#c0392b;}
+[data-theme="pixel"] .member-bar{font-family:'JetBrains Mono','Courier New',monospace;text-transform:uppercase;letter-spacing:.5px;font-size:.8em;background:rgba(0,12,0,.78);border-top-color:rgba(0,255,65,.25);color:#0f0;}
+[data-theme="pixel"] .member-dot{background:#0f0;border-radius:1px;}
+[data-theme="cozy"] .member-bar{background:rgba(255,240,245,.92);border-top-color:rgba(255,183,197,.45);color:#3f3f5f;}
+[data-theme="cozy"] .member-dot{background:#be185d;}
 </style>
 </head>
 <body data-theme="bersih">
 <div id="chat"></div>
+<div id="member-bar" class="member-bar" hidden><span class="member-dot" aria-hidden="true"></span><span id="member-bar-text" class="member-bar-text"></span></div>
 <script src="/socket.io/socket.io.js"></script>
+<script src="/js/chat-member.js"></script>
 <script>
 const socket=io();
-let cfg={chatOverlay:{enabled:true,maxMessages:15,fontSize:14,opacity:0.85,theme:'bersih'}};
+let cfg={chatOverlay:{enabled:true,showMemberJoin:false,maxMessages:15,fontSize:14,opacity:0.85,theme:'bersih'}};
+const memberBarEl=document.getElementById('member-bar');
+const memberBarTextEl=document.getElementById('member-bar-text');
+const memberCtrl=(window.KSKChatMember&&window.KSKChatMember.mountOverlay)
+  ? window.KSKChatMember.mountOverlay({
+      socket,
+      barEl:memberBarEl,
+      textEl:memberBarTextEl,
+      getConfig:()=>cfg,
+      requireChatEnabled:true,
+      autoHideMs:6000
+    })
+  : { syncEnabled(){} };
 
 const TT_SVG='<svg viewBox="0 0 24 24" fill="#fff"><path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-2.88 2.5 2.89 2.89 0 01-.88-5.64v-3.5a6.37 6.37 0 00-.88-.06A6.4 6.4 0 001.33 15.4 6.4 6.4 0 007.73 21.8a6.4 6.4 0 006.4-6.4V8.73a8.3 8.3 0 005.46 2.03V7.33a4.85 4.85 0 01-2-.64z"/></svg>';
 
@@ -120,9 +150,13 @@ function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').repl
 
 function applyStyle(){
   const co=cfg.chatOverlay||{};
-  document.getElementById('chat').style.opacity=co.opacity||0.85;
-  document.getElementById('chat').style.fontSize=(co.fontSize||14)+'px';
+  const op=co.opacity||0.85;
+  const fs=(co.fontSize||14)+'px';
+  document.getElementById('chat').style.opacity=op;
+  document.getElementById('chat').style.fontSize=fs;
+  if(memberBarEl){memberBarEl.style.opacity=op;memberBarEl.style.fontSize=fs;}
   document.body.setAttribute('data-theme', co.theme||'bersih');
+  memberCtrl.syncEnabled();
 }
 
 function addMsg(type, user, text, extra){

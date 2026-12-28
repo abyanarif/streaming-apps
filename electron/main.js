@@ -338,36 +338,63 @@ function toggleShortcutsFromTray() {
 
 
 // ── IN-GAME CHAT OVERLAY WINDOW ─────────────────────────
+let overlayBoundsSaveTimer = null;
+
+function normalizeOverlayBounds(ig) {
+  const src = ig && typeof ig === 'object' ? ig : {};
+  const x = Number.isFinite(src.x) ? Math.round(src.x) : 30;
+  const y = Number.isFinite(src.y) ? Math.round(src.y) : 30;
+  const width = (Number.isFinite(src.width) && src.width >= 200 && src.width <= 4000) ? Math.round(src.width) : 380;
+  const height = (Number.isFinite(src.height) && src.height >= 140 && src.height <= 4000) ? Math.round(src.height) : 450;
+  return { x, y, width, height };
+}
+
 function loadOverlayBounds() {
   try {
     const TT_FILE = path.join(USER_DATA, 'tiktok_settings.json');
     const data = JSON.parse(fs.readFileSync(TT_FILE, 'utf8'));
-    const ig = data.inGameOverlay || {};
-    return { x: ig.x || 30, y: ig.y || 30, width: ig.width || 380, height: ig.height || 450 };
-  } catch { return { x: 30, y: 30, width: 380, height: 450 }; }
+    return normalizeOverlayBounds(data.inGameOverlay);
+  } catch { return normalizeOverlayBounds(null); }
+}
+
+function scheduleSaveOverlayBounds() {
+  if (overlayBoundsSaveTimer) clearTimeout(overlayBoundsSaveTimer);
+  overlayBoundsSaveTimer = setTimeout(() => {
+    overlayBoundsSaveTimer = null;
+    saveOverlayBounds();
+  }, 150);
 }
 
 function saveOverlayBounds() {
-  if (!overlayWin) return;
+  if (overlayBoundsSaveTimer) {
+    clearTimeout(overlayBoundsSaveTimer);
+    overlayBoundsSaveTimer = null;
+  }
+  if (!overlayWin || overlayWin.isDestroyed()) return;
   try {
     const b = overlayWin.getBounds();
     const TT_FILE = path.join(USER_DATA, 'tiktok_settings.json');
     let data = {};
     try { data = JSON.parse(fs.readFileSync(TT_FILE, 'utf8')); } catch {}
-    if (!data.inGameOverlay) data.inGameOverlay = {};
-    data.inGameOverlay.x = b.x;
-    data.inGameOverlay.y = b.y;
-    data.inGameOverlay.width = b.width;
-    data.inGameOverlay.height = b.height;
+    if (!data.inGameOverlay || typeof data.inGameOverlay !== 'object') data.inGameOverlay = {};
+    data.inGameOverlay.x = Math.round(b.x);
+    data.inGameOverlay.y = Math.round(b.y);
+    data.inGameOverlay.width = Math.round(b.width);
+    data.inGameOverlay.height = Math.round(b.height);
     fs.writeFileSync(TT_FILE, JSON.stringify(data, null, 2));
   } catch (e) { log('saveOverlayBounds error: ' + e.message); }
 }
 
-function createOverlayWindow() {
-  if (overlayWin) { overlayWin.focus(); return; }
+function createOverlayWindow(startInEditMode = false) {
+  if (overlayWin && !overlayWin.isDestroyed()) {
+    if (startInEditMode && !overlayEditMode) toggleOverlayEditMode();
+    overlayWin.focus();
+    return;
+  }
   const bounds = loadOverlayBounds();
   overlayWin = new BrowserWindow({
     width: bounds.width, height: bounds.height, x: bounds.x, y: bounds.y,
+    minWidth: 200, minHeight: 140,
     transparent: true, frame: false, alwaysOnTop: true,
     skipTaskbar: true, resizable: true, focusable: false,
     backgroundColor: '#00000000',
@@ -379,33 +406,61 @@ function createOverlayWindow() {
   overlayEditMode = false;
   overlayWin.setIgnoreMouseEvents(true, { forward: true });
   overlayWin.loadURL(`http://127.0.0.1:${PORT}/overlay-chat.html`);
-  overlayWin.on('closed', () => { overlayWin = null; overlayEditMode = false; });
+  if (startInEditMode) {
+    overlayWin.webContents.once('did-finish-load', () => {
+      if (overlayWin && !overlayWin.isDestroyed() && !overlayEditMode) toggleOverlayEditMode();
+    });
+  }
+  overlayWin.on('move', () => scheduleSaveOverlayBounds());
+  overlayWin.on('resize', () => scheduleSaveOverlayBounds());
   overlayWin.on('moved', () => saveOverlayBounds());
-  overlayWin.on('resized', () => { saveOverlayBounds(); overlayWin.webContents.send('overlay-resized'); });
+  overlayWin.on('resized', () => {
+    saveOverlayBounds();
+    if (overlayWin && !overlayWin.isDestroyed()) overlayWin.webContents.send('overlay-resized');
+  });
+  overlayWin.on('close', () => saveOverlayBounds());
+  overlayWin.on('closed', () => {
+    if (overlayBoundsSaveTimer) {
+      clearTimeout(overlayBoundsSaveTimer);
+      overlayBoundsSaveTimer = null;
+    }
+    overlayWin = null;
+    overlayEditMode = false;
+  });
   log('Overlay window created');
 }
 
 function toggleOverlay() {
-  if (overlayWin) { overlayWin.close(); overlayWin = null; overlayEditMode = false; log('Overlay closed'); }
-  else {
+  if (overlayWin && !overlayWin.isDestroyed()) {
+    saveOverlayBounds();
+    overlayWin.close();
+    overlayWin = null;
+    overlayEditMode = false;
+    log('Overlay closed');
+  } else {
     if (!loadPerfSettings().overlay) { log('Overlay disabled in perf settings'); return; }
-    createOverlayWindow();
+    createOverlayWindow(false);
   }
 }
 
 function toggleOverlayEditMode() {
-  if (!overlayWin) { createOverlayWindow(); return; }
+  if (!overlayWin || overlayWin.isDestroyed()) {
+    if (!loadPerfSettings().overlay) { log('Overlay disabled in perf settings'); return; }
+    createOverlayWindow(true);
+    return;
+  }
   overlayEditMode = !overlayEditMode;
   if (overlayEditMode) {
     overlayWin.setIgnoreMouseEvents(false);
     overlayWin.setFocusable(true);
+    overlayWin.focus();
     overlayWin.webContents.send('overlay-edit-mode', true);
     log('Overlay edit mode ON');
   } else {
+    saveOverlayBounds();
     overlayWin.setIgnoreMouseEvents(true, { forward: true });
     overlayWin.setFocusable(false);
     overlayWin.webContents.send('overlay-edit-mode', false);
-    saveOverlayBounds();
     log('Overlay edit mode OFF');
   }
 }
@@ -515,11 +570,18 @@ ipcMain.handle('get-local-ip', () => getLocalIP());
 ipcMain.on('toggle-overlay', () => toggleOverlay());
 ipcMain.on('toggle-overlay-edit', () => toggleOverlayEditMode());
 ipcMain.on('set-overlay-bounds', (e, bounds) => {
-  if (!overlayWin || !bounds || typeof bounds !== 'object') return;
-  const x = Number.isFinite(bounds.x) ? bounds.x : 30;
-  const y = Number.isFinite(bounds.y) ? bounds.y : 30;
-  const width = (Number.isFinite(bounds.width) && bounds.width >= 100 && bounds.width <= 4000) ? bounds.width : 380;
-  const height = (Number.isFinite(bounds.height) && bounds.height >= 100 && bounds.height <= 4000) ? bounds.height : 450;
+  if (!overlayWin || overlayWin.isDestroyed() || !bounds || typeof bounds !== 'object') return;
+  const cur = overlayWin.getBounds();
+  const width = (Number.isFinite(bounds.width) && bounds.width >= 200 && bounds.width <= 4000) ? Math.round(bounds.width) : cur.width;
+  const height = (Number.isFinite(bounds.height) && bounds.height >= 140 && bounds.height <= 4000) ? Math.round(bounds.height) : cur.height;
+  if (bounds.x === undefined && bounds.y === undefined) {
+    overlayWin.setSize(width, height);
+    if (bounds.final) saveOverlayBounds();
+    else scheduleSaveOverlayBounds();
+    return;
+  }
+  const x = Number.isFinite(bounds.x) ? Math.round(bounds.x) : cur.x;
+  const y = Number.isFinite(bounds.y) ? Math.round(bounds.y) : cur.y;
   overlayWin.setBounds({ x, y, width, height });
   saveOverlayBounds();
 });
@@ -545,7 +607,7 @@ app.whenReady().then(() => {
   } catch(e) { log('Failed to register overlay shortcuts: ' + e.message); }
 });
 app.on('window-all-closed', e => e.preventDefault());
-app.on('before-quit', () => { killServerProcess(); logStream.end(); });
+app.on('before-quit', () => { saveOverlayBounds(); killServerProcess(); logStream.end(); });
 app.on('will-quit', () => {
   killServerProcess();
   globalShortcut.unregisterAll();
