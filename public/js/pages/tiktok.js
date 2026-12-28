@@ -296,6 +296,10 @@ function applyUI() {
   if (igOpVal) igOpVal.textContent = String(igOpNum);
   if (igFs) igFs.value = S.inGameOverlay?.fontSize || 14;
 
+  setTgl('tgl-likes-ov', S.likesOverlay?.enabled !== false);
+  const likesMinEl = document.getElementById('likes-ov-min');
+  if (likesMinEl) likesMinEl.value = Math.max(1, Number(S.likesOverlay?.minLikes) || 1);
+
   renderCmds();
   renderGifts();
   syncEmptyStates();
@@ -563,6 +567,10 @@ function collectAll() {
       maxMessages: +document.getElementById('ch-max').value || 15,
       fontSize: +document.getElementById('ch-fs').value || 14,
       opacity: +document.getElementById('ch-op').value || 0.85
+    },
+    likesOverlay: {
+      enabled: document.getElementById('tgl-likes-ov') ? isTgl('tgl-likes-ov') : (S.likesOverlay?.enabled !== false),
+      minLikes: Math.max(1, Math.floor(Number(document.getElementById('likes-ov-min')?.value) || S.likesOverlay?.minLikes || 1))
     },
     spamGuard: {
       enabled: isTgl('tgl-spam'),
@@ -922,6 +930,21 @@ async function testFollow() {
   } catch (e) { toast('Error: ' + e.message); }
 }
 
+async function testLike() {
+  try {
+    const r = await fetch('/api/tiktok/test-like', { method: 'POST' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    toast(tr('tt_likes_ov_test_sent'));
+  } catch (e) { toast('Error: ' + e.message); }
+}
+
+function copyObsLikesUrl() {
+  const url = `${location.protocol}//${location.host}/obs-likes`;
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(url).then(() => toast(tr('tt_likes_ov_copied'))).catch(() => {});
+  }
+}
+
 /* ── IN-GAME OVERLAY ──────────────────────────────────── */
 
 function toggleIGOverlay() {
@@ -980,6 +1003,8 @@ function bindEvents() {
   });
 
   document.getElementById('btn-test-chat')?.addEventListener('click', testChat);
+  document.getElementById('btn-test-like')?.addEventListener('click', testLike);
+  document.getElementById('btn-copy-obs-likes')?.addEventListener('click', copyObsLikesUrl);
   document.getElementById('btn-empty-test-chat')?.addEventListener('click', testChat);
   document.getElementById('btn-ig-toggle')?.addEventListener('click', toggleIGOverlay);
   document.getElementById('btn-ig-edit')?.addEventListener('click', toggleIGEditMode);

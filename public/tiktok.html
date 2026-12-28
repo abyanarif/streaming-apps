@@ -203,6 +203,35 @@
 
           <div class="tt-card">
             <div class="tt-card-body">
+              <div class="tt-card-title-row">
+                <h2 class="tt-section-title" data-i18n="tt_likes_ov_title">Likes overlay (OBS)</h2>
+                <label class="tt-toggle-wrap">
+                  <span class="tt-toggle-lbl" data-i18n="tt_likes_ov_active">Aktifkan likes overlay</span>
+                  <span class="toggle"><input type="checkbox" id="tgl-likes-ov" checked><span class="toggle-track"></span></span>
+                </label>
+              </div>
+              <p class="tt-hint" data-i18n="tt_likes_ov_hint">Menampilkan tap-tap like penonton di OBS (maks 5 baris, hilang setelah 4 detik). Tombol tes hanya tampil di overlay dan tidak masuk statistik live.</p>
+              <div class="tt-grid-2">
+                <div class="tt-field">
+                  <label class="tt-lbl" for="likes-ov-min" data-i18n="tt_likes_ov_min">Minimal like per user</label>
+                  <input type="number" class="input tt-field-input" id="likes-ov-min" value="1" min="1" max="1000">
+                </div>
+              </div>
+              <div class="tt-actions">
+                <button type="button" class="btn btn-compact btn-ghost tt-btn-accent" id="btn-test-like">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#play"/></svg>
+                  <span data-i18n="tt_likes_ov_test">Tes like</span>
+                </button>
+                <button type="button" class="btn btn-compact btn-secondary" id="btn-copy-obs-likes">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#copy"/></svg>
+                  <span data-i18n="tt_likes_ov_copy_url">Salin URL OBS</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="tt-card">
+            <div class="tt-card-body">
               <h2 class="tt-section-title" data-i18n="tt_ingame_title">Chat overlay in-game</h2>
               <p class="tt-hint" data-i18n="tt_ingame_hint">Overlay transparan di atas game agar kamu bisa baca chat TikTok tanpa monitor kedua.</p>
               <div class="tt-shortcuts">

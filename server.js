@@ -152,7 +152,9 @@ const ALLOWED_LAN_REDIRECTS = new Set([
   '/soundboard',
   '/obs.html',
   '/obs-chat.html',
-  '/obs-alerts.html'
+  '/obs-alerts.html',
+  '/obs-likes',
+  '/obs-likes.html'
 ]);
 
 const LAN_PUBLIC_NO_COOKIE_PATHS = new Set([
@@ -458,7 +460,8 @@ function isLanAllowedPath(method, urlPath) {
 
   if (m === 'GET' || m === 'HEAD') {
     if (p === '/deck.html' || p === '/soundboard.html' || p === '/soundboard' ||
-        p === '/obs.html' || p === '/obs-chat.html' || p === '/obs-alerts.html') return true;
+        p === '/obs.html' || p === '/obs-chat.html' || p === '/obs-alerts.html' ||
+        p === '/obs-likes' || p === '/obs-likes.html') return true;
     if (p === '/pair') return true;
     if (p === '/ksk-ui.js') return true;
     if (p.startsWith('/lang/')) return true;
@@ -650,6 +653,7 @@ app.get('/ksk-ui.js', (req, res) =>
 app.get('/customdeck', (req, res) => res.sendFile(path.join(APP_PATH, 'public', 'customdeck.html')));
 app.get('/soundboard', (req, res) => res.sendFile(path.join(APP_PATH, 'public', 'soundboard.html')));
 app.get('/tiktok', (req, res) => res.sendFile(path.join(APP_PATH, 'public', 'tiktok.html')));
+app.get('/obs-likes', (req, res) => res.sendFile(path.join(APP_PATH, 'public', 'obs-likes.html')));
 
 // Assets dari folder data user — batasi ekstensi media & counter .txt + nosniff
 app.use('/assets', (req, res, next) => {
@@ -1098,9 +1102,45 @@ function getTikTokStatusPayload(extra = {}) {
   };
 }
 
+const DEFAULT_LIKES_OVERLAY = { enabled: true, minLikes: 1 };
+
+function buildTikTokLikeEvent(u, delta, roomTotal, isTest = false) {
+  return {
+    userId: String(u?.id || u?.uniqueId || u?.nickname || ''),
+    uniqueId: String(u?.uniqueId || ''),
+    user: String(u?.nickname || 'Anonymous'),
+    likeCount: Math.max(0, Math.floor(Number(delta) || 0)),
+    totalLikes: Math.max(0, Number(roomTotal) || 0),
+    test: !!isTest
+  };
+}
+
 function loadTTSettings() {
-  try { return JSON.parse(fs.readFileSync(TT_SETTINGS_FILE, 'utf8')); }
-  catch { return { username:'', autoConnect:false, chatOverlay:{enabled:true,maxMessages:15,fontSize:14,opacity:0.85,canvasW:1920,canvasH:1080,x:30,y:690,w:420,h:360}, commands:{}, gifts:{}, followAlert:{enabled:true,sound:'',animation:'pop',message:'Terima kasih {user}!'}, spamGuard:{enabled:true,cooldownMs:5000,maxPerMinute:10}, inGameOverlay:{enabled:false,opacity:0.7,fontSize:14,x:30,y:30,width:380,height:450} }; }
+  const defaults = {
+    username: '',
+    autoConnect: false,
+    chatOverlay: { enabled: true, maxMessages: 15, fontSize: 14, opacity: 0.85, canvasW: 1920, canvasH: 1080, x: 30, y: 690, w: 420, h: 360 },
+    likesOverlay: { ...DEFAULT_LIKES_OVERLAY },
+    commands: {},
+    gifts: {},
+    followAlert: { enabled: true, sound: '', animation: 'pop', message: 'Terima kasih {user}!' },
+    spamGuard: { enabled: true, cooldownMs: 5000, maxPerMinute: 10 },
+    inGameOverlay: { enabled: false, opacity: 0.7, fontSize: 14, x: 30, y: 30, width: 380, height: 450 }
+  };
+  try {
+    const parsed = JSON.parse(fs.readFileSync(TT_SETTINGS_FILE, 'utf8'));
+    const rawMin = Number(parsed?.likesOverlay?.minLikes);
+    return {
+      ...defaults,
+      ...parsed,
+      likesOverlay: {
+        enabled: parsed?.likesOverlay?.enabled !== undefined ? !!parsed.likesOverlay.enabled : DEFAULT_LIKES_OVERLAY.enabled,
+        minLikes: Number.isFinite(rawMin) && rawMin >= 1 ? Math.floor(rawMin) : DEFAULT_LIKES_OVERLAY.minLikes
+      }
+    };
+  } catch {
+    return defaults;
+  }
 }
 function saveTTSettings(data) {
   try { fs.writeFileSync(TT_SETTINGS_FILE, JSON.stringify(data, null, 2)); return true; }
@@ -1231,7 +1271,9 @@ async function connectTikTok(username) {
 
       ttConnection.on('like', d => {
         const { user: u, delta, roomTotal } = recordTikTokLike(d);
-        io.emit('tiktok-like', { user: u.nickname, userId: u.uniqueId, likeCount: delta, totalLikes: roomTotal });
+        if (delta > 0) {
+          io.emit('tiktok-like', buildTikTokLikeEvent(u, delta, roomTotal, false));
+        }
       });
 
       ttConnection.on('roomUser', handleRoomUserEvent);
@@ -1272,6 +1314,14 @@ app.post('/api/tiktok/settings', (req, res) => {
   const current = loadTTSettings();
   const merged = { ...current, ...req.body };
   if (req.body.chatOverlay) merged.chatOverlay = { ...current.chatOverlay, ...req.body.chatOverlay };
+  if (req.body.likesOverlay) {
+    const rawMin = Number(req.body.likesOverlay.minLikes);
+    merged.likesOverlay = {
+      ...(current.likesOverlay || DEFAULT_LIKES_OVERLAY),
+      enabled: req.body.likesOverlay.enabled !== undefined ? !!req.body.likesOverlay.enabled : (current.likesOverlay?.enabled !== false),
+      minLikes: Number.isFinite(rawMin) && rawMin >= 1 ? Math.floor(rawMin) : (current.likesOverlay?.minLikes || DEFAULT_LIKES_OVERLAY.minLikes)
+    };
+  }
   if (req.body.followAlert) merged.followAlert = { ...current.followAlert, ...req.body.followAlert };
   if (req.body.spamGuard) merged.spamGuard = { ...current.spamGuard, ...req.body.spamGuard };
   if (req.body.inGameOverlay) merged.inGameOverlay = { ...current.inGameOverlay, ...req.body.inGameOverlay };
@@ -1315,6 +1365,28 @@ app.post('/api/tiktok/test-follow', (req, res) => {
   const user = names[Math.floor(Math.random()*names.length)];
   io.emit('tiktok-follow-alert', { user, message: user + ' joined the stream!' });
   res.json({ ok:true });
+});
+
+app.post('/api/tiktok/test-like', (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const settings = loadTTSettings();
+  const minLikes = Math.max(1, Number(settings.likesOverlay?.minLikes) || 1);
+  const names = ['TapMaster', 'NadiaLive', 'BudiGaming', 'SariStream', 'RakaGG'];
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const user = typeof body.user === 'string' && body.user.trim()
+    ? body.user.trim().slice(0, 80)
+    : names[Math.floor(Math.random() * names.length)];
+  const userId = typeof body.userId === 'string' && body.userId.trim()
+    ? body.userId.trim().slice(0, 80)
+    : 'test-' + user.toLowerCase().replace(/\s+/g, '-');
+  const rawCount = Number(body.likeCount);
+  const likeCount = Number.isFinite(rawCount) && rawCount >= 1
+    ? Math.floor(rawCount)
+    : Math.max(minLikes, Math.floor(Math.random() * 21) + 5);
+
+  const payload = buildTikTokLikeEvent({ id: userId, uniqueId: '', nickname: user }, likeCount, 0, true);
+  io.emit('tiktok-like', payload);
+  res.json({ ok: true, payload });
 });
 
 app.get('/api/tiktok/status', (req, res) => {

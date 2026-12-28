@@ -256,7 +256,9 @@
         <div class="lan-url-box" id="lan-url-deck" onclick="copyLanUrl('deck')"></div>
         <div class="text-xs text-muted" style="font-weight:700;letter-spacing:1px;text-transform:uppercase;margin-bottom:var(--s-1);">URL untuk OBS di PC kedua</div>
         <div class="lan-url-box" id="lan-url-obs" onclick="copyLanUrl('obs')"></div>
-        <div class="text-xs text-muted mt-sm">OBS di PC ini gunakan <code class="font-mono" style="color:var(--accent-text);">http://localhost:<span class="lan-port"></span>/obs.html</code> &mdash; tidak perlu token.</div>
+        <div class="text-xs text-muted" style="font-weight:700;letter-spacing:1px;text-transform:uppercase;margin-bottom:var(--s-1);">URL untuk OBS Likes Overlay di PC kedua</div>
+        <div class="lan-url-box" id="lan-url-obs-likes"></div>
+        <div class="text-xs text-muted mt-sm">OBS di PC ini gunakan <code class="font-mono" style="color:var(--accent-text);">http://localhost:<span class="lan-port"></span>/obs.html</code> dan <code class="font-mono" style="color:var(--accent-text);">http://localhost:<span class="lan-port"></span>/obs-likes</code> &mdash; tidak perlu token.</div>
         <button class="btn btn-danger w-full mt-md" onclick="revokeLanAccess()"><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#shield-check"/></svg> Cabut Akses</button>
         <div class="lan-warning mt-sm"><svg class="icon" style="vertical-align:-2px;" aria-hidden="true"><use href="/icons/sprite.svg#alert-triangle"/></svg> Koneksi LAN menggunakan HTTP tanpa enkripsi. Gunakan hanya di jaringan tepercaya.</div>
       </div>

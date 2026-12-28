@@ -331,8 +331,11 @@ async function loadLanState() {
       const base = `http://${ipD.ip}:${ipD.port}`;
       const authDeck = `${base}/api/lan-auth?token=${d.token}&redirect=/deck.html`;
       const authObs = `${base}/api/lan-auth?token=${d.token}&redirect=/obs.html`;
+      const authObsLikes = `${base}/api/lan-auth?token=${d.token}&redirect=/obs-likes`;
       document.getElementById('lan-url-deck').textContent = authDeck;
       document.getElementById('lan-url-obs').textContent = authObs;
+      const likesBox = document.getElementById('lan-url-obs-likes');
+      if (likesBox) likesBox.textContent = authObsLikes;
       document.querySelectorAll('.lan-port').forEach(el => el.textContent = ipD.port);
       details.style.display = 'block';
     } else {
@@ -370,10 +373,17 @@ async function toggleLanAccess(enabled) {
 }
 
 function copyLanUrl(type) {
-  const el = document.getElementById(type === 'obs' ? 'lan-url-obs' : 'lan-url-deck');
+  const id = type === 'obs'
+    ? 'lan-url-obs'
+    : type === 'obs-likes'
+      ? 'lan-url-obs-likes'
+      : 'lan-url-deck';
+  const el = document.getElementById(id);
   if (!el) return;
   navigator.clipboard.writeText(el.textContent).then(() => toast('URL disalin!')).catch(() => {});
 }
+
+document.getElementById('lan-url-obs-likes')?.addEventListener('click', () => copyLanUrl('obs-likes'));
 
 async function revokeLanAccess() {
   try {
