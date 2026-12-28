@@ -87,6 +87,7 @@ async function startTestServer({ lanEnabled = false, lanToken = null, extraEnv =
       PORT: String(port),
       USER_DATA_DIR: userDataDir,
       ASSETS_DIR_OVERRIDE: assetsDir,
+      KSK_SKIP_WIN_DIAG: '1',
       ...extraEnv,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -398,9 +399,10 @@ describe('server.js network access control', () => {
 
   // ── 5. lan-auth flow ──────────────────────────────────
   describe('5. lan-auth flow', { skip: !lanIP ? 'No LAN IP available' : undefined }, () => {
-    it('GET /api/lan-auth with correct token returns 302 + Set-Cookie', async () => {
+    it('GET /api/lan-auth with correct token returns 200 HTML meta refresh + Set-Cookie without leaking token', async () => {
       const res = await lanReq(lanCtx.port, 'GET', `/api/lan-auth?token=${TEST_TOKEN}`);
-      assert.equal(res.status, 302);
+      assert.equal(res.status, 200);
+      assert.match(String(res.headers['content-type'] || ''), /text\/html/i);
       const setCookie = res.headers['set-cookie'];
       assert.ok(setCookie, 'Expected Set-Cookie header');
       const cookieStr = Array.isArray(setCookie) ? setCookie[0] : setCookie;
@@ -408,15 +410,17 @@ describe('server.js network access control', () => {
       assert.ok(cookieStr.includes('HttpOnly'), 'Missing HttpOnly');
       assert.ok(cookieStr.includes('SameSite=Strict'), 'Missing SameSite=Strict');
       assert.ok(cookieStr.includes('Max-Age='), 'Missing Max-Age');
-      assert.ok(res.headers.location, 'Expected Location header for redirect');
-      assert.equal(res.headers.location, '/deck.html');
+      assert.match(res.text, /<meta\s+http-equiv="refresh"\s+content="0;url=\/deck\.html">/i);
+      assert.equal(res.text.includes(TEST_TOKEN), false, 'Response HTML must not leak token');
+      assert.doesNotMatch(res.text, /<script(?![^>]*\bsrc=)[^>]*>/i);
+      assert.equal(res.text.includes('onclick='), false);
     });
 
-    it('GET /api/lan-auth with custom redirect path', async () => {
+    it('GET /api/lan-auth with custom redirect path in allowlist', async () => {
       const res = await lanReq(lanCtx.port, 'GET',
         `/api/lan-auth?token=${TEST_TOKEN}&redirect=/obs.html`);
-      assert.equal(res.status, 302);
-      assert.equal(res.headers.location, '/obs.html');
+      assert.equal(res.status, 200);
+      assert.match(res.text, /<meta\s+http-equiv="refresh"\s+content="0;url=\/obs\.html">/i);
     });
 
     it('GET /api/lan-auth with wrong token returns 403', async () => {
@@ -430,16 +434,14 @@ describe('server.js network access control', () => {
       assert.equal(res.status, 400);
     });
 
-    it('GET /api/lan-auth sanitizes redirect to prevent open redirect', async () => {
-      const res = await lanReq(lanCtx.port, 'GET',
-        `/api/lan-auth?token=${TEST_TOKEN}&redirect=//evil.com`);
-      assert.equal(res.status, 302);
-      assert.equal(res.headers.location, '/deck.html');
-
-      const res2 = await lanReq(lanCtx.port, 'GET',
-        `/api/lan-auth?token=${TEST_TOKEN}&redirect=/foo/../bar`);
-      assert.equal(res2.status, 302);
-      assert.equal(res2.headers.location, '/deck.html');
+    it('GET /api/lan-auth sanitizes redirect outside allowlist to /deck.html', async () => {
+      for (const bad of ['//evil.com', '/foo/../bar', '/index.html', '/api/backup', '/customdeck.html']) {
+        const res = await lanReq(lanCtx.port, 'GET',
+          `/api/lan-auth?token=${TEST_TOKEN}&redirect=${encodeURIComponent(bad)}`);
+        assert.equal(res.status, 200, `Expected 200 fallback for ${bad}`);
+        assert.match(res.text, /<meta\s+http-equiv="refresh"\s+content="0;url=\/deck\.html">/i,
+          `Expected fallback to /deck.html for ${bad}`);
+      }
     });
   });
 

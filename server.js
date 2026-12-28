@@ -1,5 +1,6 @@
 const express = require('express');
 const http = require('http');
+const net = require('net');
 const { Server } = require('socket.io');
 const path = require('path');
 const fs = require('fs');
@@ -26,32 +27,52 @@ const io = new Server(server, {
   allowRequest: (req, callback) => {
     const lanCfg = loadLanConfig();
     const allowedHosts = getAllowedHosts(lanCfg.enabled);
+    const ip = req.socket?.remoteAddress || req.connection?.remoteAddress || '';
+    const loopback = ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
 
     const host = (req.headers.host || '').replace(/:\d+$/, '').toLowerCase();
-    if (!allowedHosts.has(host)) return callback('Forbidden', false);
+    if (!allowedHosts.has(host)) {
+      if (!loopback) recordLanLog(req, 'rejected', 'socket-host');
+      return callback('Forbidden', false);
+    }
 
     const sfs = req.headers['sec-fetch-site'];
-    if (sfs && sfs !== 'same-origin' && sfs !== 'none') return callback('Forbidden', false);
+    if (sfs && sfs !== 'same-origin' && sfs !== 'none') {
+      if (!loopback) recordLanLog(req, 'rejected', 'socket-sfs');
+      return callback('Forbidden', false);
+    }
 
     const origin = req.headers.origin;
     if (origin) {
       try {
-        if (!allowedHosts.has(new URL(origin).hostname.toLowerCase())) return callback('Forbidden', false);
-      } catch { return callback('Forbidden', false); }
+        if (!allowedHosts.has(new URL(origin).hostname.toLowerCase())) {
+          if (!loopback) recordLanLog(req, 'rejected', 'socket-origin');
+          return callback('Forbidden', false);
+        }
+      } catch {
+        if (!loopback) recordLanLog(req, 'rejected', 'socket-origin');
+        return callback('Forbidden', false);
+      }
     }
 
-    const ip = req.socket?.remoteAddress || req.connection?.remoteAddress || '';
-    if (ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1') return callback(null, true);
+    if (loopback) return callback(null, true);
 
-    if (!lanCfg.enabled || !lanCfg.token) return callback('Forbidden', false);
+    if (!lanCfg.enabled || !lanCfg.token) {
+      recordLanLog(req, 'rejected', 'socket-lan-disabled');
+      return callback('Forbidden', false);
+    }
 
     const cookies = parseCookies(req.headers.cookie || '');
     const clientToken = cookies.ksk_lan;
-    if (!clientToken) return callback('Forbidden', false);
+    if (!clientToken) {
+      recordLanLog(req, 'rejected', 'socket-missing-cookie');
+      return callback('Forbidden', false);
+    }
 
     const tokenBuf = Buffer.from(lanCfg.token, 'utf8');
     const clientBuf = Buffer.from(String(clientToken), 'utf8');
     if (tokenBuf.length !== clientBuf.length || !crypto.timingSafeEqual(tokenBuf, clientBuf)) {
+      recordLanLog(req, 'rejected', 'socket-invalid-cookie');
       return callback('Forbidden', false);
     }
     callback(null, true);
@@ -125,18 +146,282 @@ function isAllowedMediaExt(filename) {
 const LAN_FILE = path.join(BASE_DIR, 'lan_access.json');
 let _lanConfigCache = null;
 
+const ALLOWED_LAN_REDIRECTS = new Set([
+  '/deck.html',
+  '/soundboard.html',
+  '/soundboard',
+  '/obs.html',
+  '/obs-chat.html',
+  '/obs-alerts.html'
+]);
+
+const LAN_PUBLIC_NO_COOKIE_PATHS = new Set([
+  '/api/lan-auth',
+  '/pair',
+  '/css/tokens.css',
+  '/css/base.css',
+  '/css/components.css',
+  '/css/pages/lan.css',
+  '/js/pages/pair.js',
+  '/icons/logo.png'
+]);
+
+const PAIR_CODE_TTL_MS = Number.isFinite(Number(process.env.PAIR_CODE_TTL_MS)) && Number(process.env.PAIR_CODE_TTL_MS) > 0
+  ? Number(process.env.PAIR_CODE_TTL_MS)
+  : 2 * 60 * 1000;
+const PAIR_MAX_ATTEMPTS = 5;
+let _activePairCode = null; // { code, expiresAt, failedAttempts }
+
+const LAN_LOG_MAX = 50;
+const _lanLogs = [];
+
+const VIRTUAL_ADAPTER_RE = /(vethernet|wsl|hyper-v|virtualbox|vbox|vmware|vmnet|docker|tailscale|zerotier|wireguard|nordlynx|openvpn|radmin|hamachi|loopback|teredo|isatap|\bvpn\b|\btun\d*|\btap\d*)/i;
+
 function loadLanConfig() {
   if (_lanConfigCache) return _lanConfigCache;
   try {
-    _lanConfigCache = JSON.parse(fs.readFileSync(LAN_FILE, 'utf8'));
+    const parsed = JSON.parse(fs.readFileSync(LAN_FILE, 'utf8'));
+    _lanConfigCache = {
+      enabled: !!parsed?.enabled,
+      token: typeof parsed?.token === 'string' && parsed.token ? parsed.token : null,
+      selectedIp: typeof parsed?.selectedIp === 'string' && parsed.selectedIp ? parsed.selectedIp : null
+    };
     return _lanConfigCache;
-  } catch { return { enabled: false, token: null }; }
+  } catch {
+    return { enabled: false, token: null, selectedIp: null };
+  }
 }
 
 function saveLanConfig(cfg) {
-  _lanConfigCache = cfg;
-  try { fs.writeFileSync(LAN_FILE, JSON.stringify(cfg, null, 2)); return true; }
-  catch { return false; }
+  const next = {
+    enabled: !!cfg?.enabled,
+    token: typeof cfg?.token === 'string' && cfg.token ? cfg.token : null,
+    selectedIp: typeof cfg?.selectedIp === 'string' && cfg.selectedIp ? cfg.selectedIp : null
+  };
+  try {
+    fs.writeFileSync(LAN_FILE, JSON.stringify(next, null, 2));
+    _lanConfigCache = next;
+    return true;
+  } catch (err) {
+    console.error('[lan] Failed to save lan config:', err?.code || 'WRITE_ERROR');
+    return false;
+  }
+}
+
+function notifyLanIpChanged() {
+  if (typeof process.send === 'function') {
+    try { process.send({ type: 'lan-ip-changed' }); } catch {}
+  }
+}
+
+function sanitizeLanRedirect(raw) {
+  if (typeof raw !== 'string') return '/deck.html';
+  const trimmed = raw.trim();
+  return ALLOWED_LAN_REDIRECTS.has(trimmed) ? trimmed : '/deck.html';
+}
+
+function sanitizeRemoteIp(req) {
+  const raw = req.socket?.remoteAddress || req.connection?.remoteAddress || '';
+  return String(raw).replace(/^::ffff:/, '') || 'unknown';
+}
+
+function sanitizeReqPath(req) {
+  const raw = req.path || String(req.url || '/').split('?')[0];
+  return String(raw || '/').split('?')[0].slice(0, 120);
+}
+
+function recordLanLog(req, outcome, stage) {
+  const entry = {
+    ts: new Date().toISOString(),
+    ip: sanitizeRemoteIp(req),
+    method: String(req.method || 'GET').toUpperCase(),
+    path: sanitizeReqPath(req),
+    outcome,
+    stage
+  };
+  _lanLogs.push(entry);
+  if (_lanLogs.length > LAN_LOG_MAX) _lanLogs.shift();
+  console.log(`[lan] ${entry.outcome} stage=${entry.stage} ip=${entry.ip} ${entry.method} ${entry.path}`);
+}
+
+function escHtmlText(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function wantsHtml(req) {
+  const m = String(req.method || '').toUpperCase();
+  if (m !== 'GET') return false;
+  const accept = String(req.headers.accept || '');
+  return accept.includes('text/html');
+}
+
+function renderLanAuthSuccessHtml(redirectPath) {
+  const safeRedirect = sanitizeLanRedirect(redirectPath);
+  const escaped = escHtmlText(safeRedirect);
+  return `<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="refresh" content="0;url=${escaped}">
+<title>Menghubungkan - Stream Kit AIO</title>
+<link rel="icon" type="image/png" href="/icons/logo.png">
+<link rel="stylesheet" href="/css/tokens.css">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/components.css">
+<link rel="stylesheet" href="/css/pages/lan.css">
+</head>
+<body class="lan-page">
+  <main class="lan-card">
+    <img class="lan-logo" src="/icons/logo.png" alt="Stream Kit AIO" width="48" height="48">
+    <h1 class="lan-title">Terhubung ke Stream Kit AIO</h1>
+    <p class="lan-desc">Sesi perangkat sudah aktif. Halaman akan berpindah otomatis dalam sekejap.</p>
+    <a class="btn btn-primary lan-btn-full" href="${escaped}">Lanjut sekarang</a>
+  </main>
+</body>
+</html>`;
+}
+
+function renderLanErrorHtml({ title, message, steps = [], showPairLink = false }) {
+  const stepItems = steps.map(s => `<li>${escHtmlText(s)}</li>`).join('');
+  const pairAction = showPairLink
+    ? '<a class="btn btn-primary lan-btn-full" href="/pair">Masuk dengan kode 6 digit</a>'
+    : '';
+  return `<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>${escHtmlText(title)} - Stream Kit AIO</title>
+<link rel="icon" type="image/png" href="/icons/logo.png">
+<link rel="stylesheet" href="/css/tokens.css">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/components.css">
+<link rel="stylesheet" href="/css/pages/lan.css">
+</head>
+<body class="lan-page">
+  <main class="lan-card">
+    <img class="lan-logo" src="/icons/logo.png" alt="Stream Kit AIO" width="48" height="48">
+    <h1 class="lan-title">${escHtmlText(title)}</h1>
+    <p class="lan-desc">${escHtmlText(message)}</p>
+    ${stepItems ? `<ul class="lan-steps">${stepItems}</ul>` : ''}
+    <div class="lan-actions">
+      ${pairAction}
+      <a class="btn btn-secondary lan-btn-full" href="/deck.html">Coba buka Deck lagi</a>
+    </div>
+  </main>
+</body>
+</html>`;
+}
+
+function renderPairPageHtml({ errorMsg = '', redirectPath = '/deck.html' } = {}) {
+  const safeRedirect = sanitizeLanRedirect(redirectPath);
+  const errBlock = errorMsg
+    ? `<div id="pair-err" class="lan-alert lan-alert-error" role="alert">${escHtmlText(errorMsg)}</div>`
+    : '<div id="pair-err" class="lan-alert lan-alert-error hidden" role="alert"></div>';
+  return `<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hubungkan Perangkat - Stream Kit AIO</title>
+<link rel="icon" type="image/png" href="/icons/logo.png">
+<link rel="stylesheet" href="/css/tokens.css">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/components.css">
+<link rel="stylesheet" href="/css/pages/lan.css">
+</head>
+<body class="lan-page">
+  <main class="lan-card">
+    <img class="lan-logo" src="/icons/logo.png" alt="Stream Kit AIO" width="48" height="48">
+    <h1 class="lan-title">Hubungkan ke Stream Kit AIO</h1>
+    <p class="lan-desc">Masukkan kode 6 digit yang muncul di menu Hubungkan ke HP pada aplikasi di PC kamu.</p>
+    ${errBlock}
+    <form id="pair-form" class="lan-form" method="POST" action="/pair" novalidate>
+      <input type="hidden" name="redirect" value="${escHtmlText(safeRedirect)}">
+      <div class="input-group">
+        <label class="input-label" for="pair-code">Kode pairing 6 digit</label>
+        <input type="text" id="pair-code" name="code" class="input lan-code-input" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required>
+      </div>
+      <button type="submit" class="btn btn-primary lan-btn-full" id="pair-submit">
+        <span class="btn-label">Hubungkan</span>
+      </button>
+    </form>
+    <p class="lan-footnote">Kode berlaku 2 menit, sekali pakai, dan otomatis hangus setelah 5 kali salah. Untuk iOS "Add to Home Screen", tambahkan halaman ini atau masukkan kode sekali lagi saat dibuka dari Home Screen.</p>
+  </main>
+  <script src="/js/pages/pair.js"></script>
+</body>
+</html>`;
+}
+
+function sendLanReject(req, res, status, stage, htmlMeta) {
+  if (!isLoopback(req)) recordLanLog(req, 'rejected', stage);
+  if (wantsHtml(req) && htmlMeta) {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.status(status).send(renderLanErrorHtml(htmlMeta));
+  }
+  return res.status(status).end();
+}
+
+function isAllowedCrossSiteDocNav(req, urlPath) {
+  const m = String(req.method || '').toUpperCase();
+  if (m !== 'GET' && m !== 'HEAD') return false;
+  if (urlPath !== '/api/lan-auth' && urlPath !== '/pair') return false;
+  const mode = String(req.headers['sec-fetch-mode'] || '').toLowerCase();
+  const dest = String(req.headers['sec-fetch-dest'] || '').toLowerCase();
+  return mode === 'navigate' && dest === 'document';
+}
+
+function isLanNoCookieAllowed(method, urlPath) {
+  const m = String(method || '').toUpperCase();
+  if (urlPath === '/pair' && (m === 'GET' || m === 'HEAD' || m === 'POST')) return true;
+  if (m !== 'GET' && m !== 'HEAD') return false;
+  if (LAN_PUBLIC_NO_COOKIE_PATHS.has(urlPath)) return true;
+  if (urlPath.startsWith('/fonts/')) return true;
+  return false;
+}
+
+function createPairingCode() {
+  const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+  const expiresAt = Date.now() + PAIR_CODE_TTL_MS;
+  _activePairCode = { code, expiresAt, failedAttempts: 0 };
+  return { code, expiresAt, ttlMs: PAIR_CODE_TTL_MS };
+}
+
+function verifyPairingCode(rawCode) {
+  if (!_activePairCode) return { ok: false, stage: 'pair-invalid' };
+  if (Date.now() > _activePairCode.expiresAt) {
+    _activePairCode = null;
+    return { ok: false, stage: 'pair-expired' };
+  }
+  const normalized = String(rawCode ?? '').replace(/\s+/g, '');
+  if (!/^\d{6}$/.test(normalized)) {
+    _activePairCode.failedAttempts += 1;
+    if (_activePairCode.failedAttempts >= PAIR_MAX_ATTEMPTS) {
+      _activePairCode = null;
+      return { ok: false, stage: 'pair-locked' };
+    }
+    return { ok: false, stage: 'pair-invalid' };
+  }
+  const expectedBuf = Buffer.from(_activePairCode.code, 'utf8');
+  const providedBuf = Buffer.from(normalized, 'utf8');
+  const match = expectedBuf.length === providedBuf.length && crypto.timingSafeEqual(expectedBuf, providedBuf);
+  if (!match) {
+    _activePairCode.failedAttempts += 1;
+    if (_activePairCode.failedAttempts >= PAIR_MAX_ATTEMPTS) {
+      _activePairCode = null;
+      return { ok: false, stage: 'pair-locked' };
+    }
+    return { ok: false, stage: 'pair-invalid' };
+  }
+  _activePairCode = null;
+  return { ok: true };
 }
 
 function isLoopback(req) {
@@ -174,6 +459,7 @@ function isLanAllowedPath(method, urlPath) {
   if (m === 'GET' || m === 'HEAD') {
     if (p === '/deck.html' || p === '/soundboard.html' || p === '/soundboard' ||
         p === '/obs.html' || p === '/obs-chat.html' || p === '/obs-alerts.html') return true;
+    if (p === '/pair') return true;
     if (p === '/ksk-ui.js') return true;
     if (p.startsWith('/lang/')) return true;
     if (p.startsWith('/assets/')) return true;
@@ -188,6 +474,7 @@ function isLanAllowedPath(method, urlPath) {
   }
 
   if (m === 'POST') {
+    if (p === '/pair') return true;
     if (p === '/trigger' || p === '/hide' || p === '/stop-audio') return true;
     if (/^\/api\/counters\/[^/]+\/value$/.test(p)) return true;
     if (/^\/api\/counters\/[^/]+\/op$/.test(p)) return true;
@@ -209,43 +496,117 @@ console.log(`[paths] mode=${IS_ELECTRON ? 'electron' : 'standalone'}`);
 app.use((req, res, next) => {
   const lanCfg = loadLanConfig();
   const allowedHosts = getAllowedHosts(lanCfg.enabled);
+  const urlPath = req.path || req.url.split('?')[0];
 
   const host = (req.headers.host || '').replace(/:\d+$/, '').toLowerCase();
-  if (!allowedHosts.has(host)) return res.status(403).end();
+  if (!allowedHosts.has(host)) {
+    return sendLanReject(req, res, 403, 'host', {
+      title: 'Alamat tidak dikenali',
+      message: 'Alamat IP atau host yang dibuka tidak cocok dengan perangkat PC ini.',
+      steps: [
+        'Pastikan HP dan PC terhubung ke Wi-Fi yang sama.',
+        'Periksa IP yang dipilih pada menu Hubungkan ke HP di PC.',
+        'Scan ulang QR Code atau buka halaman kode 6 digit dengan IP terbaru.'
+      ],
+      showPairLink: false
+    });
+  }
 
   const sfs = req.headers['sec-fetch-site'];
-  if (sfs && sfs !== 'same-origin' && sfs !== 'none') return res.status(403).end();
+  if (sfs && sfs !== 'same-origin' && sfs !== 'none') {
+    if (!(sfs === 'cross-site' && isAllowedCrossSiteDocNav(req, urlPath))) {
+      return sendLanReject(req, res, 403, 'sec-fetch-site', {
+        title: 'Akses lintas situs ditolak',
+        message: 'Permintaan ini diblokir untuk melindungi sesi lokal kamu.',
+        steps: [
+          'Buka tautan langsung dari browser HP atau pindai ulang QR Code.',
+          'Jika membuka dari ikon Home Screen iOS, gunakan tombol kode 6 digit di bawah.'
+        ],
+        showPairLink: !!(lanCfg.enabled && lanCfg.token)
+      });
+    }
+  }
 
   const origin = req.headers.origin;
   if (origin) {
     try {
-      if (!allowedHosts.has(new URL(origin).hostname.toLowerCase())) return res.status(403).end();
-    } catch { return res.status(403).end(); }
+      if (!allowedHosts.has(new URL(origin).hostname.toLowerCase())) {
+        return sendLanReject(req, res, 403, 'origin', null);
+      }
+    } catch {
+      return sendLanReject(req, res, 403, 'origin', null);
+    }
   }
 
   if (isLoopback(req)) return next();
 
-  if (!lanCfg.enabled || !lanCfg.token) return res.status(403).end();
+  if (!lanCfg.enabled || !lanCfg.token) {
+    return sendLanReject(req, res, 403, 'lan-disabled', {
+      title: 'Akses dari HP belum aktif',
+      message: 'Fitur Akses HP (LAN) di PC sedang dimatikan.',
+      steps: [
+        'Buka Stream Kit AIO di PC lalu klik menu Hubungkan ke HP.',
+        'Aktifkan Akses HP (LAN), lalu pindai QR Code atau gunakan kode 6 digit.'
+      ],
+      showPairLink: false
+    });
+  }
 
-  const urlPath = req.path || req.url.split('?')[0];
-  if (!isLanAllowedPath(req.method, urlPath)) return res.status(403).end();
+  if (!isLanAllowedPath(req.method, urlPath)) {
+    return sendLanReject(req, res, 403, 'allowlist', {
+      title: 'Halaman ini hanya untuk PC',
+      message: 'Demi keamanan, pengaturan dan halaman admin hanya bisa dibuka langsung di PC.',
+      steps: [
+        'Gunakan Deck View atau Soundboard dari HP kamu.',
+        'Jika sesi belum aktif, hubungkan perangkat memakai kode 6 digit.'
+      ],
+      showPairLink: true
+    });
+  }
 
-  if (urlPath === '/api/lan-auth') return next();
+  const cl = parseInt(req.headers['content-length'] || '0', 10);
+  if (cl > 4096) {
+    recordLanLog(req, 'rejected', 'payload-too-large');
+    return res.status(413).end();
+  }
+
+  if (isLanNoCookieAllowed(req.method, urlPath)) {
+    req._isLan = true;
+    return next();
+  }
 
   const cookies = parseCookies(req.headers.cookie || '');
   const clientToken = cookies.ksk_lan;
-  if (!clientToken) return res.status(403).end();
+  if (!clientToken) {
+    return sendLanReject(req, res, 403, 'missing-cookie', {
+      title: 'Perangkat belum terhubung',
+      message: 'Sesi browser di perangkat ini belum terpasang atau terpisah (misalnya saat dibuka dari ikon Home Screen iOS).',
+      steps: [
+        'Ketuk tombol di bawah untuk memasukkan kode 6 digit dari PC.',
+        'Atau pindai ulang QR Code di menu Hubungkan ke HP pada PC.',
+        'Pastikan profil Wi-Fi di Windows sudah disetel ke Private (bukan Public).'
+      ],
+      showPairLink: true
+    });
+  }
 
   const tokenBuf = Buffer.from(lanCfg.token, 'utf8');
   const clientBuf = Buffer.from(String(clientToken), 'utf8');
   if (tokenBuf.length !== clientBuf.length || !crypto.timingSafeEqual(tokenBuf, clientBuf)) {
-    return res.status(403).end();
+    return sendLanReject(req, res, 403, 'invalid-cookie', {
+      title: 'Sesi sudah tidak berlaku',
+      message: 'Akses sebelumnya telah dicabut atau diperbarui dari PC.',
+      steps: [
+        'Hubungkan ulang dengan kode 6 digit atau pindai QR Code terbaru dari PC.'
+      ],
+      showPairLink: true
+    });
   }
 
-  const cl = parseInt(req.headers['content-length'] || '0', 10);
-  if (cl > 4096) return res.status(413).end();
-
   req._isLan = true;
+  if (req.method === 'GET' && (urlPath === '/deck.html' || urlPath === '/soundboard.html' || urlPath === '/soundboard')) {
+    recordLanLog(req, 'ok', 'page-ok');
+  }
   next();
 });
 
@@ -269,6 +630,7 @@ app.use((req, res, next) => {
   next();
 });
 app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ extended: false, limit: '4kb' }));
 
 // Static files — public folder ada di __dirname (folder app, bukan AppData)
 // Di dev mode (non-packaged), selalu pakai __dirname
@@ -285,9 +647,9 @@ app.get('/ksk-ui.js', (req, res) =>
 );
 
 // Route shortcuts
-app.get('/customdeck', (req, res) => res.sendFile(path.join(__dirname, 'public', 'customdeck.html')));
-app.get('/soundboard', (req, res) => res.sendFile(path.join(__dirname, 'public', 'soundboard.html')));
-app.get('/tiktok', (req, res) => res.sendFile(path.join(__dirname, 'public', 'tiktok.html')));
+app.get('/customdeck', (req, res) => res.sendFile(path.join(APP_PATH, 'public', 'customdeck.html')));
+app.get('/soundboard', (req, res) => res.sendFile(path.join(APP_PATH, 'public', 'soundboard.html')));
+app.get('/tiktok', (req, res) => res.sendFile(path.join(APP_PATH, 'public', 'tiktok.html')));
 
 // Assets dari folder data user — batasi ekstensi media & counter .txt + nosniff
 app.use('/assets', (req, res, next) => {
@@ -964,27 +1326,66 @@ app.get('/api/tiktok/likes', (req, res) => {
 });
 
 // ── LOCAL IP (untuk QR / phone connect) ─────────────────
-function selectLocalIPv4() {
+function isPrivateIPv4(ip) {
+  return ip.startsWith('192.168.') ||
+    ip.startsWith('10.') ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(ip);
+}
+
+function listLanAdapters() {
   const nets = os.networkInterfaces();
-  const candidates = [];
+  const raw = [];
   for (const name of Object.keys(nets)) {
-    for (const net of nets[name]) {
-      if (net.family === 'IPv4' && !net.internal) {
-        candidates.push({ name, address: net.address });
+    for (const item of nets[name] || []) {
+      if (item.family === 'IPv4' && !item.internal) {
+        const isLinkLocal = item.address.startsWith('169.254.');
+        const isVirtual = VIRTUAL_ADAPTER_RE.test(name);
+        const isPrivate = isPrivateIPv4(item.address);
+        raw.push({
+          name,
+          address: item.address,
+          isVirtual,
+          isPrivate,
+          isLinkLocal
+        });
       }
     }
   }
-  const isPrivateLan = ip =>
-    ip.startsWith('192.168.') ||
-    ip.startsWith('10.') ||
-    /^172\.(1[6-9]|2\d|3[01])\./.test(ip);
-  const nonLinkLocal = candidates.filter(c => !c.address.startsWith('169.254.'));
-  const preferred = nonLinkLocal.find(c => isPrivateLan(c.address)) || nonLinkLocal[0] || candidates[0];
-  return preferred ? preferred.address : 'localhost';
+  const nonLinkLocal = raw.filter(a => !a.isLinkLocal);
+  const pool = nonLinkLocal.length ? nonLinkLocal : raw;
+  const rank = (a) => {
+    let score = 0;
+    if (!a.isVirtual) score += 100;
+    if (a.isPrivate) score += 50;
+    if (a.address.startsWith('192.168.')) score += 20;
+    if (/wi-?fi|wlan|wireless/i.test(a.name)) score += 10;
+    else if (/ethernet/i.test(a.name)) score += 5;
+    return score;
+  };
+  return pool
+    .sort((a, b) => rank(b) - rank(a))
+    .map(({ name, address, isVirtual }) => ({ name, address, isVirtual }));
+}
+
+function selectLocalIPv4() {
+  const adapters = listLanAdapters();
+  const cfg = loadLanConfig();
+  if (cfg.selectedIp && adapters.some(a => a.address === cfg.selectedIp)) {
+    return cfg.selectedIp;
+  }
+  return adapters[0] ? adapters[0].address : 'localhost';
 }
 
 app.get('/api/local-ip', (req, res) => {
-  res.json({ ip: selectLocalIPv4(), port: PORT });
+  const adapters = listLanAdapters();
+  const cfg = loadLanConfig();
+  const ip = selectLocalIPv4();
+  res.json({
+    ip,
+    port: PORT,
+    selectedIp: cfg.selectedIp && adapters.some(a => a.address === cfg.selectedIp) ? cfg.selectedIp : null,
+    adapters
+  });
 });
 
 // ── CONFIG API ──────────────────────────────────────────
@@ -1020,45 +1421,313 @@ app.post('/api/choose-folder', async (req, res) => {
 });
 
 // ── LAN ACCESS API ──────────────────────────────────────
+let _winDiagCache = { ts: 0, data: null };
+
+function probeTcpReachable(host, port, timeoutMs = 1500) {
+  return new Promise((resolve) => {
+    if (!host || host === 'localhost') return resolve({ ok: false, reason: 'no-lan-ip' });
+    const sock = net.createConnection({ host, port: Number(port), timeout: timeoutMs });
+    let done = false;
+    const finish = (ok, reason) => {
+      if (done) return;
+      done = true;
+      try { sock.destroy(); } catch {}
+      resolve({ ok, reason });
+    };
+    sock.once('connect', () => finish(true, 'connected'));
+    sock.once('timeout', () => finish(false, 'timeout'));
+    sock.once('error', (err) => finish(false, err?.code || 'error'));
+  });
+}
+
+function inspectWindowsNetworkReadOnly(force = false) {
+  if (process.platform !== 'win32' || process.env.KSK_SKIP_WIN_DIAG === '1') {
+    return Promise.resolve({
+      platform: process.platform,
+      networkProfile: 'unknown',
+      isPublicNetwork: false,
+      firewallPrivateAllowed: null,
+      isPackagedApp: !!IS_PACKAGED
+    });
+  }
+  const now = Date.now();
+  if (!force && _winDiagCache.data && now - _winDiagCache.ts < 15000) {
+    return Promise.resolve(_winDiagCache.data);
+  }
+  return new Promise((resolve) => {
+    const exeName = path.basename(process.execPath || '').toLowerCase();
+    const psCmd = [
+      "$ErrorActionPreference='SilentlyContinue';",
+      "$profiles=@(Get-NetConnectionProfile | Select-Object -Property NetworkCategory);",
+      "$cat='Unknown';",
+      "if($profiles.Count -gt 0){",
+      "  if($profiles | Where-Object { $_.NetworkCategory -eq 'Public' }){ $cat='Public' }",
+      "  elseif($profiles | Where-Object { $_.NetworkCategory -eq 'Private' }){ $cat='Private' }",
+      "  elseif($profiles | Where-Object { $_.NetworkCategory -eq 'DomainAuthenticated' }){ $cat='Domain' }",
+      "  else { $cat=[string]$profiles[0].NetworkCategory }",
+      "}",
+      "$fwPriv=$false;",
+      "$exe='" + exeName.replace(/'/g, "''") + "';",
+      "$apps=@(Get-NetFirewallApplicationFilter | Where-Object { $_.Program -and $_.Program.ToLower().EndsWith($exe) });",
+      "foreach($a in $apps){",
+      "  $r=$a | Get-NetFirewallRule;",
+      "  if($r -and $r.Enabled -eq 'True' -and $r.Direction -eq 'Inbound' -and $r.Action -eq 'Allow' -and ([string]$r.Profile -match 'Private|Any')){ $fwPriv=$true; break }",
+      "}",
+      "@{ networkProfile=$cat; firewallPrivateAllowed=$fwPriv } | ConvertTo-Json -Compress"
+    ].join(' ');
+
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psCmd], { timeout: 10000 }, (err, stdout) => {
+      let data = {
+        platform: 'win32',
+        networkProfile: 'Unknown',
+        isPublicNetwork: false,
+        firewallPrivateAllowed: null,
+        isPackagedApp: !!IS_PACKAGED
+      };
+      if (!err && stdout) {
+        try {
+          const parsed = JSON.parse(stdout.trim());
+          const prof = String(parsed.networkProfile || 'Unknown');
+          data = {
+            platform: 'win32',
+            networkProfile: prof,
+            isPublicNetwork: prof.toLowerCase() === 'public',
+            firewallPrivateAllowed: typeof parsed.firewallPrivateAllowed === 'boolean' ? parsed.firewallPrivateAllowed : null,
+            isPackagedApp: !!IS_PACKAGED
+          };
+        } catch {}
+      }
+      _winDiagCache = { ts: Date.now(), data };
+      resolve(data);
+    });
+  });
+}
+
 app.get('/api/lan-auth', (req, res) => {
   const lanCfg = loadLanConfig();
   if (!lanCfg.enabled || !lanCfg.token) {
+    if (wantsHtml(req)) {
+      return sendLanReject(req, res, 403, 'lan-disabled', {
+        title: 'Akses dari HP belum aktif',
+        message: 'Aktifkan Akses HP (LAN) di PC terlebih dahulu sebelum memindai QR Code.',
+        steps: ['Buka Stream Kit AIO di PC -> menu Hubungkan ke HP -> Aktifkan Akses HP (LAN).'],
+        showPairLink: false
+      });
+    }
     return res.status(403).json({ ok: false, error: 'LAN access is disabled' });
   }
   const token = req.query.token;
-  if (!token) return res.status(400).json({ ok: false, error: 'Token required' });
+  if (!token) {
+    if (!isLoopback(req)) recordLanLog(req, 'rejected', 'missing-token');
+    if (wantsHtml(req)) {
+      return sendLanReject(req, res, 400, 'missing-token', {
+        title: 'Tautan tidak lengkap',
+        message: 'Tautan QR yang dibuka tidak lengkap.',
+        steps: ['Pindai ulang QR Code dari PC atau gunakan kode 6 digit.'],
+        showPairLink: true
+      });
+    }
+    return res.status(400).json({ ok: false, error: 'Token required' });
+  }
 
   const tokenBuf = Buffer.from(lanCfg.token, 'utf8');
   const clientBuf = Buffer.from(String(token), 'utf8');
   if (tokenBuf.length !== clientBuf.length || !crypto.timingSafeEqual(tokenBuf, clientBuf)) {
+    if (wantsHtml(req)) {
+      return sendLanReject(req, res, 403, 'invalid-token', {
+        title: 'QR Code sudah tidak berlaku',
+        message: 'Akses sebelumnya mungkin sudah dicabut atau diperbarui di PC.',
+        steps: ['Pindai QR Code terbaru dari PC atau masuk dengan kode 6 digit.'],
+        showPairLink: true
+      });
+    }
+    if (!isLoopback(req)) recordLanLog(req, 'rejected', 'invalid-token');
     return res.status(403).json({ ok: false, error: 'Invalid token' });
   }
 
   const maxAge = 30 * 24 * 60 * 60;
+  const redirect = sanitizeLanRedirect(req.query.redirect);
+  res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Set-Cookie',
     `ksk_lan=${encodeURIComponent(lanCfg.token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}`);
-  let redirect = req.query.redirect || '/deck.html';
-  if (!redirect.startsWith('/') || redirect.includes('//') || redirect.includes('..')) {
-    redirect = '/deck.html';
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  if (!isLoopback(req)) recordLanLog(req, 'ok', 'auth-ok');
+  return res.status(200).send(renderLanAuthSuccessHtml(redirect));
+});
+
+app.get('/pair', (req, res) => {
+  const lanCfg = loadLanConfig();
+  if (!lanCfg.enabled || !lanCfg.token) {
+    return sendLanReject(req, res, 403, 'lan-disabled', {
+      title: 'Akses dari HP belum aktif',
+      message: 'Aktifkan Akses HP (LAN) di PC terlebih dahulu.',
+      steps: ['Buka Stream Kit AIO di PC -> menu Hubungkan ke HP -> Aktifkan Akses HP (LAN).'],
+      showPairLink: false
+    });
   }
-  res.redirect(redirect);
+  const redirect = sanitizeLanRedirect(req.query.redirect);
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  return res.status(200).send(renderPairPageHtml({ redirectPath: redirect }));
+});
+
+app.post('/pair', (req, res) => {
+  const lanCfg = loadLanConfig();
+  const isJsonReq = String(req.headers.accept || '').includes('application/json') ||
+    String(req.headers['content-type'] || '').includes('application/json');
+  if (!lanCfg.enabled || !lanCfg.token) {
+    if (!isLoopback(req)) recordLanLog(req, 'rejected', 'lan-disabled');
+    if (isJsonReq) return res.status(403).json({ ok: false, error: 'Akses LAN belum aktif.' });
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.status(403).send(renderLanErrorHtml({
+      title: 'Akses dari HP belum aktif',
+      message: 'Aktifkan Akses HP (LAN) di PC terlebih dahulu.',
+      steps: ['Buka Stream Kit AIO di PC -> menu Hubungkan ke HP -> Aktifkan Akses HP (LAN).'],
+      showPairLink: false
+    }));
+  }
+
+  const rawCode = req.body?.code;
+  const redirect = sanitizeLanRedirect(req.body?.redirect);
+  const check = verifyPairingCode(rawCode);
+  if (!check.ok) {
+    if (!isLoopback(req)) recordLanLog(req, 'rejected', check.stage);
+    const errText = check.stage === 'pair-locked'
+      ? 'Kode hangus karena terlalu banyak percobaan gagal. Buat kode baru di PC.'
+      : check.stage === 'pair-expired'
+        ? 'Kode sudah kedaluwarsa. Buat kode baru di PC.'
+        : 'Kode tidak valid atau sudah digunakan. Periksa lagi atau buat kode baru di PC.';
+    if (isJsonReq) return res.status(403).json({ ok: false, error: errText, stage: check.stage });
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.status(403).send(renderPairPageHtml({ errorMsg: errText, redirectPath: redirect }));
+  }
+
+  const maxAge = 30 * 24 * 60 * 60;
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Set-Cookie',
+    `ksk_lan=${encodeURIComponent(lanCfg.token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}`);
+  if (!isLoopback(req)) recordLanLog(req, 'ok', 'pair-ok');
+
+  if (isJsonReq) {
+    return res.status(200).json({ ok: true, redirect });
+  }
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  return res.status(200).send(renderLanAuthSuccessHtml(redirect));
+});
+
+app.post('/api/lan-pair-code', (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const cfg = loadLanConfig();
+  if (!cfg.enabled || !cfg.token) {
+    return res.status(400).json({ ok: false, error: 'Aktifkan akses LAN terlebih dahulu.' });
+  }
+  const created = createPairingCode();
+  const ip = selectLocalIPv4();
+  res.json({
+    ok: true,
+    code: created.code,
+    expiresAt: created.expiresAt,
+    ttlMs: created.ttlMs,
+    maxAttempts: PAIR_MAX_ATTEMPTS,
+    shortUrl: `http://${ip}:${PORT}/pair`
+  });
+});
+
+app.post('/api/lan-adapter', (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const adapters = listLanAdapters();
+  const requested = req.body?.ip ? String(req.body.ip).trim() : null;
+  if (requested && !adapters.some(a => a.address === requested)) {
+    return res.status(400).json({ ok: false, error: 'Adapter/IP tidak ditemukan pada perangkat ini.' });
+  }
+  const current = loadLanConfig();
+  const next = { ...current, selectedIp: requested || null };
+  if (!saveLanConfig(next)) {
+    return res.status(500).json({ ok: false, error: 'Gagal menyimpan pilihan adapter jaringan.' });
+  }
+  notifyLanIpChanged();
+  const effectiveIp = selectLocalIPv4();
+  res.json({ ok: true, ip: effectiveIp, selectedIp: next.selectedIp, adapters });
+});
+
+app.get('/api/lan-logs', (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  res.json({ ok: true, logs: _lanLogs.slice(-20).reverse() });
+});
+
+app.get('/api/lan-diagnostics', async (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const cfg = loadLanConfig();
+  const adapters = listLanAdapters();
+  const ip = selectLocalIPv4();
+  const addrInfo = server.address();
+  const listeningAll = !!(addrInfo && typeof addrInfo === 'object' && (addrInfo.address === '0.0.0.0' || addrInfo.address === '::'));
+  const winDiag = await inspectWindowsNetworkReadOnly(req.query.refresh === '1');
+  res.json({
+    ok: true,
+    enabled: !!cfg.enabled,
+    listeningAll,
+    ip,
+    port: PORT,
+    adapters,
+    selectedIp: cfg.selectedIp && adapters.some(a => a.address === cfg.selectedIp) ? cfg.selectedIp : null,
+    ...winDiag,
+    recentLogs: _lanLogs.slice(-10).reverse()
+  });
+});
+
+app.post('/api/lan-test', async (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const cfg = loadLanConfig();
+  const adapters = listLanAdapters();
+  const ip = selectLocalIPv4();
+  const addrInfo = server.address();
+  const listeningAll = !!(addrInfo && typeof addrInfo === 'object' && (addrInfo.address === '0.0.0.0' || addrInfo.address === '::'));
+  const [tcpCheck, winDiag] = await Promise.all([
+    cfg.enabled ? probeTcpReachable(ip, PORT) : Promise.resolve({ ok: false, reason: 'lan-disabled' }),
+    inspectWindowsNetworkReadOnly(true)
+  ]);
+  res.json({
+    ok: true,
+    enabled: !!cfg.enabled,
+    listeningAll,
+    ip,
+    port: PORT,
+    tcpReachable: tcpCheck.ok,
+    tcpReason: tcpCheck.reason,
+    adapters,
+    ...winDiag,
+    recentLogs: _lanLogs.slice(-10).reverse()
+  });
 });
 
 app.post('/api/lan-access', (req, res) => {
   if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
   const { enabled } = req.body || {};
-  const cfg = loadLanConfig();
+  const current = loadLanConfig();
 
   if (enabled) {
-    cfg.enabled = true;
-    if (!cfg.token) cfg.token = crypto.randomBytes(32).toString('hex');
-    saveLanConfig(cfg);
+    const next = {
+      ...current,
+      enabled: true,
+      token: current.token || crypto.randomBytes(32).toString('hex')
+    };
+    if (!saveLanConfig(next)) {
+      return res.status(500).json({ ok: false, error: 'Gagal menyimpan konfigurasi akses LAN.' });
+    }
     res.json({ ok: true, enabled: true });
     setTimeout(() => rebindServer('0.0.0.0'), 100);
   } else {
-    cfg.enabled = false;
-    cfg.token = null;
-    saveLanConfig(cfg);
+    _activePairCode = null;
+    const next = {
+      ...current,
+      enabled: false,
+      token: null
+    };
+    if (!saveLanConfig(next)) {
+      return res.status(500).json({ ok: false, error: 'Gagal menyimpan konfigurasi akses LAN.' });
+    }
     res.json({ ok: true, enabled: false });
     setTimeout(() => {
       disconnectLanSockets();
@@ -1070,15 +1739,21 @@ app.post('/api/lan-access', (req, res) => {
 app.get('/api/lan-token', (req, res) => {
   if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
   const cfg = loadLanConfig();
-  res.json({ ok: true, enabled: cfg.enabled, token: cfg.token });
+  res.json({ ok: true, enabled: cfg.enabled, token: cfg.token, selectedIp: cfg.selectedIp || null });
 });
 
 app.post('/api/lan-revoke', (req, res) => {
   if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
-  const cfg = loadLanConfig();
-  if (!cfg.enabled) return res.json({ ok: false, error: 'LAN access is not enabled' });
-  cfg.token = crypto.randomBytes(32).toString('hex');
-  saveLanConfig(cfg);
+  const current = loadLanConfig();
+  if (!current.enabled) return res.json({ ok: false, error: 'LAN access is not enabled' });
+  _activePairCode = null;
+  const next = {
+    ...current,
+    token: crypto.randomBytes(32).toString('hex')
+  };
+  if (!saveLanConfig(next)) {
+    return res.status(500).json({ ok: false, error: 'Gagal menyimpan token baru akses LAN.' });
+  }
   disconnectLanSockets();
   res.json({ ok: true });
 });

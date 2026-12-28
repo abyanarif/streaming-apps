@@ -477,18 +477,18 @@ function saveTab() {
   const selected = Array.from(document.querySelectorAll('.dk-sel-card.on')).map(el => el.dataset.nm).filter(Boolean);
   const countersArr = [...selectedCounters];
   if (!settings.tabs) settings.tabs = [];
+  let tabId = editingTabId;
   if (editingTabId) {
     const idx = settings.tabs.findIndex(t => t.id === editingTabId);
     if (idx >= 0) settings.tabs[idx] = { id: editingTabId, name, items: selected, counters: countersArr, counter: countersArr[0] || null };
   } else {
-    const id = 'tab_' + Date.now();
-    settings.tabs.push({ id, name, items: selected, counters: countersArr, counter: countersArr[0] || null });
-    curTab = id;
+    tabId = 'tab_' + Date.now();
+    settings.tabs.push({ id: tabId, name, items: selected, counters: countersArr, counter: countersArr[0] || null });
+    curTab = tabId;
   }
   if (!settings.tabShortcuts) settings.tabShortcuts = {};
-  const tabId = editingTabId || ('tab_' + Date.now());
-  if (_editingTabShortcut) settings.tabShortcuts[editingTabId || tabId] = _editingTabShortcut;
-  else delete settings.tabShortcuts[editingTabId || tabId];
+  if (_editingTabShortcut) settings.tabShortcuts[tabId] = _editingTabShortcut;
+  else delete settings.tabShortcuts[tabId];
   saveSettings(); closeTabPanel(); renderTabs(); render(); updateCounterDisplay();
   updateGlobalKeyListeners();
 }
