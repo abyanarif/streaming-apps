@@ -369,5 +369,14 @@ globalThis.__ff = { normalizeAsarUnpackedPath, resolveFfmpegCandidates, probeFfm
     const targets = (pkg.build.extraFiles || []).map(f => f.to);
     assert.ok(targets.includes('THIRD_PARTY_NOTICES.txt'));
     assert.ok(targets.includes('FFMPEG-LICENSE.txt'));
+    assert.deepEqual(pkg.build.asarUnpack, ['node_modules/ffmpeg-static/**']);
+
+    assert.ok(mainSrc.includes("path.join(process.resourcesPath, 'app.asar', 'server.js')"));
+    assert.ok(mainSrc.includes('cwd: USER_DATA'));
+
+    const serverSrc = fs.readFileSync(SERVER_PATH, 'utf8');
+    assert.equal(/writeFileSync\([^)]*__dirname/.test(serverSrc), false);
+    assert.equal(/createWriteStream\([^)]*__dirname/.test(serverSrc), false);
+    assert.equal(/mkdirSync\([^)]*__dirname/.test(serverSrc), false);
   });
 });

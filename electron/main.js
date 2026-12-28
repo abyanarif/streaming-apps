@@ -170,7 +170,7 @@ function startServer() {
   const assetsDir = cfg.assetsDir || ASSETS_DIR;
 
   const serverPath = app.isPackaged
-    ? path.join(process.resourcesPath, 'app.asar.unpacked', 'server.js')
+    ? path.join(process.resourcesPath, 'app.asar', 'server.js')
     : path.join(__dirname, '..', 'server.js');
 
   log(`=== Stream Kit AIO starting ===`);
@@ -181,6 +181,7 @@ function startServer() {
   log(`Starting server: ${serverPath}`);
 
   serverProcess = fork(serverPath, [], {
+    cwd: USER_DATA,
     env: {
       ...process.env,
       PORT: String(PORT),
