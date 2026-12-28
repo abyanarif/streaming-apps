@@ -1,0 +1,115 @@
+/* lan.css — Styling for /pair, /api/lan-auth landing, and phone error pages */
+
+body.lan-page {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--s-5);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+}
+
+.lan-card {
+  width: min(400px, 100%);
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: var(--s-6) var(--s-5);
+  box-shadow: var(--shadow-pop);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  text-align: center;
+}
+
+.lan-logo {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--r-md);
+  margin: 0 auto;
+  display: block;
+}
+
+.lan-title {
+  margin: 0;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.lan-desc {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-muted);
+}
+
+.lan-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  text-align: left;
+}
+
+.lan-code-input {
+  height: 52px;
+  font-family: var(--font-mono);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 8px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.lan-alert {
+  padding: var(--s-3);
+  border-radius: var(--r-sm);
+  font-size: 13px;
+  line-height: 18px;
+  text-align: left;
+}
+
+.lan-alert-error {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+}
+
+.lan-steps {
+  margin: 0;
+  padding-left: var(--s-5);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--text-muted);
+}
+
+.lan-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.lan-btn-full {
+  width: 100%;
+  text-decoration: none;
+  box-sizing: border-box;
+}
+
+.lan-footnote {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-muted);
+}
+
+.hidden {
+  display: none !important;
+}

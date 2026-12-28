@@ -55,20 +55,53 @@ let serverListening = false;
 const PORT = 3000;
 let shortcutsEnabled = false; // default OFF
 
+const VIRTUAL_ADAPTER_RE = /(vethernet|wsl|hyper-v|virtualbox|vbox|vmware|vmnet|docker|tailscale|zerotier|wireguard|nordlynx|openvpn|radmin|hamachi|loopback|teredo|isatap|\bvpn\b|\btun\d*|\btap\d*)/i;
+
+function getSelectedLanIp() {
+  try {
+    const raw = fs.readFileSync(path.join(USER_DATA, 'lan_access.json'), 'utf8');
+    const parsed = JSON.parse(raw);
+    return typeof parsed?.selectedIp === 'string' && parsed.selectedIp ? parsed.selectedIp : null;
+  } catch {
+    return null;
+  }
+}
+
 function getLocalIP() {
   const nets = os.networkInterfaces();
-  const candidates = [];
-  for (const name of Object.keys(nets)) {
-    for (const net of nets[name]) {
-      if (net.family === 'IPv4' && !net.internal) candidates.push(net.address);
-    }
-  }
+  const raw = [];
   const isPrivateLan = ip =>
     ip.startsWith('192.168.') ||
     ip.startsWith('10.') ||
     /^172\.(1[6-9]|2\d|3[01])\./.test(ip);
-  const nonLinkLocal = candidates.filter(ip => !ip.startsWith('169.254.'));
-  return nonLinkLocal.find(isPrivateLan) || nonLinkLocal[0] || candidates[0] || 'localhost';
+  for (const name of Object.keys(nets)) {
+    for (const net of nets[name] || []) {
+      if (net.family === 'IPv4' && !net.internal) {
+        raw.push({
+          name,
+          address: net.address,
+          isVirtual: VIRTUAL_ADAPTER_RE.test(name),
+          isPrivate: isPrivateLan(net.address),
+          isLinkLocal: net.address.startsWith('169.254.')
+        });
+      }
+    }
+  }
+  const nonLinkLocal = raw.filter(a => !a.isLinkLocal);
+  const pool = nonLinkLocal.length ? nonLinkLocal : raw;
+  const rank = a => {
+    let score = 0;
+    if (!a.isVirtual) score += 100;
+    if (a.isPrivate) score += 50;
+    if (a.address.startsWith('192.168.')) score += 20;
+    if (/wi-?fi|wlan|wireless/i.test(a.name)) score += 10;
+    else if (/ethernet/i.test(a.name)) score += 5;
+    return score;
+  };
+  pool.sort((a, b) => rank(b) - rank(a));
+  const selectedIp = getSelectedLanIp();
+  if (selectedIp && pool.some(a => a.address === selectedIp)) return selectedIp;
+  return pool[0] ? pool[0].address : 'localhost';
 }
 
 function killServerProcess() {
@@ -118,6 +151,11 @@ function startServer() {
     const msg = d.toString().trim();
     if (msg.includes('EADDRINUSE')) serverEaddrInUse = true;
     log(`[server:err] ${msg}`);
+  });
+  serverProcess.on('message', msg => {
+    if (msg && msg.type === 'lan-ip-changed') {
+      rebuildTrayMenu();
+    }
   });
   serverProcess.on('exit', code => {
     log(`Server exited: ${code}`);

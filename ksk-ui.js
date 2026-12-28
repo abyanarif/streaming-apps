@@ -28,6 +28,8 @@ const KSK = (() => {
     phone:      '<svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></svg>',
     settings:   '<svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>',
     check:      '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>',
+    wifi:       '<svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></svg>',
+    alertTri:   '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>',
   };
 
   // ── State ─────────────────────────────────────────────────────────
@@ -39,6 +41,15 @@ const KSK = (() => {
   let _ttViewers = 0;
   let _ttStatusBound = false;
   let _obsOpen = false;
+  let _phoneUrl = '';
+  let _shortPairUrl = '';
+  let _pairTimer = null;
+  let _pairExpiresAt = 0;
+  let _qrLoadPromise = null;
+
+  function isLoopbackHost() {
+    return ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  }
 
   const LANG_KEY = 'ksk_lang';
   const THEME_KEY = 'ksk_theme';
@@ -244,8 +255,9 @@ const KSK = (() => {
       </a>`;
     }).join('');
 
-    const connectItem = _activePage === 'dashboard'
-      ? `<a class="ksk-nav-item" data-action="openConnect" role="button" aria-label="${t('nav_connect_phone')}">
+    const isLocalHost = isLoopbackHost();
+    const connectItem = isLocalHost
+      ? `<a href="#" class="ksk-nav-item" id="ksk-nav-connect" data-ksk-connect="1" role="button" aria-label="${t('nav_connect_phone')}">
           <span class="ksk-nav-icon">${I.phone}</span>
           <span class="ksk-nav-label">${t('nav_connect_phone')}</span>
           <span class="ksk-tooltip">${t('nav_connect_phone')}</span>
@@ -314,7 +326,7 @@ const KSK = (() => {
       </div>`
     ).join('');
 
-    const isLocalHost = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+    const isLocalHost = isLoopbackHost();
     const settingsBtn = _activePage === 'dashboard'
       ? `<button class="ksk-topbar-btn" id="ksk-settings-btn" data-action="openSettings" title="${t('shell_settings')}" aria-label="${t('shell_settings')}">${I.settings}</button>`
       : isLocalHost
@@ -344,6 +356,543 @@ const KSK = (() => {
       <button class="ksk-topbar-btn" id="ksk-theme-btn" aria-label="Toggle theme">${_theme === 'dark' ? I.moon : I.sun}</button>`;
   }
 
+  // ── Toast & Connect to Phone Modal ───────────────────────────────
+  function showToast(msg) {
+    let container = document.getElementById('toast-container') || document.querySelector('.toast-container');
+    if (!container) {
+      container = document.createElement('div');
+      container.id = 'toast-container';
+      container.className = 'toast-container';
+      document.body.appendChild(container);
+    }
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = msg;
+    container.appendChild(el);
+    setTimeout(() => el.remove(), 4000);
+  }
+
+  function ensureQrCodeLib() {
+    if (typeof window.QRCode !== 'undefined') return Promise.resolve();
+    if (_qrLoadPromise) return _qrLoadPromise;
+    _qrLoadPromise = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = '/js/vendor/qrcode.min.js';
+      s.onload = () => resolve();
+      s.onerror = () => reject(new Error('QR library failed to load'));
+      document.head.appendChild(s);
+    });
+    return _qrLoadPromise;
+  }
+
+  function connectModalHTML() {
+    return `
+      <div class="modal-header">
+        <h2>${I.wifi} <span data-i18n="connect_title">${t('connect_title')}</span></h2>
+        <button type="button" class="modal-close" id="ksk-connect-close" aria-label="Close">${I.x}</button>
+      </div>
+      <div class="modal-body">
+        <div id="ksk-connect-loading" class="ksk-connect-state">
+          <p class="ksk-connect-loading" data-i18n="connect_lan_loading">${t('connect_lan_loading')}</p>
+        </div>
+        <div id="ksk-connect-off" class="ksk-connect-state hidden">
+          <div class="ksk-connect-notice">
+            <div class="ksk-connect-notice-title" data-i18n="connect_lan_off_title">${t('connect_lan_off_title')}</div>
+            <p class="ksk-connect-notice-desc" data-i18n="connect_lan_off_desc">${t('connect_lan_off_desc')}</p>
+          </div>
+          <button type="button" class="btn btn-primary" id="ksk-connect-enable-btn">
+            <span class="btn-label" data-i18n="connect_lan_enable">${t('connect_lan_enable')}</span>
+          </button>
+          <div class="ksk-lan-warn">
+            ${I.alertTri}
+            <span data-i18n="connect_lan_warn">${t('connect_lan_warn')}</span>
+          </div>
+        </div>
+        <div id="ksk-connect-on" class="ksk-connect-state hidden">
+          <div id="ksk-net-banner" class="ksk-net-banner hidden" role="status">
+            <span id="ksk-net-banner-icon">${I.alertTri}</span>
+            <div>
+              <div class="ksk-net-banner-title" id="ksk-net-banner-title"></div>
+              <p class="ksk-net-banner-desc" id="ksk-net-banner-desc"></p>
+            </div>
+          </div>
+          <div id="ksk-adapter-box" class="ksk-adapter-box hidden">
+            <label class="ksk-adapter-label" for="ksk-adapter-select" data-i18n="connect_lan_adapter_label">${t('connect_lan_adapter_label')}</label>
+            <select id="ksk-adapter-select" class="input hidden"></select>
+            <div id="ksk-adapter-single" class="ksk-adapter-single hidden"></div>
+          </div>
+          <div class="ksk-qr-wrap">
+            <div class="ksk-qr-hint" data-i18n="connect_lan_qr_hint">${t('connect_lan_qr_hint')}</div>
+            <div class="ksk-qr-box"><div id="ksk-qr-target"></div></div>
+            <div class="ksk-qr-url" id="ksk-phone-url-disp">-</div>
+          </div>
+          <div class="ksk-pair-box" id="ksk-pair-section">
+            <div class="ksk-pair-title" data-i18n="connect_lan_pair_title">${t('connect_lan_pair_title')}</div>
+            <div class="ksk-pair-short-label" data-i18n="connect_lan_pair_short_label">${t('connect_lan_pair_short_label')}</div>
+            <div class="ksk-pair-short-row">
+              <div class="ksk-pair-short-url" id="ksk-pair-short-url">-</div>
+              <button type="button" class="btn btn-secondary btn-compact" id="ksk-pair-url-copy" data-i18n="connect_lan_pair_copy">${t('connect_lan_pair_copy')}</button>
+            </div>
+            <button type="button" class="btn btn-secondary btn-compact" id="ksk-pair-gen-btn">
+              <span class="btn-label" data-i18n="connect_lan_pair_gen">${t('connect_lan_pair_gen')}</span>
+            </button>
+            <div id="ksk-pair-code-wrap" class="ksk-pair-code-wrap hidden">
+              <div class="ksk-pair-code" id="ksk-pair-code-val">------</div>
+              <div class="ksk-pair-timer" id="ksk-pair-timer"></div>
+            </div>
+            <p class="ksk-pair-note" data-i18n="connect_lan_pair_note">${t('connect_lan_pair_note')}</p>
+          </div>
+          <div class="ksk-connect-tip" data-i18n="connect_lan_firewall_tip">${t('connect_lan_firewall_tip')}</div>
+          <p class="ksk-connect-tip-note" data-i18n="connect_lan_ios_hint">${t('connect_lan_ios_hint')}</p>
+          <div class="ksk-diag-box">
+            <button type="button" class="btn btn-secondary btn-compact" id="ksk-lan-test-btn">
+              <span class="btn-label" data-i18n="connect_lan_test_btn">${t('connect_lan_test_btn')}</span>
+            </button>
+            <div id="ksk-lan-test-result" class="ksk-diag-list hidden"></div>
+            <div class="ksk-logs-title" data-i18n="connect_lan_logs_title">${t('connect_lan_logs_title')}</div>
+            <ul id="ksk-lan-log-list" class="ksk-log-list"></ul>
+          </div>
+          <div class="ksk-connect-actions">
+            <button type="button" class="btn btn-primary" id="ksk-connect-copy-btn" data-i18n="connect_copy_url">${t('connect_copy_url')}</button>
+            <button type="button" class="btn btn-ghost" id="ksk-connect-settings-btn" data-i18n="connect_lan_manage">${t('connect_lan_manage')}</button>
+          </div>
+        </div>
+        <div id="ksk-connect-error" class="ksk-connect-state hidden">
+          <div class="ksk-connect-notice">
+            <div class="ksk-connect-notice-title" data-i18n="connect_lan_err_title">${t('connect_lan_err_title')}</div>
+            <p class="ksk-connect-notice-desc" id="ksk-connect-error-msg" data-i18n="connect_lan_err_desc">${t('connect_lan_err_desc')}</p>
+          </div>
+          <button type="button" class="btn btn-primary" id="ksk-connect-retry-btn" data-i18n="connect_lan_retry">${t('connect_lan_retry')}</button>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="ksk-connect-close-btn" data-i18n="connect_close">${t('connect_close')}</button>
+      </div>`;
+  }
+
+  function injectConnectModal() {
+    if (!isLoopbackHost()) return;
+    if (document.getElementById('ksk-connect-modal')) return;
+    const dlg = document.createElement('dialog');
+    dlg.id = 'ksk-connect-modal';
+    dlg.className = 'modal ksk-connect-modal';
+    dlg.innerHTML = connectModalHTML();
+    document.body.appendChild(dlg);
+
+    dlg.addEventListener('click', e => {
+      if (e.target === dlg) closeConnect();
+    });
+    document.getElementById('ksk-connect-close')?.addEventListener('click', closeConnect);
+    document.getElementById('ksk-connect-close-btn')?.addEventListener('click', closeConnect);
+    document.getElementById('ksk-connect-enable-btn')?.addEventListener('click', enableLanFromModal);
+    document.getElementById('ksk-connect-copy-btn')?.addEventListener('click', copyPhoneUrl);
+    document.getElementById('ksk-adapter-select')?.addEventListener('change', onAdapterSelected);
+    document.getElementById('ksk-pair-url-copy')?.addEventListener('click', copyShortPairUrl);
+    document.getElementById('ksk-pair-gen-btn')?.addEventListener('click', generatePairCode);
+    document.getElementById('ksk-lan-test-btn')?.addEventListener('click', runLanTest);
+    document.getElementById('ksk-connect-settings-btn')?.addEventListener('click', () => {
+      closeConnect();
+      if (_activePage === 'dashboard' && typeof window.openSettings === 'function') {
+        window.openSettings();
+      } else {
+        location.href = '/?settings=1';
+      }
+    });
+    document.getElementById('ksk-connect-retry-btn')?.addEventListener('click', refreshConnectModal);
+  }
+
+  function clearPairTimer() {
+    if (_pairTimer) {
+      clearInterval(_pairTimer);
+      _pairTimer = null;
+    }
+  }
+
+  function updatePairTimerUI() {
+    const timerEl = document.getElementById('ksk-pair-timer');
+    const codeEl = document.getElementById('ksk-pair-code-val');
+    if (!timerEl || !_pairExpiresAt) return;
+    const sec = Math.max(0, Math.ceil((_pairExpiresAt - Date.now()) / 1000));
+    if (sec <= 0) {
+      clearPairTimer();
+      timerEl.textContent = t('connect_lan_pair_expired');
+      if (codeEl) codeEl.textContent = '------';
+      return;
+    }
+    timerEl.textContent = t('connect_lan_pair_expires').replace('{sec}', String(sec));
+  }
+
+  function renderNetBanner(diag) {
+    const banner = document.getElementById('ksk-net-banner');
+    const titleEl = document.getElementById('ksk-net-banner-title');
+    const descEl = document.getElementById('ksk-net-banner-desc');
+    if (!banner || !titleEl || !descEl) return;
+    if (!diag || diag.platform !== 'win32' || !diag.networkProfile || diag.networkProfile.toLowerCase() === 'unknown') {
+      banner.classList.add('hidden');
+      return;
+    }
+    banner.classList.remove('hidden', 'ksk-net-banner-warn', 'ksk-net-banner-ok');
+    if (diag.isPublicNetwork) {
+      banner.classList.add('ksk-net-banner-warn');
+      titleEl.textContent = t('connect_lan_public_title');
+      descEl.textContent = t('connect_lan_public_desc');
+    } else {
+      banner.classList.add('ksk-net-banner-ok');
+      titleEl.textContent = `${t('connect_lan_test_profile')}: ${diag.networkProfile}`;
+      descEl.textContent = t('connect_lan_private_ok');
+    }
+  }
+
+  function renderAdaptersUI(adapters, activeIp, selectedIp) {
+    const box = document.getElementById('ksk-adapter-box');
+    const select = document.getElementById('ksk-adapter-select');
+    const single = document.getElementById('ksk-adapter-single');
+    if (!box || !select || !single) return;
+    const list = Array.isArray(adapters) ? adapters : [];
+    if (!list.length) {
+      box.classList.add('hidden');
+      return;
+    }
+    box.classList.remove('hidden');
+    if (list.length > 1) {
+      select.classList.remove('hidden');
+      single.classList.add('hidden');
+      select.replaceChildren();
+      list.forEach(a => {
+        const opt = document.createElement('option');
+        opt.value = a.address;
+        const suffix = a.isVirtual ? ` (${t('connect_lan_adapter_virtual')})` : '';
+        opt.textContent = `${a.name} — ${a.address}${suffix}`;
+        if ((selectedIp || activeIp) === a.address) opt.selected = true;
+        select.appendChild(opt);
+      });
+    } else {
+      select.classList.add('hidden');
+      single.classList.remove('hidden');
+      const only = list[0];
+      const suffix = only.isVirtual ? ` (${t('connect_lan_adapter_virtual')})` : '';
+      single.textContent = `${only.name} — ${only.address}${suffix}`;
+    }
+  }
+
+  function renderLanLogs(logs) {
+    const listEl = document.getElementById('ksk-lan-log-list');
+    if (!listEl) return;
+    listEl.replaceChildren();
+    const items = Array.isArray(logs) ? logs : [];
+    if (!items.length) {
+      const li = document.createElement('li');
+      li.className = 'ksk-log-item';
+      li.textContent = t('connect_lan_logs_empty');
+      listEl.appendChild(li);
+      return;
+    }
+    items.slice(0, 8).forEach(entry => {
+      const li = document.createElement('li');
+      li.className = 'ksk-log-item';
+      const left = document.createElement('span');
+      const shortTs = entry.ts ? String(entry.ts).slice(11, 19) : '';
+      left.textContent = `${shortTs} ${entry.ip || ''} ${entry.path || ''}`.trim();
+      const right = document.createElement('span');
+      right.className = entry.outcome === 'ok' ? 'ksk-log-item-ok' : 'ksk-log-item-err';
+      right.textContent = `${entry.outcome || ''} (${entry.stage || ''})`;
+      li.appendChild(left);
+      li.appendChild(right);
+      listEl.appendChild(li);
+    });
+  }
+
+  function renderDiagResult(diag) {
+    const wrap = document.getElementById('ksk-lan-test-result');
+    if (!wrap || !diag) return;
+    wrap.replaceChildren();
+    wrap.classList.remove('hidden');
+
+    const rows = [
+      {
+        label: t('connect_lan_test_listen'),
+        val: diag.listeningAll ? 'OK' : '127.0.0.1',
+        cls: diag.listeningAll ? 'ksk-diag-val-ok' : 'ksk-diag-val-err'
+      },
+      {
+        label: t('connect_lan_test_tcp'),
+        val: diag.tcpReachable ? 'OK' : String(diag.tcpReason || 'FAIL'),
+        cls: diag.tcpReachable ? 'ksk-diag-val-ok' : 'ksk-diag-val-err'
+      },
+      {
+        label: t('connect_lan_test_profile'),
+        val: String(diag.networkProfile || 'Unknown'),
+        cls: diag.isPublicNetwork ? 'ksk-diag-val-warn' : 'ksk-diag-val-ok'
+      },
+      {
+        label: t('connect_lan_test_fw'),
+        val: diag.firewallPrivateAllowed === true
+          ? t('connect_lan_fw_yes')
+          : diag.firewallPrivateAllowed === false
+            ? t('connect_lan_fw_no')
+            : t('connect_lan_fw_unknown'),
+        cls: diag.firewallPrivateAllowed === true
+          ? 'ksk-diag-val-ok'
+          : diag.firewallPrivateAllowed === false
+            ? 'ksk-diag-val-warn'
+            : ''
+      }
+    ];
+
+    rows.forEach(r => {
+      const row = document.createElement('div');
+      row.className = 'ksk-diag-row';
+      const lbl = document.createElement('span');
+      lbl.textContent = r.label;
+      const val = document.createElement('span');
+      val.className = `ksk-diag-val ${r.cls}`.trim();
+      val.textContent = r.val;
+      row.appendChild(lbl);
+      row.appendChild(val);
+      wrap.appendChild(row);
+    });
+  }
+
+  async function onAdapterSelected(e) {
+    const ip = e.target.value;
+    try {
+      const r = await fetch('/api/lan-adapter', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ip })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || d.ok === false) throw new Error(d.error || 'HTTP ' + r.status);
+      await refreshConnectModal();
+      window.dispatchEvent(new CustomEvent('ksk-lan-changed'));
+      showToast(t('connect_lan_adapter_saved'));
+    } catch (err) {
+      showToast((err && err.message) ? err.message : t('connect_lan_err_desc'));
+    }
+  }
+
+  async function generatePairCode() {
+    const btn = document.getElementById('ksk-pair-gen-btn');
+    if (!btn || btn.disabled) return;
+    btn.disabled = true;
+    btn.classList.add('btn-loading');
+    try {
+      const r = await fetch('/api/lan-pair-code', { method: 'POST' });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || d.ok === false) throw new Error(d.error || 'HTTP ' + r.status);
+      const wrap = document.getElementById('ksk-pair-code-wrap');
+      const codeEl = document.getElementById('ksk-pair-code-val');
+      const raw = String(d.code || '');
+      if (codeEl) codeEl.textContent = raw.length === 6 ? `${raw.slice(0, 3)} ${raw.slice(3)}` : raw;
+      if (wrap) wrap.classList.remove('hidden');
+      _pairExpiresAt = Number(d.expiresAt) || (Date.now() + 120000);
+      clearPairTimer();
+      updatePairTimerUI();
+      _pairTimer = setInterval(updatePairTimerUI, 1000);
+    } catch (err) {
+      showToast((err && err.message) ? err.message : t('connect_lan_err_desc'));
+    } finally {
+      btn.disabled = false;
+      btn.classList.remove('btn-loading');
+    }
+  }
+
+  async function runLanTest() {
+    const btn = document.getElementById('ksk-lan-test-btn');
+    if (!btn || btn.disabled) return;
+    btn.disabled = true;
+    btn.classList.add('btn-loading');
+    try {
+      const r = await fetch('/api/lan-test', { method: 'POST' });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || d.ok === false) throw new Error(d.error || 'HTTP ' + r.status);
+      renderNetBanner(d);
+      renderDiagResult(d);
+      renderLanLogs(d.recentLogs || []);
+    } catch (err) {
+      showToast((err && err.message) ? err.message : t('connect_lan_err_desc'));
+    } finally {
+      btn.disabled = false;
+      btn.classList.remove('btn-loading');
+    }
+  }
+
+  function copyShortPairUrl() {
+    if (!_shortPairUrl) {
+      showToast(t('connect_lan_need_enable'));
+      return;
+    }
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(_shortPairUrl).then(() => showToast(t('connect_lan_copied'))).catch(() => {});
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = _shortPairUrl;
+      ta.style.cssText = 'position:fixed;opacity:0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast(t('connect_lan_copied'));
+    }
+  }
+
+  function showConnectState(state) {
+    const map = {
+      loading: 'ksk-connect-loading',
+      off: 'ksk-connect-off',
+      on: 'ksk-connect-on',
+      error: 'ksk-connect-error'
+    };
+    Object.entries(map).forEach(([key, id]) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle('hidden', key !== state);
+    });
+  }
+
+  async function waitForLanReady(fetcher, retries = 8, delayMs = 250) {
+    let lastErr;
+    for (let i = 0; i < retries; i++) {
+      try {
+        const res = await fetcher();
+        if (res) return res;
+      } catch (e) {
+        lastErr = e;
+      }
+      await new Promise(resolve => setTimeout(resolve, delayMs));
+    }
+    if (lastErr) throw lastErr;
+    return null;
+  }
+
+  async function renderConnectQR(url) {
+    const target = document.getElementById('ksk-qr-target');
+    if (!target) return;
+    target.replaceChildren();
+    try {
+      await ensureQrCodeLib();
+      if (typeof window.QRCode === 'undefined') throw new Error('QR library unavailable');
+      new window.QRCode(target, {
+        text: url, width: 180, height: 180,
+        colorDark: '#000000', colorLight: '#ffffff',
+        correctLevel: window.QRCode.CorrectLevel.L
+      });
+    } catch {
+      const fallback = document.createElement('div');
+      fallback.className = 'ksk-qr-fallback';
+      fallback.textContent = t('connect_lan_qr_fallback');
+      target.appendChild(fallback);
+    }
+  }
+
+  async function refreshConnectModal() {
+    if (!isLoopbackHost()) return;
+    injectConnectModal();
+    showConnectState('loading');
+    try {
+      const [ipRes, lanRes, diagRes] = await Promise.all([
+        fetch('/api/local-ip'),
+        fetch('/api/lan-token'),
+        fetch('/api/lan-diagnostics')
+      ]);
+      if (!lanRes.ok) throw new Error('HTTP ' + lanRes.status);
+      const ipD = ipRes.ok ? await ipRes.json() : { ip: '127.0.0.1', port: 3000, adapters: [] };
+      const lanD = await lanRes.json();
+      const diagD = diagRes.ok ? await diagRes.json() : null;
+      if (!lanD.enabled || !lanD.token) {
+        _phoneUrl = '';
+        _shortPairUrl = '';
+        clearPairTimer();
+        showConnectState('off');
+        return;
+      }
+      const base = `http://${ipD.ip}:${ipD.port}`;
+      _phoneUrl = `${base}/api/lan-auth?token=${encodeURIComponent(lanD.token)}&redirect=/deck.html`;
+      _shortPairUrl = `${base}/pair`;
+      const disp = document.getElementById('ksk-phone-url-disp');
+      if (disp) disp.textContent = _phoneUrl;
+      const shortDisp = document.getElementById('ksk-pair-short-url');
+      if (shortDisp) shortDisp.textContent = _shortPairUrl;
+      renderAdaptersUI(ipD.adapters || (diagD && diagD.adapters) || [], ipD.ip, ipD.selectedIp || lanD.selectedIp);
+      renderNetBanner(diagD);
+      renderLanLogs(diagD ? diagD.recentLogs : []);
+      await renderConnectQR(_phoneUrl);
+      showConnectState('on');
+    } catch (e) {
+      _phoneUrl = '';
+      const errEl = document.getElementById('ksk-connect-error-msg');
+      if (errEl) errEl.textContent = e.message || t('connect_lan_err_desc');
+      showConnectState('error');
+    }
+  }
+
+  async function enableLanFromModal() {
+    const btn = document.getElementById('ksk-connect-enable-btn');
+    if (!btn || btn.disabled) return;
+    btn.disabled = true;
+    btn.classList.add('btn-loading');
+    try {
+      const r = await fetch('/api/lan-access', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: true })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || d.ok === false) throw new Error(d.error || 'HTTP ' + r.status);
+      await waitForLanReady(async () => {
+        const lr = await fetch('/api/lan-token');
+        if (!lr.ok) return null;
+        const d = await lr.json();
+        return d.enabled && d.token ? d : null;
+      });
+      await refreshConnectModal();
+      window.dispatchEvent(new CustomEvent('ksk-lan-changed'));
+      showToast(t('connect_lan_enabled_toast'));
+    } catch (e) {
+      showToast((e && e.message) ? e.message : t('connect_lan_err_desc'));
+    } finally {
+      btn.disabled = false;
+      btn.classList.remove('btn-loading');
+    }
+  }
+
+  function copyPhoneUrl() {
+    if (!_phoneUrl) {
+      showToast(t('connect_lan_need_enable'));
+      return;
+    }
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(_phoneUrl).then(() => showToast(t('connect_lan_copied'))).catch(() => {});
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = _phoneUrl;
+      ta.style.cssText = 'position:fixed;opacity:0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast(t('connect_lan_copied'));
+    }
+  }
+
+  function openConnect() {
+    if (!isLoopbackHost()) return;
+    injectConnectModal();
+    const dlg = document.getElementById('ksk-connect-modal');
+    if (dlg && typeof dlg.showModal === 'function') {
+      if (!dlg.open) dlg.showModal();
+      refreshConnectModal();
+    }
+  }
+
+  function closeConnect() {
+    clearPairTimer();
+    document.getElementById('ksk-connect-modal')?.close();
+  }
+
+  function isConnectOpen() {
+    return !!document.getElementById('ksk-connect-modal')?.open;
+  }
+
   // ── Inject Shell ──────────────────────────────────────────────────
   function injectShell() {
     const sidebar = document.getElementById('ksk-sidebar');
@@ -358,6 +907,7 @@ const KSK = (() => {
       document.body.prepend(line);
     }
 
+    injectConnectModal();
     bindEvents();
     renderStatus();
   }
@@ -375,6 +925,14 @@ const KSK = (() => {
 
     document.querySelectorAll('.ksk-lang-btn').forEach(btn => {
       btn.addEventListener('click', () => switchLang(btn.dataset.lang));
+    });
+
+    document.querySelectorAll('[data-ksk-connect]').forEach(el => {
+      el.addEventListener('click', e => {
+        e.preventDefault();
+        if (window.innerWidth < 900) closeSidebar();
+        openConnect();
+      });
     });
 
     document.querySelectorAll('[data-action]').forEach(el => {
@@ -418,6 +976,7 @@ const KSK = (() => {
   // ── Public Init ───────────────────────────────────────────────────
   async function init(activePage) {
     _activePage = activePage || 'dashboard';
+    document.body.classList.toggle('lan-mode', !isLoopbackHost());
     initTheme();
     const saved = localStorage.getItem(LANG_KEY) || 'id';
     await loadLang(saved);
@@ -426,5 +985,19 @@ const KSK = (() => {
     initTikTokStatus();
   }
 
-  return { init, switchLang, t, applyPageStrings, openSidebar, closeSidebar, toggleTheme };
+  window.openConnect = openConnect;
+
+  return {
+    init,
+    switchLang,
+    t,
+    applyPageStrings,
+    openSidebar,
+    closeSidebar,
+    toggleTheme,
+    openConnect,
+    closeConnect,
+    refreshConnectModal,
+    isConnectOpen
+  };
 })();

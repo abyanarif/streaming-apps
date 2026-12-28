@@ -47,11 +47,6 @@ function cp(url) {
   }
 }
 function copyUrl() { cp(baseUrl + '/'); }
-let currentPhoneUrl = '';
-function copyPhoneUrl() {
-  if (currentPhoneUrl) cp(currentPhoneUrl);
-  else toast('Aktifkan akses LAN dulu untuk menyalin URL HP.');
-}
 
 /* ── MODAL HELPERS (using <dialog>) ───────────────────── */
 function openModal(id) {
@@ -104,18 +99,14 @@ if (window.kskElectron && window.kskElectron.onShortcutTriggered && !window._glo
       }).catch(err => console.error(err));
       toast('Shortcut Triggered!');
     } else if (action.type && action.type.startsWith('counter_')) {
-      fetch('/api/counters/' + encodeURIComponent(action.target) + '/value')
-        .then(r => r.json())
-        .then(d => {
-          let cur = parseInt(d.value, 10) || 0;
-          if (action.type === 'counter_inc') cur += 1;
-          else if (action.type === 'counter_dec') cur = Math.max(0, cur - 1);
-          else if (action.type === 'counter_res') cur = 0;
-          fetch('/api/counters/' + encodeURIComponent(action.target) + '/value', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ value: String(cur) })
-          });
-        });
+      const opMap = { counter_inc: 'inc', counter_dec: 'dec', counter_res: 'reset' };
+      const op = opMap[action.type];
+      if (!op) return;
+      fetch('/api/counters/' + encodeURIComponent(action.target) + '/op', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ op })
+      }).catch(err => console.error(err));
     }
   });
 }
@@ -124,6 +115,14 @@ if (window.kskElectron && window.kskElectron.onShortcutTriggered && !window._glo
 socket.on('show-media', () => { setTimeout(loadStats, 400); });
 socket.on('tiktok-status', () => loadTTQuickStatus());
 socket.on('tiktok-settings-updated', () => loadTTQuickStatus());
+socket.on('perf-settings-updated', (s) => {
+  if (s && typeof s === 'object') {
+    const merged = { ...PERF_DEFAULTS, ...s };
+    localStorage.setItem('perf_settings', JSON.stringify(merged));
+    applyPerfToUI(merged);
+    loadTTQuickStatus();
+  }
+});
 socket.on('tiktok-viewers', d => {
   const panel = document.getElementById('tt-quick-panel');
   const el = document.getElementById('tt-quick-viewers');
@@ -174,20 +173,7 @@ async function loadStats() {
 }
 loadStats();
 
-/* ── CONNECT MODAL ────────────────────────────────────── */
-function showConnectState(state) {
-  const map = {
-    loading: 'connect-lan-loading',
-    off: 'connect-lan-off',
-    on: 'connect-lan-on',
-    error: 'connect-lan-error'
-  };
-  Object.entries(map).forEach(([key, id]) => {
-    const el = document.getElementById(id);
-    if (el) el.classList.toggle('hidden', key !== state);
-  });
-}
-
+/* ── CONNECT HELPERS ──────────────────────────────────── */
 async function waitForServerReady(fetcher, retries = 8, delayMs = 250) {
   let lastErr;
   for (let i = 0; i < retries; i++) {
@@ -203,92 +189,11 @@ async function waitForServerReady(fetcher, retries = 8, delayMs = 250) {
   return null;
 }
 
-function renderConnectQR(url) {
-  const target = document.getElementById('qr-target');
-  if (!target) return;
-  target.replaceChildren();
-  try {
-    if (typeof QRCode === 'undefined') throw new Error('QR library unavailable');
-    new QRCode(target, {
-      text: url, width: 180, height: 180,
-      colorDark: '#000000', colorLight: '#ffffff',
-      correctLevel: QRCode.CorrectLevel.L
-    });
-  } catch {
-    const fallback = document.createElement('div');
-    fallback.style.cssText = 'font-size:12px;color:#333;text-align:center;padding:10px;';
-    fallback.textContent = 'QR tidak tersedia. Salin URL di bawah.';
-    target.appendChild(fallback);
-  }
-}
-
-async function refreshConnectModal() {
-  showConnectState('loading');
-  try {
-    const [ipRes, lanRes] = await Promise.all([
-      fetch('/api/local-ip'),
-      fetch('/api/lan-token')
-    ]);
-    if (!lanRes.ok) throw new Error('HTTP ' + lanRes.status);
-    const ipD = ipRes.ok ? await ipRes.json() : { ip: '127.0.0.1', port: 3000 };
-    const lanD = await lanRes.json();
-    baseUrl = 'http://' + ipD.ip + ':' + ipD.port;
-    const urlDisp = document.getElementById('url-disp');
-    if (urlDisp) urlDisp.textContent = ipD.ip + ':' + ipD.port;
-
-    if (!lanD.enabled || !lanD.token) {
-      currentPhoneUrl = '';
-      showConnectState('off');
-      return;
-    }
-
-    currentPhoneUrl = baseUrl + '/api/lan-auth?token=' + encodeURIComponent(lanD.token) + '&redirect=/deck.html';
-    const phoneDisp = document.getElementById('phone-url-disp');
-    if (phoneDisp) phoneDisp.textContent = currentPhoneUrl;
-    renderConnectQR(currentPhoneUrl);
-    showConnectState('on');
-  } catch (e) {
-    currentPhoneUrl = '';
-    const errEl = document.getElementById('connect-error-msg');
-    if (errEl) errEl.textContent = e.message || 'Tidak dapat menghubungi server lokal.';
-    showConnectState('error');
-  }
-}
-
-async function enableLanFromConnect() {
-  const btn = document.getElementById('connect-enable-lan-btn');
-  if (!btn || btn.disabled) return;
-  btn.disabled = true;
-  btn.classList.add('btn-loading');
-  try {
-    const r = await fetch('/api/lan-access', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ enabled: true })
-    });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    await waitForServerReady(async () => {
-      const lr = await fetch('/api/lan-token');
-      if (!lr.ok) return null;
-      const d = await lr.json();
-      return d.enabled && d.token ? d : null;
-    });
-    await refreshConnectModal();
-    await loadLanState();
-    toast('Akses HP aktif! Scan QR Code dari HP kamu.');
-  } catch (e) {
-    toast('Gagal mengaktifkan akses LAN: ' + (e.message || e));
-  } finally {
-    btn.disabled = false;
-    btn.classList.remove('btn-loading');
-  }
-}
-
-function openConnect() {
-  openModal('connect-modal');
-  refreshConnectModal();
-}
-function closeConnect() { closeModal('connect-modal'); }
+window.addEventListener('ksk-lan-changed', () => loadLanState());
+document.getElementById('dash-connect-card')?.addEventListener('click', (e) => {
+  e.preventDefault();
+  if (typeof KSK !== 'undefined' && KSK.openConnect) KSK.openConnect();
+});
 
 /* ── KD COUNTER ───────────────────────────────────────── */
 async function loadKDCounters() {
@@ -438,11 +343,15 @@ async function loadLanState() {
 
 async function toggleLanAccess(enabled) {
   try {
-    await fetch('/api/lan-access', {
+    const r = await fetch('/api/lan-access', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ enabled })
     });
+    const resData = await r.json().catch(() => ({}));
+    if (!r.ok || resData.ok === false) {
+      throw new Error(resData.error || 'HTTP ' + r.status);
+    }
     await waitForServerReady(async () => {
       const lr = await fetch('/api/lan-token');
       if (!lr.ok) return null;
@@ -450,9 +359,14 @@ async function toggleLanAccess(enabled) {
       return !!d.enabled === !!enabled ? d : null;
     });
     await loadLanState();
-    const connectModal = document.getElementById('connect-modal');
-    if (connectModal && connectModal.open) await refreshConnectModal();
-  } catch (e) { toast('Gagal mengubah akses LAN: ' + (e.message || e)); }
+    if (typeof KSK !== 'undefined' && KSK.isConnectOpen && KSK.isConnectOpen()) {
+      await KSK.refreshConnectModal();
+    }
+  } catch (e) {
+    const toggle = document.getElementById('lan-toggle');
+    if (toggle) toggle.checked = !enabled;
+    toast('Gagal mengubah akses LAN: ' + (e.message || e));
+  }
 }
 
 function copyLanUrl(type) {
@@ -463,7 +377,9 @@ function copyLanUrl(type) {
 
 async function revokeLanAccess() {
   try {
-    await fetch('/api/lan-revoke', { method: 'POST' });
+    const r = await fetch('/api/lan-revoke', { method: 'POST' });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.ok === false) throw new Error(d.error || 'HTTP ' + r.status);
     toast('Akses dicabut. Perangkat yang terhubung perlu scan ulang.');
     loadLanState();
   } catch (e) { toast('Gagal mencabut akses: ' + (e.message || e)); }
@@ -644,6 +560,8 @@ function openOverlayChat() {
   }
 }
 
+const PERF_DEFAULTS = { tiktok: true, overlay: true, shortcuts: true, thumbs: true };
+
 /* ── TIKTOK QUICK STATUS ──────────────────────────────── */
 function setTTQuickStatusBadge(statusEl, stateClass, label) {
   statusEl.className = 'status ' + stateClass;
@@ -778,7 +696,6 @@ async function quickTTDisconnect() {
 loadTTQuickStatus();
 
 /* ── PERFORMANCE SETTINGS ─────────────────────────────── */
-const PERF_DEFAULTS = { tiktok: true, overlay: true, shortcuts: true, thumbs: true };
 
 function getPerfSettings() {
   try { return JSON.parse(localStorage.getItem('perf_settings')) || PERF_DEFAULTS; }
@@ -801,8 +718,7 @@ function savePerfSettings() {
   updateUIForPerf(s);
 }
 
-function loadPerfUI() {
-  const s = getPerfSettings();
+function applyPerfToUI(s) {
   const el = id => document.getElementById(id);
   if (el('perf-tiktok')) el('perf-tiktok').checked = s.tiktok !== false;
   if (el('perf-overlay')) el('perf-overlay').checked = s.overlay !== false;
@@ -810,6 +726,21 @@ function loadPerfUI() {
   if (el('perf-thumbs')) el('perf-thumbs').checked = s.thumbs !== false;
   updatePerfEstimate(s);
   updateUIForPerf(s);
+}
+
+async function loadPerfUI() {
+  applyPerfToUI(getPerfSettings());
+  try {
+    const r = await fetch('/api/perf-settings');
+    if (!r.ok) return;
+    const serverPerf = await r.json();
+    if (serverPerf && typeof serverPerf === 'object') {
+      const merged = { ...PERF_DEFAULTS, ...serverPerf };
+      localStorage.setItem('perf_settings', JSON.stringify(merged));
+      applyPerfToUI(merged);
+      loadTTQuickStatus();
+    }
+  } catch {}
 }
 
 function updatePerfEstimate(s) {
