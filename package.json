@@ -7,7 +7,7 @@
   "main": "electron/main.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test test/server-security.test.js test/server-network.test.js test/tiktok-viewers.test.js test/r1-shell-connect.test.js test/r2-lan-connect.test.js test/r3-obs-likes.test.js test/r4-member-join.test.js",
+    "test": "node --test test/server-security.test.js test/server-network.test.js test/tiktok-viewers.test.js test/r1-shell-connect.test.js test/r2-lan-connect.test.js test/r3-obs-likes.test.js test/r4-member-join.test.js test/r5-startup.test.js",
     "electron": "electron .",
     "dev": "electron . --dev",
     "build": "electron-builder --win",
@@ -49,6 +49,16 @@
       "!**/test*",
       "!**/spec*"
     ],
+    "extraFiles": [
+      {
+        "from": "THIRD_PARTY_NOTICES.txt",
+        "to": "THIRD_PARTY_NOTICES.txt"
+      },
+      {
+        "from": "node_modules/ffmpeg-static/ffmpeg.exe.LICENSE",
+        "to": "FFMPEG-LICENSE.txt"
+      }
+    ],
     "extraResources": [],
     "win": {
       "target": [
@@ -72,7 +82,8 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Stream Kit AIO",
       "displayLanguageSelector": false,
-      "language": "1057"
+      "language": "1057",
+      "license": "THIRD_PARTY_NOTICES.txt"
     },
     "directories": {
       "output": "dist",

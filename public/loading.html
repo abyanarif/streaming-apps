@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stream Kit AIO</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body {
+  width: 100%;
+  height: 100%;
+  background: #0A0518;
+  color: #F5F1FF;
+  font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  user-select: none;
+}
+.wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+  padding: 24px;
+}
+.spinner {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 3px solid rgba(171, 160, 204, 0.25);
+  border-top-color: #7C3AED;
+  animation: spin 0.9s linear infinite;
+}
+h1 {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.status {
+  font-size: 14px;
+  font-weight: 600;
+  color: #F5F1FF;
+}
+.hint {
+  font-size: 12px;
+  color: #ABA0CC;
+  max-width: 320px;
+  line-height: 1.5;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+    border-color: #7C3AED;
+  }
+}
+</style>
+</head>
+<body>
+  <main class="wrap" role="status" aria-live="polite">
+    <div class="spinner" aria-hidden="true"></div>
+    <h1>Stream Kit AIO</h1>
+    <p class="status">Menyiapkan server lokal...</p>
+    <p class="hint">Aplikasi akan terbuka otomatis begitu server siap.</p>
+  </main>
+</body>
+</html>
