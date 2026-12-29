@@ -4,20 +4,34 @@
 
 > **Tidak perlu install Node.js atau buka terminal.** Download installer `.exe`, klik dua kali, install, langsung pakai.
 
-[![Download v0.0.4](https://img.shields.io/badge/Download-v0.0.4%20(.exe)-2563eb?style=for-the-badge)](https://github.com/abyanarif/streaming-apps/releases/latest)
+[![Download v0.0.5](https://img.shields.io/badge/Download-v0.0.5%20(.exe)-2563eb?style=for-the-badge)](https://github.com/abyanarif/streaming-apps/releases/latest)
 
 ---
 
 ## Download & Install (Untuk Pemula)
 
 1. Buka halaman [**Releases Terbaru**](https://github.com/abyanarif/streaming-apps/releases/latest).
-2. Di bagian **Assets**, klik file installer berakhiran **`.exe`** (contoh: `Stream.Kit.AIO.Setup.0.0.4.exe` atau `Stream-Kit-AIO-Setup-0.0.4.exe`).
+2. Di bagian **Assets**, klik file installer berakhiran **`.exe`** (contoh: `Stream.Kit.AIO.Setup.0.0.5.exe` atau `Stream-Kit-AIO-Setup-0.0.5.exe`).
 3. Klik dua kali file yang sudah diunduh.
    - Jika muncul peringatan **Windows SmartScreen** (*"Windows protected your PC"*), ini normal untuk aplikasi open-source yang belum memakai sertifikat code-signing berbayar. Klik **More info** lalu **Run anyway**.
 4. Ikuti wizard instalasi (**Next → Next → Install**).
 5. Buka **Stream Kit AIO** dari shortcut **Desktop** atau **Start Menu**.
 
-> **Catatan upgrade dari v0.0.2 / v0.0.3:** Tutup aplikasi lama terlebih dahulu (klik kanan ikon di **system tray** pojok kanan bawah → **Keluar**) sebelum menjalankan installer v0.0.4. Seluruh data media dan pengaturanmu di `%APPDATA%\Stream Kit AIO` tetap aman.
+> **Catatan upgrade dari v0.0.2 / v0.0.3 / v0.0.4:** Tutup aplikasi lama terlebih dahulu (klik kanan ikon di **system tray** pojok kanan bawah → **Keluar**) sebelum menjalankan installer v0.0.5. Seluruh data media dan pengaturanmu di `%APPDATA%\Stream Kit AIO` tetap aman.
+
+---
+
+## Yang Baru di v0.0.5
+
+- **Integrasi OBS WebSocket (v5) untuk OBS Studio 28+** — Hubungkan langsung ke OBS Studio dari menu **Settings → OBS WebSocket (v5)** untuk berpindah scene (dengan opsi transisi dan durasi), **Toggle Mute Input**, **Toggle Visibilitas Source**, serta **Simpan Replay Buffer** dari PC maupun HP.
+- **Indikator Active Tally Dua Arah** — Kartu scene yang sedang tayang otomatis menyala dengan badge **LIVE** real-time, tersinkronisasi dua arah saat scene diubah dari Stream Kit AIO maupun langsung dari aplikasi OBS Studio.
+- **Focus Stream Deck Mode (Tampilan Khusus HP / `?focus=1`)** — Saat `deck.html` dibuka dari HP (LAN) atau dengan `?focus=1`, antarmuka otomatis berubah menjadi mode fokus layar penuh tanpa sidebar/topbar desktop:
+  - **Compact Tally Header** menampilkan status koneksi OBS, **Active Scene** live, tombol **Screen Wake Lock** (dengan fallback aman di HTTP LAN non-Secure Context), dan tombol **Fullscreen** (otomatis tersembunyi bila tidak didukung browser seperti iOS Safari).
+  - **Quick OBS Scene Strip** horizontal ramah sentuhan (`min-height: 60px`), highlight **Active Tally**, dan getar ringan (`navigator.vibrate`).
+  - **Grid Responsif & Bottom Tab Bar** otomatis menyesuaikan orientasi **Portrait (3 kolom)** dan **Landscape (5–6 kolom)** lengkap dengan tab virtual **OBS** di jangkauan satu ibu jari.
+- **Hemat RAM & CPU (Zero-Memory Overhead)** — Fitur OBS WebSocket **default mati** di **Performance Mode** sehingga modul `obs-websocket-js` tidak dimuat saat startup. Saat toggle dimatikan atau koneksi diputus, timer auto-reconnect berhenti, seluruh event listener dilepas, koneksi diputus, dan endpoint aksi mengembalikan HTTP `503`.
+- **Keamanan Kredensial & LAN** — Password OBS disimpan terpisah di `obs_ws_settings.json`, tidak ikut masuk backup/restore `.zip`, dan selalu di-mask menjadi `"********"` pada respons `GET`. Klien LAN hanya diizinkan mengakses `GET /api/obs-ws/state` (tanpa kredensial) dan `POST /api/obs-ws/action`, sedangkan konfigurasi admin tetap khusus PC (`loopback-only`).
+- **Kompatibel Keyboard Shortcut & i18n** — Kartu OBS memakai ID `obs:` sehingga dapat dipasang hotkey global maupun lokal tanpa mengubah kontrak shortcut, dilengkapi terjemahan penuh Bahasa Indonesia & Inggris serta suite test otomatis `test/obs-websocket.test.js`.
 
 ---
 
@@ -44,7 +58,9 @@
 | Fitur | Keterangan |
 |---|---|
 | **Custom Deck** | Upload gambar, GIF, video, dan audio; atur animasi, durasi, posisi, ukuran, crop, dan chroma key |
-| **Deck View** | Panel tombol ala Stream Deck untuk memicu meme ke OBS dengan 1 klik |
+| **Deck View** | Panel tombol ala Stream Deck untuk memicu meme dan kontrol OBS dengan 1 klik |
+| **OBS WebSocket (v5)** | Pindah scene OBS, opsi transisi, toggle mute input, toggle source, simpan replay buffer, dan Active Tally real-time dua arah (default mati di Performance Mode) |
+| **Focus Stream Deck Mode** | Tampilan khusus HP layar penuh (otomatis di LAN atau `?focus=1`): Tally Header, Quick Scene Strip, grid 3/5–6 kolom, Bottom Tab Bar, Wake Lock, dan Fullscreen |
 | **Soundboard** | Papan efek suara (SFX) dengan pengelompokan tab dan monitor lokal |
 | **TikTok Live** | Chat overlay (6 tema), gift trigger, follow alert, chat commands (`!command`), panel Likes & Top 10 liker, baris bergabung, dan anti-spam |
 | **Foto Profil Chat (Opsional)** | Toggle terpisah untuk OBS, in-game, dan panel Aktivitas — default mati, hemat RAM |
