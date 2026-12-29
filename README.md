@@ -119,6 +119,16 @@ npm run build   # Build installer Windows (.exe) ke folder dist/
 
 ---
 
+## Feedback, Saran & Lapor Bug
+
+Punya ide fitur baru, masukan, atau menemukan bug? Kirim langsung lewat formulir berikut:
+
+- [**Kirim Feedback, Saran & Laporan Bug**](https://tally.so/r/Z9lNKa)
+
+*(Tombol ini juga tersedia langsung di sidebar, footer Dashboard, dan menu Tentang di dalam aplikasi.)*
+
+---
+
 ## Credits
 
 Based on [Kurohiko Stream Kit AIO](https://github.com/Kurohiko-id/Kurohiko-Stream-kit-AIO) by [Kurohiko](https://github.com/Kurohiko-id).

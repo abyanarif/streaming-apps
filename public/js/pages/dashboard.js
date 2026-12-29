@@ -785,8 +785,9 @@ loadPerfUI();
 function openAbout() { openModal('about-modal'); }
 function closeAbout() { closeModal('about-modal'); }
 
-/* ── FEEDBACK (stub) ──────────────────────────────────── */
-function openFeedback() {}
+/* ── FEEDBACK ─────────────────────────────────────────── */
+const FEEDBACK_URL = 'https://tally.so/r/Z9lNKa';
+function openFeedback() { window.open(FEEDBACK_URL, '_blank', 'noopener,noreferrer'); }
 function closeFeedback() {}
 
 /* ── INIT ─────────────────────────────────────────────── */

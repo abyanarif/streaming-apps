@@ -54,6 +54,7 @@ const KSK = (() => {
 
   const LANG_KEY = 'ksk_lang';
   const THEME_KEY = 'ksk_theme';
+  const FEEDBACK_URL = 'https://tally.so/r/Z9lNKa';
 
   // ── Page config ───────────────────────────────────────────────────
   const PAGES = [
@@ -274,6 +275,12 @@ const KSK = (() => {
       <span class="ksk-tooltip">${t('nav_kd_counter')}</span>
     </a>`;
 
+    const feedbackItem = `<a href="${FEEDBACK_URL}" target="_blank" rel="noopener noreferrer" class="ksk-nav-item" id="ksk-nav-feedback" aria-label="${t('shell_feedback')}">
+      <span class="ksk-nav-icon">${I.msgCircle}</span>
+      <span class="ksk-nav-label">${t('shell_feedback')}</span>
+      <span class="ksk-tooltip">${t('shell_feedback')}</span>
+    </a>`;
+
     const aboutHref = _activePage === 'dashboard' ? '#' : '/?about=1';
     const aboutAction = _activePage === 'dashboard' ? ' data-action="openAbout"' : '';
     const aboutItem = `<a href="${aboutHref}" class="ksk-nav-item"${aboutAction} role="button" aria-label="${t('shell_about')}">
@@ -306,6 +313,7 @@ const KSK = (() => {
         ${kdItem}
       </nav>
       <div class="ksk-sidebar-footer">
+        ${feedbackItem}
         ${aboutItem}
         <div class="ksk-footer-label">${I.globe} ${t('nav_language')}</div>
         <div class="ksk-lang-switcher">${langBtns}</div>
