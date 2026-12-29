@@ -266,7 +266,7 @@ const KSK = (() => {
         </a>`
       : '';
 
-    const kdHref = _activePage === 'dashboard' ? '#' : '/';
+    const kdHref = _activePage === 'dashboard' ? '#' : '/?kd=1';
     const kdAction = _activePage === 'dashboard' ? ' data-action="openKDSetup"' : '';
     const kdItem = `<a href="${kdHref}" class="ksk-nav-item"${kdAction} role="button" aria-label="${t('nav_kd_counter')}">
       <span class="ksk-nav-icon">${I.gamepad}</span>
@@ -274,7 +274,7 @@ const KSK = (() => {
       <span class="ksk-tooltip">${t('nav_kd_counter')}</span>
     </a>`;
 
-    const aboutHref = _activePage === 'dashboard' ? '#' : '/';
+    const aboutHref = _activePage === 'dashboard' ? '#' : '/?about=1';
     const aboutAction = _activePage === 'dashboard' ? ' data-action="openAbout"' : '';
     const aboutItem = `<a href="${aboutHref}" class="ksk-nav-item"${aboutAction} role="button" aria-label="${t('shell_about')}">
       <span class="ksk-nav-icon">${I.info}</span>

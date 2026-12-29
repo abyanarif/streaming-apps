@@ -791,7 +791,14 @@ function closeFeedback() {}
 
 /* ── INIT ─────────────────────────────────────────────── */
 KSK.init('dashboard');
-if (new URLSearchParams(location.search).get('settings') === '1') {
+const _dashParams = new URLSearchParams(location.search);
+if (_dashParams.get('settings') === '1') {
   openSettings();
+  history.replaceState(null, '', '/');
+} else if (_dashParams.get('kd') === '1') {
+  openKDSetup();
+  history.replaceState(null, '', '/');
+} else if (_dashParams.get('about') === '1') {
+  openAbout();
   history.replaceState(null, '', '/');
 }
