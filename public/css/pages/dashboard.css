@@ -698,3 +698,114 @@
 /* Backup status visibility toggle */
 #backup-status { display: none; }
 #backup-status.visible { display: block; }
+
+/* ── OBS WEBSOCKET (v5) SETTINGS ────────────────────────── */
+
+.obs-ws-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  margin-bottom: var(--s-2);
+  flex-wrap: wrap;
+}
+.obs-ws-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px var(--s-3);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+  background: var(--surface-1);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.obs-ws-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex-shrink: 0;
+}
+.obs-ws-badge[data-state="connected"] {
+  border-color: color-mix(in srgb, var(--success) 45%, transparent);
+  background: color-mix(in srgb, var(--success) 10%, transparent);
+  color: var(--success);
+}
+.obs-ws-badge[data-state="connected"] .obs-ws-dot { background: var(--success); }
+.obs-ws-badge[data-state="connecting"],
+.obs-ws-badge[data-state="reconnecting"] {
+  border-color: color-mix(in srgb, var(--warning) 45%, transparent);
+  background: color-mix(in srgb, var(--warning) 10%, transparent);
+  color: var(--warning);
+}
+.obs-ws-badge[data-state="connecting"] .obs-ws-dot,
+.obs-ws-badge[data-state="reconnecting"] .obs-ws-dot { background: var(--warning); }
+.obs-ws-badge[data-state="error"] {
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--danger);
+}
+.obs-ws-badge[data-state="error"] .obs-ws-dot { background: var(--danger); }
+
+.obs-ws-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--surface-1);
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  margin-bottom: var(--s-3);
+}
+.obs-ws-notice .icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--accent-text);
+}
+
+.obs-ws-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.obs-ws-form.is-disabled {
+  opacity: .72;
+}
+.obs-ws-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 108px;
+  gap: var(--s-2);
+}
+@media (max-width: 420px) {
+  .obs-ws-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.obs-ws-pw-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.obs-ws-pw-row .btn-compact {
+  height: 40px;
+  min-width: 40px;
+  padding: 0 var(--s-2);
+}
+.obs-ws-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  flex-wrap: wrap;
+}
+.obs-ws-actions .btn {
+  flex: 1;
+  min-width: 120px;
+}

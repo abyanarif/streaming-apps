@@ -44,9 +44,20 @@ function toast(msg) {
   setTimeout(() => { t.remove(); }, 3000);
 }
 
-/* ── LAN MODE ────────────────────────────────────────────── */
+/* ── LAN & FOCUS STREAM DECK MODE ────────────────────────── */
 const _isLan = !['localhost','127.0.0.1','[::1]'].includes(location.hostname);
+const _isFocusParam = new URLSearchParams(location.search).get('focus') === '1';
+const _isFocusMode = _isLan || _isFocusParam;
 if (_isLan) document.body.classList.add('lan-mode');
+if (_isFocusMode) document.body.classList.add('focus-deck-mode');
+
+function vibrateTap() {
+  try {
+    if (_isFocusMode && typeof navigator.vibrate === 'function') navigator.vibrate(20);
+  } catch {}
+}
+
+let _obsActionPending = false;
 
 /* ── SOCKET ──────────────────────────────────────────────── */
 const socket = io();
@@ -82,7 +93,214 @@ let scMode = false;
 let settings = defSettings();
 let settingsSaveTimer = null;
 function defSettings() {
-  return { cols: 4, rows: 4, hideAll: false, hideMobileUI: false, showShortcuts: false, tabs: [], counterColors: {}, shortcuts: {}, counterShortcuts: {}, counterDecShortcuts: {}, counterResShortcuts: {}, tabShortcuts: {} };
+  return { cols: 4, rows: 4, hideAll: false, hideMobileUI: false, showShortcuts: false, tabs: [], obsCards: {}, counterColors: {}, shortcuts: {}, counterShortcuts: {}, counterDecShortcuts: {}, counterResShortcuts: {}, tabShortcuts: {} };
+}
+
+/* ── OBS WEBSOCKET STATE ─────────────────────────────────── */
+let obsStatus = { enabled: false, connected: false, connecting: false, reconnecting: false, reason: 'disabled', error: null };
+let obsState = { enabled: false, connected: false, connecting: false, currentScene: null, scenes: [], inputs: [], transitions: [] };
+const obsSourceState = {};
+const OBS_CARD_ICONS = ['layers', 'monitor', 'video', 'mic', 'volume-2', 'eye', 'rotate-ccw', 'zap'];
+let editingObsCardId = null;
+let obsModalKind = 'obs-scene';
+let obsModalIcon = 'layers';
+
+function isObsCardId(id) {
+  return typeof id === 'string' && id.startsWith('obs:');
+}
+function tDeck(key, fallback) {
+  if (typeof KSK !== 'undefined' && typeof KSK.t === 'function') {
+    const val = KSK.t(key);
+    if (val && val !== key) return val;
+  }
+  return fallback;
+}
+function getObsCardMap() {
+  return (settings && settings.obsCards && typeof settings.obsCards === 'object') ? settings.obsCards : {};
+}
+function getDeckItemLabel(id) {
+  if (isObsCardId(id)) {
+    const c = getObsCardMap()[id];
+    return (c && (c.label || c.sceneName || c.inputName || c.actionType)) || id;
+  }
+  const f = files.find(x => x.name === id);
+  return f ? getLabel(f) : id;
+}
+function updateObsToolbarUI() {
+  const pill = document.getElementById('dk-obs-pill');
+  const pillTxt = document.getElementById('dk-obs-pill-text');
+  const addBtn = document.getElementById('add-obs-card-btn');
+  const showObs = !_isLan && obsState.enabled === true;
+
+  if (pill) {
+    pill.classList.toggle('hidden', !showObs);
+    let state = 'offline';
+    let label = 'OBS Offline';
+    if (obsState.connected) {
+      state = 'connected';
+      label = obsState.currentScene ? `OBS: ${obsState.currentScene}` : 'OBS Connected';
+    } else if (obsStatus.connecting || obsStatus.reconnecting || obsState.connecting) {
+      state = 'connecting';
+      label = 'OBS...';
+    }
+    pill.setAttribute('data-state', state);
+    if (pillTxt) pillTxt.textContent = label;
+  }
+  if (addBtn) {
+    addBtn.classList.toggle('hidden', !(showObs && editMode));
+  }
+  updateFocusHeaderUI();
+  renderFocusObsStrip();
+  if (curTab === '__obs__' && !obsState.enabled) {
+    const tabs = settings.tabs || [];
+    curTab = settings.hideAll ? (tabs[0]?.id || 'all') : 'all';
+    renderTabs();
+  } else {
+    renderBottomTabs();
+  }
+}
+
+function updateFocusHeaderUI() {
+  if (!_isFocusMode) return;
+  const tally = document.getElementById('dk-focus-tally');
+  const livePill = document.getElementById('dk-focus-live-pill');
+  const sceneEl = document.getElementById('dk-focus-scene');
+  if (!tally || !sceneEl) return;
+
+  let state = 'offline';
+  let text = tDeck('deck_focus_offline', 'OBS Offline');
+  let showLive = false;
+
+  if (!obsState.enabled) {
+    state = 'disabled';
+    text = 'Deck Fokus';
+  } else if (obsState.connected) {
+    state = 'connected';
+    if (obsState.currentScene) {
+      showLive = true;
+      text = obsState.currentScene;
+    } else {
+      text = tDeck('obs_ws_status_connected', 'Tersambung');
+    }
+  } else if (obsStatus.connecting || obsStatus.reconnecting || obsState.connecting) {
+    state = 'connecting';
+    text = tDeck('obs_ws_status_connecting', 'Menyambungkan…');
+  }
+
+  tally.setAttribute('data-state', state);
+  if (livePill) livePill.classList.toggle('hidden', !showLive);
+  sceneEl.textContent = text;
+}
+
+function renderFocusObsStrip() {
+  const strip = document.getElementById('dk-obs-strip');
+  if (!strip) return;
+  const scenes = Array.isArray(obsState.scenes) ? obsState.scenes : [];
+  const shouldShow = _isFocusMode && obsState.enabled === true && obsState.connected === true && scenes.length > 0;
+  strip.classList.toggle('hidden', !shouldShow);
+  if (!shouldShow) {
+    strip.innerHTML = '';
+    return;
+  }
+  strip.innerHTML = scenes.map(s => {
+    const isLive = obsState.currentScene === s.name;
+    const nm = escAttr(s.name);
+    return `<button type="button" class="dk-scene-pill${isLive ? ' is-live' : ''}" data-obs-scene="${nm}" aria-pressed="${isLive}">
+      <span class="dk-scene-pill-dot" aria-hidden="true"></span>
+      <span class="dk-scene-pill-name">${escHtml(s.name)}</span>
+    </button>`;
+  }).join('');
+}
+
+async function executeObsAction(payload, feedbackEl = null, lockDoubleTap = false) {
+  if (!obsState.enabled) {
+    toast(tDeck('obs_ws_disabled_notice', 'OBS WebSocket dimatikan di Performance Mode.'));
+    return false;
+  }
+  if (!obsState.connected) {
+    toast(tDeck('obs_ws_err_not_connected', 'OBS belum tersambung.'));
+    return false;
+  }
+  if (lockDoubleTap && _obsActionPending) return false;
+  if (lockDoubleTap) {
+    _obsActionPending = true;
+    setTimeout(() => { _obsActionPending = false; }, 150);
+  }
+
+  try {
+    const r = await fetch('/api/obs-ws/action', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.ok === false) {
+      toast(d.error || tDeck('obs_ws_err_not_connected', 'Perintah OBS gagal dijalankan.'));
+      return false;
+    }
+    if (payload.type === 'toggle-source') {
+      obsSourceState[`${payload.sceneName}::${payload.sceneItemId}`] = payload.enabled;
+      render();
+    } else if (payload.type === 'save-replay') {
+      toast(tDeck('obs_card_replay_saved', 'Replay berhasil disimpan.'));
+      if (feedbackEl) {
+        feedbackEl.classList.add('obs-flash-ok');
+        setTimeout(() => feedbackEl.classList.remove('obs-flash-ok'), 1200);
+      }
+    }
+    return true;
+  } catch {
+    toast(tDeck('obs_ws_err_not_connected', 'OBS belum tersambung.'));
+    return false;
+  }
+}
+
+async function loadObsState() {
+  try {
+    const r = await fetch('/api/obs-ws/state');
+    if (!r.ok) return;
+    const d = await r.json();
+    if (d && typeof d === 'object') {
+      obsState = { ...obsState, ...d };
+      obsStatus = { ...obsStatus, enabled: d.enabled === true, connected: d.connected === true, connecting: d.connecting === true };
+      updateObsToolbarUI();
+      render();
+    }
+  } catch {}
+}
+async function triggerObsCard(cardId) {
+  if (!obsState.enabled) {
+    toast('OBS WebSocket dimatikan di Performance Mode.');
+    return;
+  }
+  if (!obsState.connected) {
+    toast('OBS belum tersambung.');
+    return;
+  }
+  const card = getObsCardMap()[cardId];
+  if (!card) {
+    toast('Kartu OBS tidak ditemukan.');
+    return;
+  }
+  let payload = null;
+  if (card.kind === 'obs-scene') {
+    payload = { type: 'switch-scene', sceneName: card.sceneName };
+    if (card.transitionName) payload.transitionName = card.transitionName;
+    if (Number.isInteger(card.transitionDuration)) payload.transitionDuration = card.transitionDuration;
+  } else if (card.kind === 'obs-action') {
+    if (card.actionType === 'toggle-mute') {
+      payload = { type: 'toggle-mute', inputName: card.inputName };
+    } else if (card.actionType === 'toggle-source') {
+      const key = `${card.sceneName}::${card.sceneItemId}`;
+      const nextEnabled = obsSourceState[key] === undefined ? false : !obsSourceState[key];
+      payload = { type: 'toggle-source', sceneName: card.sceneName, sceneItemId: card.sceneItemId, enabled: nextEnabled };
+    } else if (card.actionType === 'save-replay') {
+      payload = { type: 'save-replay' };
+    }
+  }
+  if (!payload) return;
+  const el = document.querySelector(`.dk-obs-card[data-nm="${CSS.escape(cardId)}"]`);
+  await executeObsAction(payload, el, payload.type === 'switch-scene');
 }
 async function loadSettingsFromServer() {
   try {
@@ -135,6 +353,30 @@ function renderTabs() {
   });
   html += `<div class="dk-tab-add" onclick="openNewTab()" title="New tab">${icon('plus')}</div>`;
   bar.innerHTML = html;
+  renderBottomTabs();
+}
+function renderBottomTabs() {
+  const nav = document.getElementById('dk-bottom-tabs');
+  if (!nav) return;
+  if (!_isFocusMode) {
+    nav.innerHTML = '';
+    return;
+  }
+  const tabs = settings.tabs || [];
+  let html = '';
+  if (!settings.hideAll) {
+    const active = curTab === 'all';
+    html += `<button type="button" role="tab" aria-selected="${active}" class="dk-bottom-tab${active ? ' is-active' : ''}" data-tid="all">All</button>`;
+  }
+  tabs.forEach(t => {
+    const active = curTab === t.id;
+    html += `<button type="button" role="tab" aria-selected="${active}" class="dk-bottom-tab${active ? ' is-active' : ''}" data-tid="${escAttr(t.id)}">${escHtml(t.name)}</button>`;
+  });
+  if (obsState.enabled === true) {
+    const active = curTab === '__obs__';
+    html += `<button type="button" role="tab" aria-selected="${active}" class="dk-bottom-tab${active ? ' is-active' : ''}" data-tid="__obs__">${icon('layers')}<span>${escHtml(tDeck('deck_focus_obs_tab', 'OBS'))}</span></button>`;
+  }
+  nav.innerHTML = html;
 }
 function switchTab(id) { curTab = id; renderTabs(); render(); updateCounterDisplay(); }
 
@@ -151,6 +393,7 @@ function toggleEditMode() {
   if (bar) bar.classList.toggle('visible', editMode);
   const gwrap = document.querySelector('.dk-gwrap');
   if (gwrap) gwrap.style.paddingBottom = (editMode || scMode) ? '56px' : '';
+  updateObsToolbarUI();
   renderTabs(); render();
 }
 function exitEditorMode() { if (editMode) toggleEditMode(); }
@@ -172,14 +415,136 @@ function toggleShortcutMode() {
 }
 
 /* ── GRID RENDER ─────────────────────────────────────────── */
+function renderObsCardHTML(card) {
+  const id = escAttr(card.id);
+  const label = escHtml(card.label || card.sceneName || card.inputName || card.actionType || 'OBS');
+  const sc = (settings.shortcuts || {})[card.id];
+  const scText = sc ? escHtml(formatShortcut(sc)) : '';
+  const offline = !obsState.enabled || !obsState.connected;
+
+  let cls = 'dk-card dk-obs-card';
+  let badge = '';
+  let sub = '';
+  let iconName = OBS_CARD_ICONS.includes(card.icon) ? card.icon : 'layers';
+
+  if (card.kind === 'obs-scene') {
+    const isLive = obsState.connected && obsState.currentScene === card.sceneName;
+    if (isLive) {
+      cls += ' obs-tally-live';
+      badge = 'LIVE';
+    }
+    sub = card.sceneName || 'Scene';
+  } else if (card.kind === 'obs-action') {
+    if (card.actionType === 'toggle-mute') {
+      const inp = (obsState.inputs || []).find(x => x.name === card.inputName);
+      if (inp && inp.muted) {
+        cls += ' obs-muted';
+        badge = 'MUTED';
+        iconName = iconName === 'volume-2' ? 'volume-x' : 'mic-off';
+      } else if (inp) {
+        cls += ' obs-unmuted';
+        badge = 'ON';
+      }
+      sub = card.inputName || 'Mute';
+    } else if (card.actionType === 'toggle-source') {
+      const key = `${card.sceneName}::${card.sceneItemId}`;
+      if (obsSourceState[key] === false) {
+        cls += ' obs-src-hidden';
+        badge = 'OFF';
+        iconName = 'eye-off';
+      }
+      sub = `${card.sceneName || ''} #${card.sceneItemId ?? ''}`.trim();
+    } else if (card.actionType === 'save-replay') {
+      iconName = OBS_CARD_ICONS.includes(card.icon) ? card.icon : 'rotate-ccw';
+      sub = 'Replay Buffer';
+    }
+  }
+  if (offline) cls += ' obs-offline';
+
+  return `<div class="${cls}" data-nm="${id}" data-obs-card="1" draggable="${editMode ? 'true' : 'false'}" title="${escAttr(sub || label)}">
+    <div class="dk-drag-handle" title="Drag to reorder">${icon('grip-vertical')}</div>
+    <button type="button" class="dk-obs-edit-btn" data-edit-obs="${id}" title="Edit kartu OBS" aria-label="Edit kartu OBS">${icon('settings')}</button>
+    <div class="dk-sc-handle" title="Set Shortcut">${icon('keyboard')}</div>
+    ${badge ? `<div class="dk-obs-tally-badge">${badge}</div>` : ''}
+    <div class="dk-obs-card-icon">${icon(iconName)}</div>
+    <div class="dk-obs-card-title">${label}</div>
+    <div class="dk-obs-card-sub">${escHtml(sub)}</div>
+    <div class="dk-sc-badge">${scText}</div>
+  </div>`;
+}
+
+function getAllDeckEntries() {
+  const obsMap = getObsCardMap();
+  const entries = [
+    ...files.map(f => ({ id: f.name, kind: 'media', file: f })),
+    ...Object.values(obsMap).filter(Boolean).map(c => ({ id: c.id, kind: 'obs', card: c })),
+  ];
+  return entries;
+}
+
+function renderVirtualObsTab(g) {
+  if (!obsState.enabled) {
+    g.innerHTML = `<div class="dk-empty">${icon('layers')}<br>OBS WebSocket dimatikan di Performance Mode.</div>`;
+    return;
+  }
+  if (!obsState.connected) {
+    g.innerHTML = `<div class="dk-empty">${icon('wifi-off')}<br>OBS belum tersambung.<br>Sambungkan OBS dari aplikasi di PC.</div>`;
+    return;
+  }
+  const scenes = Array.isArray(obsState.scenes) ? obsState.scenes : [];
+  const inputs = Array.isArray(obsState.inputs) ? obsState.inputs : [];
+  let html = '';
+
+  html += `<div class="dk-obs-sec-hdr">${icon('layers')}<span>${escHtml(tDeck('deck_focus_scenes_title', 'Scenes'))}</span></div>`;
+  if (!scenes.length) {
+    html += `<div class="dk-empty">Belum ada scene di OBS.</div>`;
+  } else {
+    html += scenes.map(s => {
+      const isLive = obsState.currentScene === s.name;
+      return `<button type="button" class="dk-obs-tile${isLive ? ' obs-tally-live' : ''}" data-obs-scene="${escAttr(s.name)}" aria-pressed="${isLive}">
+        ${isLive ? `<span class="dk-obs-tally-badge">${escHtml(tDeck('deck_focus_live_badge', 'LIVE'))}</span>` : ''}
+        <div class="dk-obs-card-icon">${icon('layers')}</div>
+        <div class="dk-obs-card-title">${escHtml(s.name)}</div>
+        <div class="dk-obs-card-sub">${isLive ? escHtml(tDeck('deck_focus_live_badge', 'LIVE')) : escHtml(tDeck('obs_card_kind_scene', 'Scene'))}</div>
+      </button>`;
+    }).join('');
+  }
+
+  html += `<div class="dk-obs-sec-hdr">${icon('zap')}<span>${escHtml(tDeck('deck_focus_actions_title', 'Aksi cepat'))}</span></div>`;
+  html += inputs.map(inp => {
+    const muted = inp.muted === true;
+    return `<button type="button" class="dk-obs-tile${muted ? ' obs-muted' : ' obs-unmuted'}" data-obs-mute="${escAttr(inp.name)}" aria-pressed="${muted}">
+      <span class="dk-obs-tally-badge">${muted ? 'MUTED' : 'ON'}</span>
+      <div class="dk-obs-card-icon">${icon(muted ? 'mic-off' : 'mic')}</div>
+      <div class="dk-obs-card-title">${escHtml(inp.name)}</div>
+      <div class="dk-obs-card-sub">${muted ? 'Mute' : 'Aktif'}</div>
+    </button>`;
+  }).join('');
+  html += `<button type="button" class="dk-obs-tile" data-obs-replay="1">
+    <div class="dk-obs-card-icon">${icon('rotate-ccw')}</div>
+    <div class="dk-obs-card-title">Save Replay</div>
+    <div class="dk-obs-card-sub">Replay Buffer</div>
+  </button>`;
+
+  g.innerHTML = html;
+}
+
 function render() {
   applyGridSize();
+  const g = document.getElementById('grid');
+  if (curTab === '__obs__') {
+    g.classList.remove('edit-mode');
+    renderVirtualObsTab(g);
+    return;
+  }
   const q = document.getElementById('srch').value.toLowerCase();
-  let fs = [...files];
+  const allEntries = getAllDeckEntries();
+  let list = [...allEntries];
+
   if (curTab === 'all' && settings.globalOrder && settings.globalOrder.length) {
-    fs.sort((a, b) => {
-      const ai = settings.globalOrder.indexOf(a.name);
-      const bi = settings.globalOrder.indexOf(b.name);
+    list.sort((a, b) => {
+      const ai = settings.globalOrder.indexOf(a.id);
+      const bi = settings.globalOrder.indexOf(b.id);
       if (ai < 0 && bi < 0) return 0;
       if (ai < 0) return 1;
       if (bi < 0) return -1;
@@ -189,18 +554,26 @@ function render() {
   if (curTab !== 'all') {
     const tab = (settings.tabs || []).find(t => t.id === curTab);
     if (tab) {
-      fs = tab.items.map(name => fs.find(f => f.name === name)).filter(Boolean);
-    } else { fs = []; }
+      list = (tab.items || []).map(id => allEntries.find(e => e.id === id)).filter(Boolean);
+    } else { list = []; }
   }
-  if (q) fs = fs.filter(f => getLabel(f).toLowerCase().includes(q) || f.name.toLowerCase().includes(q));
+  if (q) {
+    list = list.filter(e => {
+      const lbl = e.kind === 'obs'
+        ? `${e.card.label || ''} ${e.card.sceneName || ''} ${e.card.inputName || ''}`
+        : `${getLabel(e.file)} ${e.file.name}`;
+      return lbl.toLowerCase().includes(q);
+    });
+  }
 
-  const g = document.getElementById('grid');
-  if (!fs.length) {
+  if (!list.length) {
     g.innerHTML = `<div class="dk-empty">${icon('layout-grid')}<br>No memes here.<br>Add some to this tab!</div>`;
     return;
   }
 
-  g.innerHTML = fs.map(f => {
+  g.innerHTML = list.map(entry => {
+    if (entry.kind === 'obs') return renderObsCardHTML(entry.card);
+    const f = entry.file;
     const nm = escAttr(f.name);
     const label = escHtml(getLabel(f));
     const isAct = f.name === active, hasCfg = !!f.settings;
@@ -236,8 +609,14 @@ function render() {
 }
 
 function applyGridSize() {
+  const g = document.getElementById('grid');
+  if (!g) return;
+  if (_isFocusMode) {
+    g.style.gridTemplateColumns = '';
+    return;
+  }
   const cols = settings.cols || 4;
-  document.getElementById('grid').style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+  g.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
 }
 
 /* ── DRAG & DROP ─────────────────────────────────────────── */
@@ -274,16 +653,22 @@ function dropOn(e, targetName) {
     tab.items = [...currentOrder.filter(n => tabSet.has(n)), ...currentOrder.filter(n => !tabSet.has(n))];
     saveSettings();
   } else {
-    const si = files.findIndex(f => f.name === dragSrcName), ti = files.findIndex(f => f.name === targetName);
+    const currentOrder = Array.from(document.querySelectorAll('.dk-card[data-nm]')).map(c => c.dataset.nm);
+    const si = currentOrder.indexOf(dragSrcName), ti = currentOrder.indexOf(targetName);
     if (si < 0 || ti < 0) { dragSrcName = null; return; }
-    const [moved] = files.splice(si, 1); files.splice(ti, 0, moved);
-    settings.globalOrder = files.map(f => f.name); saveSettings();
+    currentOrder.splice(si, 1); currentOrder.splice(ti, 0, dragSrcName);
+    const rest = getAllDeckEntries().map(e => e.id).filter(id => !currentOrder.includes(id));
+    settings.globalOrder = [...currentOrder, ...rest];
+    saveSettings();
   }
   dragSrcName = null; lastSig = ''; render();
 }
 
 /* ── TRIGGER ─────────────────────────────────────────────── */
 async function trigger(name) {
+  if (isObsCardId(name)) {
+    return triggerObsCard(name);
+  }
   const f = files.find(x => x.name === name); if (!f) return;
   active = name;
   document.querySelectorAll('.dk-card').forEach(c => c.classList.toggle('act', c.dataset.nm === active));
@@ -451,7 +836,7 @@ function onTabNameInput() {
 }
 function renderMemeSel(selected) {
   const g = document.getElementById('meme-sel-grid');
-  g.innerHTML = files.map(f => {
+  const mediaHtml = files.map(f => {
     const nm = f.name;
     const label = escHtml(getLabel(f));
     const t = getType(nm);
@@ -469,6 +854,17 @@ function renderMemeSel(selected) {
       <div class="dk-sel-card-lbl">${label}</div>
     </div>`;
   }).join('');
+  const obsHtml = Object.values(getObsCardMap()).filter(Boolean).map(c => {
+    const isSel = selected.includes(c.id);
+    const lbl = escHtml(c.label || c.sceneName || c.inputName || c.actionType || 'OBS');
+    const ic = OBS_CARD_ICONS.includes(c.icon) ? c.icon : 'layers';
+    return `<div class="dk-sel-card${isSel ? ' on' : ''}" data-nm="${escAttr(c.id)}">
+      <div class="dk-saudio">${icon(ic)}<small>${lbl}</small></div>
+      <div class="dk-sel-check">${icon('check')}</div>
+      <div class="dk-sel-card-lbl">${lbl}</div>
+    </div>`;
+  }).join('');
+  g.innerHTML = obsHtml + mediaHtml;
 }
 function toggleSel(el) { el.classList.toggle('on'); }
 function saveTab() {
@@ -508,13 +904,20 @@ async function loadCounters() {
   try { const r = await fetch('/api/counters'); counters = await r.json(); } catch { counters = []; }
 }
 function getTabCounters(tabId) {
-  if (tabId === 'all') return [];
+  if (tabId === 'all' || tabId === '__obs__') return [];
   const tab = (settings.tabs || []).find(t => t.id === tabId);
   if (!tab) return [];
   const list = tab.counters || (tab.counter ? [tab.counter] : []);
   return list.map(fn => counters.find(c => c.filename === fn)).filter(Boolean);
 }
 function getTabCounter(tabId) { return getTabCounters(tabId)[0] || null; }
+
+function getFocusCols() {
+  const isLandscape = window.innerWidth > window.innerHeight;
+  if (isLandscape && window.innerWidth >= 780) return 6;
+  if (isLandscape && window.innerWidth >= 560) return 5;
+  return 3;
+}
 
 function updateCounterDisplay() {
   const counterList = getTabCounters(curTab);
@@ -523,7 +926,7 @@ function updateCounterDisplay() {
   if (!counterList.length) { wrap.style.display = 'none'; wrap.innerHTML = ''; return; }
   wrap.style.display = 'flex';
 
-  const cols = settings.cols || 4;
+  const cols = _isFocusMode ? getFocusCols() : (settings.cols || 4);
   const gwrap = document.querySelector('.dk-gwrap');
   const gwrapW = gwrap ? gwrap.clientWidth : 0;
   const gapPx = 7;
@@ -716,7 +1119,7 @@ function openShortcutModal(context, target) {
     else _scKeyType = 'alpha';
   }
   let label = target || context;
-  if (context === 'card') label = getLabel(files.find(x => x.name === target)) || target;
+  if (context === 'card') label = getDeckItemLabel(target);
   if (context.startsWith('counter')) {
     const act = context.split('_')[1];
     const cName = target ? target.replace(/\.[^/.]+$/, '') : 'Counter';
@@ -770,7 +1173,7 @@ function checkShortcutInUse(k) {
   const combo = (_scMods.Ctrl ? 'Ctrl+' : '') + (_scMods.Alt ? 'Alt+' : '') + (_scMods.Shift ? 'Shift+' : '') + k;
   const fmt = (sc) => (sc.ctrl ? 'Ctrl+' : '') + (sc.alt ? 'Alt+' : '') + (sc.shift ? 'Shift+' : '') + sc.key;
   for (const [fn, sc] of Object.entries(settings.shortcuts || {})) {
-    if (fn !== _scTarget && fmt(sc) === combo) return getLabel(files.find(f => f.name === fn)) || fn;
+    if (fn !== _scTarget && fmt(sc) === combo) return getDeckItemLabel(fn);
   }
   const cGroups = { inc: settings.counterShortcuts, dec: settings.counterDecShortcuts, res: settings.counterResShortcuts };
   for (const [type, group] of Object.entries(cGroups)) {
@@ -892,7 +1295,7 @@ function clearThumbCache() {
   } catch { toast('Gagal clear cache'); }
 }
 
-/* ── MOBILE / WAKE LOCK ──────────────────────────────────── */
+/* ── MOBILE / WAKE LOCK / FULLSCREEN ─────────────────────── */
 function applyMobileMode() {
   const mob = window.innerWidth <= 640;
   document.querySelectorAll('.desk-only').forEach(el => el.style.display = mob ? 'none' : '');
@@ -900,19 +1303,497 @@ function applyMobileMode() {
 applyMobileMode();
 window.addEventListener('resize', applyMobileMode);
 
-let wakeLock = null;
-async function requestWakeLock() {
-  if (!('wakeLock' in navigator)) return;
-  try { wakeLock = await navigator.wakeLock.request('screen'); } catch {}
+function isWakeLockSupported() {
+  return Boolean(typeof navigator !== 'undefined' && 'wakeLock' in navigator && navigator.wakeLock && typeof navigator.wakeLock.request === 'function');
 }
-requestWakeLock();
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') requestWakeLock(); });
+let wakeLock = null;
+let wakeLockDesired = _isFocusMode;
+let wakeLockUnsupported = !isWakeLockSupported();
+
+function updateWakeLockBtnUI() {
+  const btn = document.getElementById('dk-wakelock-btn');
+  if (!btn) return;
+  const activeLock = Boolean(wakeLock);
+  let state = 'off';
+  let label = tDeck('deck_focus_wake_off', 'Wake Lock mati');
+  if (wakeLockUnsupported) {
+    state = 'unsupported';
+    label = tDeck('deck_focus_wake_unsupported', 'Wake Lock tidak didukung browser ini');
+  } else if (activeLock) {
+    state = 'on';
+    label = tDeck('deck_focus_wake_on', 'Layar tetap nyala');
+  }
+  btn.classList.toggle('is-active', activeLock);
+  btn.setAttribute('data-state', state);
+  btn.setAttribute('aria-pressed', String(activeLock));
+  btn.setAttribute('aria-label', label);
+  btn.title = label;
+}
+
+async function acquireWakeLock(userInitiated = false) {
+  if (!isWakeLockSupported()) {
+    wakeLockUnsupported = true;
+    updateWakeLockBtnUI();
+    if (userInitiated) toast('Wake Lock tidak didukung di browser atau koneksi HTTP ini.');
+    return;
+  }
+  if (wakeLock) {
+    updateWakeLockBtnUI();
+    return;
+  }
+  try {
+    const sentinel = await navigator.wakeLock.request('screen');
+    wakeLock = sentinel;
+    wakeLockUnsupported = false;
+    sentinel.addEventListener('release', () => {
+      if (wakeLock === sentinel) wakeLock = null;
+      updateWakeLockBtnUI();
+    });
+  } catch (err) {
+    wakeLock = null;
+    if (err && err.name === 'SecurityError') {
+      wakeLockUnsupported = true;
+      if (userInitiated) toast('Wake Lock butuh koneksi HTTPS atau localhost.');
+    } else if (userInitiated) {
+      toast('Tidak bisa mengaktifkan Wake Lock di perangkat ini.');
+    }
+  }
+  updateWakeLockBtnUI();
+}
+
+async function releaseWakeLock() {
+  const current = wakeLock;
+  wakeLock = null;
+  if (current) {
+    try { await current.release(); } catch {}
+  }
+  updateWakeLockBtnUI();
+}
+
+function toggleWakeLock() {
+  vibrateTap();
+  if (wakeLock) {
+    wakeLockDesired = false;
+    releaseWakeLock();
+  } else {
+    wakeLockDesired = true;
+    acquireWakeLock(true);
+  }
+}
+
+updateWakeLockBtnUI();
+if (wakeLockDesired) acquireWakeLock(false);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && wakeLockDesired) acquireWakeLock(false);
+});
+document.getElementById('dk-wakelock-btn')?.addEventListener('click', toggleWakeLock);
+
+function isFullscreenSupported() {
+  return Boolean(document.fullscreenEnabled && document.documentElement && typeof document.documentElement.requestFullscreen === 'function');
+}
+function updateFullscreenBtnUI() {
+  const btn = document.getElementById('dk-fullscreen-btn');
+  if (!btn) return;
+  if (!isFullscreenSupported()) {
+    btn.classList.add('hidden');
+    return;
+  }
+  const isFs = Boolean(document.fullscreenElement);
+  btn.classList.remove('hidden');
+  btn.classList.toggle('is-active', isFs);
+  btn.setAttribute('aria-pressed', String(isFs));
+  const label = isFs ? tDeck('deck_focus_exit_fullscreen', 'Keluar layar penuh') : tDeck('deck_focus_fullscreen', 'Layar penuh');
+  btn.setAttribute('aria-label', label);
+  btn.title = label;
+  btn.innerHTML = icon(isFs ? 'minimize' : 'maximize');
+}
+async function toggleFullscreen() {
+  vibrateTap();
+  if (!isFullscreenSupported()) return;
+  try {
+    if (document.fullscreenElement) {
+      await document.exitFullscreen();
+    } else {
+      await document.documentElement.requestFullscreen();
+    }
+  } catch {}
+  updateFullscreenBtnUI();
+}
+updateFullscreenBtnUI();
+document.addEventListener('fullscreenchange', updateFullscreenBtnUI);
+document.getElementById('dk-fullscreen-btn')?.addEventListener('click', toggleFullscreen);
+
+/* ── OBS CARD MODAL ──────────────────────────────────────── */
+const obsCardModal = document.getElementById('obs-card-modal');
+
+function setObsCardError(msg) {
+  const el = document.getElementById('obs-card-error');
+  if (!el) return;
+  if (msg) {
+    el.textContent = msg;
+    el.classList.remove('hidden');
+  } else {
+    el.textContent = '';
+    el.classList.add('hidden');
+  }
+}
+
+function renderObsIconPicker() {
+  const grid = document.getElementById('obs-card-icon-grid');
+  if (!grid) return;
+  grid.innerHTML = OBS_CARD_ICONS.map(name =>
+    `<button type="button" class="dk-icon-opt${obsModalIcon === name ? ' is-active' : ''}" data-obs-icon="${name}" aria-label="${name}" aria-pressed="${obsModalIcon === name}">${icon(name)}</button>`
+  ).join('');
+}
+
+function populateObsModalOptions(selectedCard) {
+  const scenes = Array.isArray(obsState.scenes) ? obsState.scenes : [];
+  const transitions = Array.isArray(obsState.transitions) ? obsState.transitions : [];
+  const inputs = Array.isArray(obsState.inputs) ? obsState.inputs : [];
+
+  const sceneSel = document.getElementById('obs-card-scene-sel');
+  const sceneMan = document.getElementById('obs-card-scene-manual');
+  if (sceneSel && sceneMan) {
+    if (scenes.length) {
+      sceneSel.classList.remove('hidden');
+      sceneMan.classList.add('hidden');
+      sceneSel.replaceChildren();
+      scenes.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s.name;
+        opt.textContent = s.name;
+        if (selectedCard && selectedCard.sceneName === s.name) opt.selected = true;
+        sceneSel.appendChild(opt);
+      });
+    } else {
+      sceneSel.classList.add('hidden');
+      sceneMan.classList.remove('hidden');
+      sceneMan.value = (selectedCard && selectedCard.sceneName) || '';
+    }
+  }
+
+  const transSel = document.getElementById('obs-card-transition-sel');
+  if (transSel) {
+    transSel.replaceChildren();
+    const defOpt = document.createElement('option');
+    defOpt.value = '';
+    defOpt.textContent = tDeck('obs_card_default_transition', 'Pakai transisi aktif OBS');
+    transSel.appendChild(defOpt);
+    transitions.forEach(name => {
+      const opt = document.createElement('option');
+      opt.value = name;
+      opt.textContent = name;
+      if (selectedCard && selectedCard.transitionName === name) opt.selected = true;
+      transSel.appendChild(opt);
+    });
+  }
+
+  const inpSel = document.getElementById('obs-card-input-sel');
+  const inpMan = document.getElementById('obs-card-input-manual');
+  if (inpSel && inpMan) {
+    if (inputs.length) {
+      inpSel.classList.remove('hidden');
+      inpMan.classList.add('hidden');
+      inpSel.replaceChildren();
+      inputs.forEach(inp => {
+        const opt = document.createElement('option');
+        opt.value = inp.name;
+        opt.textContent = inp.name;
+        if (selectedCard && selectedCard.inputName === inp.name) opt.selected = true;
+        inpSel.appendChild(opt);
+      });
+    } else {
+      inpSel.classList.add('hidden');
+      inpMan.classList.remove('hidden');
+      inpMan.value = (selectedCard && selectedCard.inputName) || '';
+    }
+  }
+
+  const srcSceneSel = document.getElementById('obs-card-src-scene-sel');
+  if (srcSceneSel) {
+    srcSceneSel.replaceChildren();
+    if (!scenes.length) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = obsState.connected ? 'Belum ada scene' : 'OBS belum tersambung';
+      srcSceneSel.appendChild(opt);
+    } else {
+      scenes.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s.name;
+        opt.textContent = s.name;
+        if (selectedCard && selectedCard.sceneName === s.name) opt.selected = true;
+        srcSceneSel.appendChild(opt);
+      });
+    }
+  }
+}
+
+async function loadObsSceneItemsForModal(sceneName, selectedItemId) {
+  const itemSel = document.getElementById('obs-card-src-item-sel');
+  const hint = document.getElementById('obs-card-src-hint');
+  if (!itemSel || !hint) return;
+  itemSel.replaceChildren();
+  if (!sceneName || !obsState.connected) {
+    hint.textContent = obsState.connected ? 'Pilih scene untuk memuat daftar source.' : 'Hubungkan OBS terlebih dahulu untuk memuat daftar source.';
+    return;
+  }
+  hint.textContent = 'Memuat source...';
+  try {
+    const r = await fetch('/api/obs-ws/scene-items?sceneName=' + encodeURIComponent(sceneName));
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.ok === false) {
+      hint.textContent = d.error || 'Gagal memuat daftar source.';
+      return;
+    }
+    const items = Array.isArray(d.items) ? d.items : [];
+    if (!items.length) {
+      hint.textContent = 'Tidak ada source di scene ini.';
+      return;
+    }
+    items.forEach(it => {
+      const opt = document.createElement('option');
+      opt.value = String(it.sceneItemId);
+      opt.textContent = `${it.sourceName} (#${it.sceneItemId})`;
+      if (selectedItemId !== undefined && Number(selectedItemId) === Number(it.sceneItemId)) opt.selected = true;
+      itemSel.appendChild(opt);
+      obsSourceState[`${sceneName}::${it.sceneItemId}`] = Boolean(it.enabled);
+    });
+    hint.textContent = `${items.length} source ditemukan.`;
+  } catch {
+    hint.textContent = 'Gagal memuat daftar source.';
+  }
+}
+
+function updateObsModalVisibility() {
+  const sceneFields = document.getElementById('obs-card-scene-fields');
+  const actionFields = document.getElementById('obs-card-action-fields');
+  const actionType = document.getElementById('obs-card-action-type')?.value || 'toggle-mute';
+  const muteFields = document.getElementById('obs-card-mute-fields');
+  const srcFields = document.getElementById('obs-card-source-fields');
+
+  document.querySelectorAll('#obs-card-modal [data-obs-kind]').forEach(btn => {
+    const active = btn.dataset.obsKind === obsModalKind;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-selected', String(active));
+  });
+  if (sceneFields) sceneFields.classList.toggle('hidden', obsModalKind !== 'obs-scene');
+  if (actionFields) actionFields.classList.toggle('hidden', obsModalKind !== 'obs-action');
+  if (muteFields) muteFields.classList.toggle('hidden', actionType !== 'toggle-mute');
+  if (srcFields) srcFields.classList.toggle('hidden', actionType !== 'toggle-source');
+}
+
+function openObsCardModal(cardId = null) {
+  if (!obsCardModal) return;
+  editingObsCardId = cardId;
+  const existing = cardId ? getObsCardMap()[cardId] : null;
+  obsModalKind = existing ? existing.kind : 'obs-scene';
+  obsModalIcon = (existing && OBS_CARD_ICONS.includes(existing.icon)) ? existing.icon : (obsModalKind === 'obs-scene' ? 'layers' : 'mic');
+
+  const titleEl = document.getElementById('obs-card-modal-title');
+  if (titleEl) titleEl.textContent = existing ? tDeck('obs_card_modal_title_edit', 'Edit Kartu OBS') : tDeck('obs_card_modal_title_new', 'Tambah Kartu OBS');
+  const delBtn = document.getElementById('obs-card-delete-btn');
+  if (delBtn) delBtn.classList.toggle('hidden', !existing);
+
+  const labelEl = document.getElementById('obs-card-label');
+  if (labelEl) labelEl.value = existing ? (existing.label || '') : '';
+  const durEl = document.getElementById('obs-card-duration-inp');
+  if (durEl) durEl.value = existing && existing.transitionDuration ? String(existing.transitionDuration) : '';
+  const actEl = document.getElementById('obs-card-action-type');
+  if (actEl) actEl.value = (existing && existing.actionType) || 'toggle-mute';
+
+  setObsCardError('');
+  populateObsModalOptions(existing);
+  renderObsIconPicker();
+  updateObsModalVisibility();
+  obsCardModal.showModal();
+
+  if (obsModalKind === 'obs-action' && actEl && actEl.value === 'toggle-source') {
+    const srcScene = document.getElementById('obs-card-src-scene-sel')?.value || '';
+    loadObsSceneItemsForModal(srcScene, existing ? existing.sceneItemId : undefined);
+  }
+}
+
+function closeObsCardModal() {
+  if (obsCardModal && obsCardModal.open) obsCardModal.close();
+  editingObsCardId = null;
+}
+
+function saveObsCardFromModal() {
+  const labelRaw = (document.getElementById('obs-card-label')?.value || '').trim();
+  const id = editingObsCardId || `obs:${obsModalKind === 'obs-scene' ? 'scene' : 'act'}_${Date.now()}`;
+  let card = null;
+
+  if (obsModalKind === 'obs-scene') {
+    const sceneSel = document.getElementById('obs-card-scene-sel');
+    const sceneMan = document.getElementById('obs-card-scene-manual');
+    const sceneName = (sceneSel && !sceneSel.classList.contains('hidden') ? sceneSel.value : sceneMan?.value || '').trim();
+    if (!sceneName) {
+      setObsCardError('Pilih atau ketik nama scene OBS.');
+      return;
+    }
+    card = {
+      id,
+      kind: 'obs-scene',
+      label: (labelRaw || sceneName).slice(0, 60),
+      sceneName,
+      icon: obsModalIcon,
+    };
+    const tr = (document.getElementById('obs-card-transition-sel')?.value || '').trim();
+    if (tr) card.transitionName = tr;
+    const durRaw = (document.getElementById('obs-card-duration-inp')?.value || '').trim();
+    if (durRaw !== '') {
+      const dur = Number(durRaw);
+      if (!Number.isInteger(dur) || dur < 50 || dur > 20000) {
+        setObsCardError('Durasi transisi harus antara 50 dan 20000 ms.');
+        return;
+      }
+      card.transitionDuration = dur;
+    }
+  } else {
+    const actionType = document.getElementById('obs-card-action-type')?.value || 'toggle-mute';
+    card = {
+      id,
+      kind: 'obs-action',
+      label: (labelRaw || (actionType === 'save-replay' ? 'Save Replay' : actionType)).slice(0, 60),
+      actionType,
+      icon: obsModalIcon,
+    };
+    if (actionType === 'toggle-mute') {
+      const inpSel = document.getElementById('obs-card-input-sel');
+      const inpMan = document.getElementById('obs-card-input-manual');
+      const inputName = (inpSel && !inpSel.classList.contains('hidden') ? inpSel.value : inpMan?.value || '').trim();
+      if (!inputName) {
+        setObsCardError('Pilih atau ketik nama input audio OBS.');
+        return;
+      }
+      card.inputName = inputName;
+      if (!labelRaw) card.label = `Mute ${inputName}`.slice(0, 60);
+    } else if (actionType === 'toggle-source') {
+      const sceneName = (document.getElementById('obs-card-src-scene-sel')?.value || '').trim();
+      const rawItemId = document.getElementById('obs-card-src-item-sel')?.value;
+      const sceneItemId = rawItemId !== undefined && rawItemId !== '' ? Number(rawItemId) : NaN;
+      if (!sceneName || !Number.isInteger(sceneItemId) || sceneItemId < 0) {
+        setObsCardError('Pilih scene dan source terlebih dahulu.');
+        return;
+      }
+      card.sceneName = sceneName;
+      card.sceneItemId = sceneItemId;
+    }
+  }
+
+  if (!settings.obsCards || typeof settings.obsCards !== 'object') settings.obsCards = {};
+  settings.obsCards[id] = card;
+
+  if (!editingObsCardId) {
+    if (curTab !== 'all') {
+      const tab = (settings.tabs || []).find(t => t.id === curTab);
+      if (tab && !tab.items.includes(id)) tab.items.push(id);
+    }
+    if (Array.isArray(settings.globalOrder) && !settings.globalOrder.includes(id)) {
+      settings.globalOrder.unshift(id);
+    }
+  }
+
+  saveSettings();
+  closeObsCardModal();
+  render();
+  toast(editingObsCardId ? 'Kartu OBS diperbarui.' : 'Kartu OBS ditambahkan.');
+}
+
+function deleteObsCardFromModal() {
+  if (!editingObsCardId) return;
+  const card = getObsCardMap()[editingObsCardId];
+  const name = (card && card.label) || editingObsCardId;
+  if (!confirm(`Hapus kartu OBS "${name}"?`)) return;
+  const id = editingObsCardId;
+  if (settings.obsCards) delete settings.obsCards[id];
+  if (settings.shortcuts) delete settings.shortcuts[id];
+  if (Array.isArray(settings.globalOrder)) settings.globalOrder = settings.globalOrder.filter(x => x !== id);
+  (settings.tabs || []).forEach(t => {
+    if (Array.isArray(t.items)) t.items = t.items.filter(x => x !== id);
+  });
+  saveSettings();
+  closeObsCardModal();
+  render();
+  toast('Kartu OBS dihapus.');
+}
+
+document.getElementById('add-obs-card-btn')?.addEventListener('click', () => openObsCardModal(null));
+document.getElementById('obs-card-close-btn')?.addEventListener('click', closeObsCardModal);
+document.getElementById('obs-card-cancel-btn')?.addEventListener('click', closeObsCardModal);
+document.getElementById('obs-card-save-btn')?.addEventListener('click', saveObsCardFromModal);
+document.getElementById('obs-card-delete-btn')?.addEventListener('click', deleteObsCardFromModal);
+obsCardModal?.addEventListener('click', e => { if (e.target === obsCardModal) closeObsCardModal(); });
+document.querySelectorAll('#obs-card-modal [data-obs-kind]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    obsModalKind = btn.dataset.obsKind;
+    obsModalIcon = obsModalKind === 'obs-scene' ? 'layers' : 'mic';
+    renderObsIconPicker();
+    updateObsModalVisibility();
+    if (obsModalKind === 'obs-action' && document.getElementById('obs-card-action-type')?.value === 'toggle-source') {
+      loadObsSceneItemsForModal(document.getElementById('obs-card-src-scene-sel')?.value || '');
+    }
+  });
+});
+document.getElementById('obs-card-action-type')?.addEventListener('change', (e) => {
+  updateObsModalVisibility();
+  if (e.target.value === 'toggle-source') {
+    loadObsSceneItemsForModal(document.getElementById('obs-card-src-scene-sel')?.value || '');
+  }
+});
+document.getElementById('obs-card-src-scene-sel')?.addEventListener('change', (e) => {
+  loadObsSceneItemsForModal(e.target.value);
+});
+document.getElementById('obs-card-icon-grid')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-obs-icon]');
+  if (!btn) return;
+  obsModalIcon = btn.dataset.obsIcon;
+  renderObsIconPicker();
+});
 
 /* ── EVENT DELEGATION ────────────────────────────────────── */
+document.getElementById('dk-obs-strip')?.addEventListener('click', function (e) {
+  const btn = e.target.closest('[data-obs-scene]');
+  if (!btn) return;
+  vibrateTap();
+  executeObsAction({ type: 'switch-scene', sceneName: btn.dataset.obsScene }, btn, true);
+});
+document.getElementById('dk-bottom-tabs')?.addEventListener('click', function (e) {
+  const tab = e.target.closest('[data-tid]');
+  if (!tab) return;
+  vibrateTap();
+  switchTab(tab.dataset.tid);
+});
 document.getElementById('grid').addEventListener('click', function (e) {
+  const sceneBtn = e.target.closest('[data-obs-scene]');
+  if (sceneBtn) {
+    vibrateTap();
+    executeObsAction({ type: 'switch-scene', sceneName: sceneBtn.dataset.obsScene }, sceneBtn, true);
+    return;
+  }
+  const muteBtn = e.target.closest('[data-obs-mute]');
+  if (muteBtn) {
+    vibrateTap();
+    executeObsAction({ type: 'toggle-mute', inputName: muteBtn.dataset.obsMute }, muteBtn, false);
+    return;
+  }
+  const replayBtn = e.target.closest('[data-obs-replay]');
+  if (replayBtn) {
+    vibrateTap();
+    executeObsAction({ type: 'save-replay' }, replayBtn, false);
+    return;
+  }
+  const editObs = e.target.closest('[data-edit-obs]');
+  if (editObs) {
+    e.stopPropagation();
+    openObsCardModal(editObs.dataset.editObs);
+    return;
+  }
   const card = e.target.closest('.dk-card[data-nm]'); if (!card) return;
   if (editMode) return;
   if (scMode) { openShortcutModal('card', card.dataset.nm); return; }
+  vibrateTap();
   trigger(card.dataset.nm);
 });
 document.getElementById('grid').addEventListener('dragstart', e => { const c = e.target.closest('[data-nm]'); if (c) dragStart(e, c.dataset.nm); });
@@ -980,10 +1861,10 @@ document.getElementById('counter-btn-wrap').addEventListener('touchcancel', e =>
   if (btn) counterHoldCancel(parseInt(btn.dataset.idx));
 });
 
-/* Long-press to open settings (mobile clean mode) */
+/* Long-press to open settings (mobile clean mode, disabled in Focus Mode) */
 let _lpTimer = null;
 document.querySelector('.dk-gwrap').addEventListener('touchstart', (e) => {
-  if (!settings.hideMobileUI) return;
+  if (_isFocusMode || !settings.hideMobileUI) return;
   if (e.target.closest('.dk-card') || e.target.closest('.dk-counter-btn')) return;
   _lpTimer = setTimeout(() => { openSettings(); }, 3000);
 }, { passive: true });
@@ -995,6 +1876,7 @@ document.querySelector('.dk-gwrap').addEventListener('touchmove', () => { clearT
   await loadSettingsFromServer();
   applyGridSize(); applyMobileClean(); applyShortcutVisibility();
   await loadCounters();
+  await loadObsState();
   loadFiles();
   requestAnimationFrame(() => { requestAnimationFrame(() => updateCounterDisplay()); });
   setInterval(loadFiles, 4000);
@@ -1011,8 +1893,48 @@ document.querySelector('.dk-gwrap').addEventListener('touchmove', () => { clearT
   socket.on('deck-settings-updated', (data) => {
     const wasTab = curTab;
     settings = { ...defSettings(), ...data };
-    if (!settings.tabs.find(t => t.id === wasTab)) curTab = settings.hideAll ? (settings.tabs[0]?.id || 'all') : 'all';
+    const keepVirtualObs = wasTab === '__obs__' && obsState.enabled === true;
+    if (!keepVirtualObs && !settings.tabs.find(t => t.id === wasTab)) {
+      curTab = settings.hideAll ? (settings.tabs[0]?.id || 'all') : 'all';
+    }
     renderTabs(); render(); applyMobileClean(); updateCounterDisplay();
+  });
+
+  socket.on('obs-ws-status', (data) => {
+    if (data && typeof data === 'object') {
+      obsStatus = { ...obsStatus, ...data };
+      obsState.enabled = data.enabled === true;
+      obsState.connected = data.connected === true;
+      obsState.connecting = data.connecting === true;
+      updateObsToolbarUI();
+      render();
+    }
+  });
+
+  socket.on('obs-ws-state', (data) => {
+    if (data && typeof data === 'object') {
+      obsState = { ...obsState, ...data };
+      obsStatus.enabled = data.enabled === true;
+      obsStatus.connected = data.connected === true;
+      obsStatus.connecting = data.connecting === true;
+      updateObsToolbarUI();
+      render();
+    }
+  });
+
+  socket.on('perf-settings-updated', (s) => {
+    if (s && typeof s === 'object') {
+      obsState.enabled = s.obsWebsocket === true;
+      obsStatus.enabled = s.obsWebsocket === true;
+      if (!obsState.enabled) {
+        obsState.connected = false;
+        obsState.currentScene = null;
+        obsState.scenes = [];
+        obsState.inputs = [];
+      }
+      updateObsToolbarUI();
+      render();
+    }
   });
 })();
 
@@ -1027,6 +1949,14 @@ document.addEventListener('DOMContentLoaded', () => {
       else if (action.type === 'tab') switchTab(action.target);
     });
   }
+});
+
+window.addEventListener('ksk-lang-changed', () => {
+  updateObsToolbarUI();
+  updateWakeLockBtnUI();
+  updateFullscreenBtnUI();
+  renderTabs();
+  render();
 });
 
 KSK.init('deck');

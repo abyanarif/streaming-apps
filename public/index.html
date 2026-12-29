@@ -237,6 +237,13 @@
           </div>
           <label class="toggle"><input type="checkbox" id="perf-thumbs" checked onchange="savePerfSettings()"><span class="toggle-track"></span></label>
         </div>
+        <div class="perf-row">
+          <div>
+            <div class="perf-label" data-i18n="perf_obs_ws_label">OBS WebSocket (v5)</div>
+            <div class="perf-hint" data-i18n="perf_obs_ws_hint">Sinkronisasi scene &amp; tally OBS (~15MB saat aktif)</div>
+          </div>
+          <label class="toggle"><input type="checkbox" id="perf-obs-ws"><span class="toggle-track"></span></label>
+        </div>
       </div>
       <div class="perf-estimate">
         <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#zap"/></svg>
@@ -246,6 +253,62 @@
         </div>
       </div>
       <div class="text-xs text-muted mt-sm"><svg class="icon" style="width:12px;height:12px;vertical-align:-2px;" aria-hidden="true"><use href="/icons/sprite.svg#alert-triangle"/></svg> Perubahan berlaku setelah restart app.</div>
+    </div>
+
+    <!-- OBS WebSocket (v5) -->
+    <div class="setting-section" id="obs-ws-settings-section">
+      <div class="obs-ws-head">
+        <div class="setting-title" style="margin-bottom:0;"><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#layers"/></svg> <span data-i18n="obs_ws_title">OBS WebSocket (v5)</span></div>
+        <span id="obs-ws-status-badge" class="obs-ws-badge" data-state="disabled" aria-live="polite">
+          <span class="obs-ws-dot"></span>
+          <span id="obs-ws-status-text" data-i18n="obs_ws_status_disabled">Dimatikan</span>
+        </span>
+      </div>
+      <div class="setting-desc" data-i18n="obs_ws_desc">Hubungkan Stream Kit AIO ke OBS Studio (28+) untuk berpindah scene dan melihat status live secara real-time.</div>
+      <div id="obs-ws-disabled-notice" class="obs-ws-notice hidden" role="status">
+        <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#info"/></svg>
+        <span data-i18n="obs_ws_disabled_notice">OBS WebSocket sedang dimatikan. Aktifkan toggle OBS WebSocket di Performance Mode untuk menghubungkan.</span>
+      </div>
+      <form id="obs-ws-form" class="obs-ws-form" novalidate>
+        <div class="obs-ws-grid">
+          <div class="input-group">
+            <label class="input-label" for="obs-ws-host" data-i18n="obs_ws_host_label">Host</label>
+            <input type="text" id="obs-ws-host" class="input font-mono" value="127.0.0.1" placeholder="127.0.0.1" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="input-group">
+            <label class="input-label" for="obs-ws-port" data-i18n="obs_ws_port_label">Port</label>
+            <input type="number" id="obs-ws-port" class="input font-mono" min="1" max="65535" value="4455" placeholder="4455">
+          </div>
+        </div>
+        <div class="input-group">
+          <label class="input-label" for="obs-ws-password" data-i18n="obs_ws_password_label">Password</label>
+          <div class="obs-ws-pw-row">
+            <input type="password" id="obs-ws-password" class="input font-mono flex-1" placeholder="" autocomplete="new-password">
+            <button type="button" class="btn btn-secondary btn-compact" id="obs-ws-pw-toggle" aria-label="Tampilkan password" aria-pressed="false">
+              <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#eye"/></svg>
+            </button>
+          </div>
+          <div class="input-hint" data-i18n="obs_ws_password_hint">Kosongkan jika autentikasi WebSocket dimatikan di OBS.</div>
+        </div>
+        <div class="perf-row">
+          <div>
+            <div class="perf-label" data-i18n="obs_ws_autoconnect_label">Otomatis sambungkan saat aplikasi dibuka</div>
+          </div>
+          <label class="toggle"><input type="checkbox" id="obs-ws-autoconnect"><span class="toggle-track"></span></label>
+        </div>
+        <div id="obs-ws-error" class="input-error-msg hidden" role="alert"></div>
+        <div class="obs-ws-actions">
+          <button type="submit" class="btn btn-secondary btn-compact" id="obs-ws-save-btn">
+            <span class="btn-label" data-i18n="obs_ws_save_btn">Simpan pengaturan</span>
+          </button>
+          <button type="button" class="btn btn-primary btn-compact" id="obs-ws-connect-btn">
+            <span class="btn-label" data-i18n="obs_ws_connect_btn">Sambungkan</span>
+          </button>
+          <button type="button" class="btn btn-danger btn-compact hidden" id="obs-ws-disconnect-btn">
+            <span class="btn-label" data-i18n="obs_ws_disconnect_btn">Putuskan</span>
+          </button>
+        </div>
+      </form>
     </div>
 
     <!-- LAN Access -->

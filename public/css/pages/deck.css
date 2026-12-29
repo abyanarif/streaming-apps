@@ -474,7 +474,598 @@ body.lan-mode a[href="/"],
 body.lan-mode a[href="/customdeck.html"],
 body.lan-mode #edit-mode-btn,
 body.lan-mode #sc-mode-btn,
-body.lan-mode #settings-btn { display: none !important; }
+body.lan-mode #settings-btn,
+body.lan-mode #dk-obs-pill,
+body.lan-mode #add-obs-card-btn { display: none !important; }
+
+/* ── OBS STATUS PILL (TOOLBAR) ──────────────────────────── */
+.dk-obs-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 var(--s-3);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  max-width: 220px;
+  flex-shrink: 0;
+  transition: border-color 120ms var(--ease), color 120ms var(--ease), background-color 120ms var(--ease);
+}
+.dk-obs-pill:hover {
+  border-color: var(--accent-text);
+  color: var(--text);
+}
+.dk-obs-pill span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dk-obs-pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex-shrink: 0;
+}
+.dk-obs-pill[data-state="connected"] {
+  border-color: color-mix(in srgb, var(--live) 50%, transparent);
+  background: color-mix(in srgb, var(--live) 10%, var(--surface-2));
+  color: var(--text);
+}
+.dk-obs-pill[data-state="connected"] .dk-obs-pill-dot { background: var(--live); }
+.dk-obs-pill[data-state="connecting"] {
+  border-color: color-mix(in srgb, var(--warning) 45%, transparent);
+  color: var(--warning);
+}
+.dk-obs-pill[data-state="connecting"] .dk-obs-pill-dot { background: var(--warning); }
+
+/* ── OBS DECK CARDS & ACTIVE TALLY ──────────────────────── */
+.dk-obs-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--s-3) var(--s-2);
+  gap: var(--s-2);
+  text-align: center;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.dk-obs-card:hover {
+  border-color: var(--line-control);
+}
+.dk-obs-card-icon {
+  width: 28px;
+  height: 28px;
+  color: var(--accent-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.dk-obs-card-icon .icon {
+  width: 24px;
+  height: 24px;
+}
+.dk-obs-card-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.25;
+  max-width: 100%;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+.dk-obs-card-sub {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dk-obs-tally-badge {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  padding: 2px 6px;
+  border-radius: var(--r-pill);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  line-height: 1.2;
+  background: var(--surface-3);
+  color: var(--text-muted);
+  display: none;
+  pointer-events: none;
+}
+
+/* Active Tally (only for active obs-scene) */
+.dk-obs-card.obs-tally-live {
+  border: 2px solid var(--live);
+  background: color-mix(in srgb, var(--live) 14%, var(--surface-2));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--live) 35%, transparent);
+}
+.dk-obs-card.obs-tally-live .dk-obs-card-icon {
+  color: var(--live);
+}
+.dk-obs-card.obs-tally-live .dk-obs-tally-badge {
+  display: inline-flex;
+  background: var(--live);
+  color: var(--on-live);
+}
+
+/* Mute / unmute & source state */
+.dk-obs-card.obs-muted {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 14%, var(--surface-2));
+}
+.dk-obs-card.obs-muted .dk-obs-card-icon { color: var(--danger); }
+.dk-obs-card.obs-muted .dk-obs-tally-badge {
+  display: inline-flex;
+  background: var(--danger);
+  color: var(--on-primary);
+}
+.dk-obs-card.obs-unmuted .dk-obs-tally-badge {
+  display: inline-flex;
+  background: color-mix(in srgb, var(--success) 18%, var(--surface-1));
+  color: var(--success);
+}
+.dk-obs-card.obs-src-hidden {
+  border-color: color-mix(in srgb, var(--warning) 60%, transparent);
+}
+.dk-obs-card.obs-src-hidden .dk-obs-card-icon { color: var(--warning); }
+.dk-obs-card.obs-src-hidden .dk-obs-tally-badge {
+  display: inline-flex;
+  background: color-mix(in srgb, var(--warning) 20%, var(--surface-1));
+  color: var(--warning);
+}
+.dk-obs-card.obs-offline {
+  opacity: .55;
+  border-style: dashed;
+  border-color: var(--line-control);
+}
+.dk-obs-card.obs-flash-ok {
+  border-color: var(--success);
+  background: color-mix(in srgb, var(--success) 16%, var(--surface-2));
+}
+.dk-obs-card.show-shortcuts .dk-obs-card-sub { display: none; }
+.show-shortcuts .dk-obs-card .dk-obs-card-sub { display: none; }
+
+.dk-obs-edit-btn {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-1);
+  color: var(--text);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 3;
+}
+.dk-obs-edit-btn .icon { width: 14px; height: 14px; }
+.dk-obs-edit-btn:hover {
+  border-color: var(--accent-text);
+  color: var(--accent-text);
+}
+.edit-mode .dk-obs-card .dk-obs-edit-btn { display: flex; }
+
+/* ── OBS CARD MODAL ─────────────────────────────────────── */
+#obs-card-modal { width: min(440px, calc(100vw - var(--s-6))); }
+.dk-obs-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.dk-obs-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.dk-obs-two-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 112px;
+  gap: var(--s-2);
+}
+.dk-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-1);
+  padding: var(--s-1);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+.dk-seg-btn {
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font: 600 13px/20px var(--font);
+  cursor: pointer;
+  transition: background-color 120ms var(--ease), color 120ms var(--ease), border-color 120ms var(--ease);
+}
+.dk-seg-btn:hover { color: var(--text); }
+.dk-seg-btn.is-active {
+  background: var(--surface-3);
+  border-color: var(--line-control);
+  color: var(--accent-text);
+}
+.dk-icon-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--s-2);
+}
+.dk-icon-opt {
+  height: 40px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 120ms var(--ease), color 120ms var(--ease), background-color 120ms var(--ease);
+}
+.dk-icon-opt .icon { width: 18px; height: 18px; }
+.dk-icon-opt:hover {
+  border-color: var(--line-control);
+  color: var(--text);
+}
+.dk-icon-opt.is-active {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 14%, var(--surface-2));
+  color: var(--accent-text);
+}
+.dk-obs-modal-footer {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.hidden { display: none !important; }
+
+/* ── FOCUS STREAM DECK MODE (LAN / ?focus=1) ────────────── */
+.dk-focus-header,
+.dk-obs-strip,
+.dk-bottom-tabs {
+  display: none;
+}
+
+body.focus-deck-mode .dk-bar,
+body.focus-deck-mode .dk-tabs,
+body.focus-deck-mode .dk-tab-add,
+body.focus-deck-mode .dk-sc-badge,
+body.focus-deck-mode #editor-bar,
+body.focus-deck-mode #shortcut-bar {
+  display: none !important;
+}
+
+body.focus-deck-mode .dk-main {
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+/* Compact Tally Header */
+body.focus-deck-mode .dk-focus-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  min-height: 48px;
+  padding: calc(var(--s-1) + env(safe-area-inset-top)) var(--s-3) var(--s-1);
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+.dk-focus-tally {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+  flex: 1;
+}
+.dk-focus-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex-shrink: 0;
+}
+.dk-focus-tally[data-state="connected"] .dk-focus-dot { background: var(--success); }
+.dk-focus-tally[data-state="connecting"] .dk-focus-dot { background: var(--warning); }
+.dk-focus-live-pill {
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+  background: var(--live);
+  color: var(--on-live);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  flex-shrink: 0;
+}
+.dk-focus-scene {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dk-focus-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  flex-shrink: 0;
+}
+.dk-focus-icon-btn {
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 120ms var(--ease), border-color 120ms var(--ease), color 120ms var(--ease);
+}
+.dk-focus-icon-btn .icon { width: 18px; height: 18px; }
+.dk-focus-icon-btn:hover {
+  border-color: var(--line-control);
+  color: var(--text);
+}
+.dk-focus-icon-btn.is-active {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 16%, var(--surface-2));
+  color: var(--accent-text);
+}
+.dk-focus-icon-btn[data-state="unsupported"] {
+  opacity: .45;
+}
+
+/* Quick OBS Scene Strip */
+body.focus-deck-mode .dk-obs-strip {
+  display: flex;
+  align-items: stretch;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  flex-shrink: 0;
+}
+body.focus-deck-mode .dk-obs-strip::-webkit-scrollbar { display: none; }
+body.focus-deck-mode .dk-obs-strip.hidden { display: none !important; }
+
+.dk-scene-pill {
+  min-height: 60px;
+  min-width: 112px;
+  max-width: 180px;
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  font: 700 13px/1.25 var(--font);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
+  scroll-snap-align: start;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 120ms var(--ease), background-color 120ms var(--ease), border-color 120ms var(--ease);
+}
+.dk-scene-pill:active { transform: scale(.96); }
+.dk-scene-pill.is-live {
+  background: var(--live);
+  color: var(--on-live);
+  border-color: var(--live);
+}
+.dk-scene-pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex-shrink: 0;
+}
+.dk-scene-pill.is-live .dk-scene-pill-dot {
+  background: var(--on-live);
+}
+.dk-scene-pill-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Responsive Grid in Focus Mode */
+body.focus-deck-mode .dk-gwrap {
+  padding: var(--s-2);
+  -webkit-overflow-scrolling: touch;
+}
+body.focus-deck-mode .dk-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-2);
+}
+body.focus-deck-mode .dk-card {
+  min-height: 60px;
+  border-radius: var(--r-md);
+  touch-action: manipulation;
+}
+body.focus-deck-mode .dk-card:hover {
+  transform: none;
+}
+
+/* Virtual OBS Tab Tiles */
+.dk-obs-sec-hdr {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  padding: var(--s-1) var(--s-1) 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.dk-obs-sec-hdr .icon { width: 14px; height: 14px; }
+.dk-obs-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-2);
+  min-height: 60px;
+  aspect-ratio: 1;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: var(--font);
+  cursor: pointer;
+  touch-action: manipulation;
+  text-align: center;
+  transition: transform 120ms var(--ease), border-color 120ms var(--ease), background-color 120ms var(--ease);
+}
+.dk-obs-tile:active { transform: scale(.96); }
+.dk-obs-tile.obs-tally-live {
+  background: var(--live);
+  color: var(--on-live);
+  border-color: var(--live);
+}
+.dk-obs-tile.obs-tally-live .dk-obs-card-icon,
+.dk-obs-tile.obs-tally-live .dk-obs-card-title,
+.dk-obs-tile.obs-tally-live .dk-obs-card-sub {
+  color: var(--on-live);
+}
+.dk-obs-tile.obs-tally-live .dk-obs-tally-badge {
+  display: inline-flex;
+  background: var(--on-live);
+  color: var(--live);
+}
+.dk-obs-tile.obs-muted {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 14%, var(--surface-2));
+}
+.dk-obs-tile.obs-muted .dk-obs-card-icon { color: var(--danger); }
+.dk-obs-tile.obs-muted .dk-obs-tally-badge {
+  display: inline-flex;
+  background: var(--danger);
+  color: var(--on-primary);
+}
+.dk-obs-tile.obs-unmuted .dk-obs-tally-badge {
+  display: inline-flex;
+  background: color-mix(in srgb, var(--success) 18%, var(--surface-1));
+  color: var(--success);
+}
+.dk-obs-tile.obs-flash-ok {
+  border-color: var(--success);
+  background: color-mix(in srgb, var(--success) 16%, var(--surface-2));
+}
+
+/* Bottom Tab Bar */
+body.focus-deck-mode .dk-bottom-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: var(--s-1);
+  min-height: 56px;
+  padding: var(--s-1) var(--s-2) calc(var(--s-1) + env(safe-area-inset-bottom));
+  background: var(--surface-1);
+  border-top: 1px solid var(--line);
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex-shrink: 0;
+}
+body.focus-deck-mode .dk-bottom-tabs::-webkit-scrollbar { display: none; }
+
+.dk-bottom-tab {
+  position: relative;
+  flex: 1 0 auto;
+  min-width: 68px;
+  min-height: 44px;
+  padding: 0 var(--s-3);
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font: 600 12px/1 var(--font);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 120ms var(--ease), border-color 120ms var(--ease), color 120ms var(--ease);
+}
+.dk-bottom-tab .icon { width: 15px; height: 15px; flex-shrink: 0; }
+.dk-bottom-tab.is-active {
+  background: var(--surface-2);
+  border-color: var(--line);
+  color: var(--accent-text);
+}
+.dk-bottom-tab.is-active::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: var(--s-2);
+  right: var(--s-2);
+  height: 2px;
+  border-radius: var(--r-pill);
+  background: var(--primary);
+}
+
+/* Landscape Orientations */
+@media (orientation: landscape) and (min-width: 560px) {
+  body.focus-deck-mode .dk-focus-header {
+    min-height: 44px;
+  }
+  body.focus-deck-mode .dk-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  body.focus-deck-mode .dk-bottom-tabs {
+    min-height: 52px;
+  }
+}
+@media (orientation: landscape) and (min-width: 780px) {
+  body.focus-deck-mode .dk-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dk-scene-pill,
+  .dk-obs-tile,
+  .dk-focus-icon-btn,
+  .dk-bottom-tab {
+    transition: none !important;
+  }
+}
 
 /* ── MOBILE ─────────────────────────────────────────────── */
 @media (max-width: 640px) {

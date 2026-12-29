@@ -92,6 +92,10 @@ if (window.kskElectron && window.kskElectron.onShortcutTriggered && !window._glo
   window.kskElectron.onShortcutTriggered((action) => {
     if (action.type === 'card' || typeof action === 'string') {
       const target = typeof action === 'string' ? action : action.target;
+      if (typeof target === 'string' && target.startsWith('obs:')) {
+        triggerObsShortcutCard(target);
+        return;
+      }
       fetch('/trigger', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -115,12 +119,30 @@ if (window.kskElectron && window.kskElectron.onShortcutTriggered && !window._glo
 socket.on('show-media', () => { setTimeout(loadStats, 400); });
 socket.on('tiktok-status', () => loadTTQuickStatus());
 socket.on('tiktok-settings-updated', () => loadTTQuickStatus());
+socket.on('deck-settings-updated', (data) => {
+  if (data && typeof data === 'object' && data.obsCards && typeof data.obsCards === 'object') {
+    _obsCardsCache = data.obsCards;
+  }
+});
+socket.on('obs-ws-status', (st) => {
+  if (st && typeof st === 'object') {
+    _obsWsStatus = st;
+    renderObsWsStatus();
+  }
+});
+socket.on('obs-ws-state', (state) => {
+  if (state && typeof state === 'object') {
+    _obsWsState = state;
+    renderObsWsStatus();
+  }
+});
 socket.on('perf-settings-updated', (s) => {
   if (s && typeof s === 'object') {
     const merged = { ...PERF_DEFAULTS, ...s };
     localStorage.setItem('perf_settings', JSON.stringify(merged));
     applyPerfToUI(merged);
     loadTTQuickStatus();
+    renderObsWsStatus();
   }
 });
 socket.on('tiktok-viewers', d => {
@@ -299,7 +321,11 @@ document.getElementById('kd-list').addEventListener('click', function (e) {
 });
 
 /* ── SETTINGS MODAL ───────────────────────────────────── */
-function openSettings() { openModal('settings-modal'); loadSettingsState(); }
+function openSettings() {
+  openModal('settings-modal');
+  loadSettingsState();
+  loadObsWsSettingsUI();
+}
 function closeSettings() { closeModal('settings-modal'); }
 
 async function loadSettingsState() {
@@ -570,7 +596,290 @@ function openOverlayChat() {
   }
 }
 
-const PERF_DEFAULTS = { tiktok: true, overlay: true, shortcuts: true, thumbs: true };
+const PERF_DEFAULTS = { tiktok: true, overlay: true, shortcuts: true, thumbs: true, obsWebsocket: false };
+
+function tDash(key, fallback) {
+  if (typeof KSK !== 'undefined' && typeof KSK.t === 'function') {
+    const val = KSK.t(key);
+    if (val && val !== key) return val;
+  }
+  return fallback;
+}
+
+/* ── OBS WEBSOCKET SETTINGS & SHORTCUT BRIDGE ─────────── */
+let _obsCardsCache = {};
+let _obsSourceStateCache = {};
+let _obsWsStatus = { enabled: false, connected: false, connecting: false, reconnecting: false, reason: 'disabled', error: null };
+let _obsWsState = { enabled: false, connected: false, currentScene: null, scenes: [], inputs: [], transitions: [] };
+
+async function loadObsCardsCache() {
+  try {
+    const r = await fetch('/api/deck-settings');
+    if (!r.ok) return;
+    const d = await r.json();
+    if (d && d.obsCards && typeof d.obsCards === 'object') {
+      _obsCardsCache = d.obsCards;
+    }
+  } catch {}
+}
+
+async function triggerObsShortcutCard(cardId) {
+  if (getPerfSettings().obsWebsocket !== true) {
+    toast(tDash('obs_ws_disabled_notice', 'OBS WebSocket dimatikan di Performance Mode.'));
+    return;
+  }
+  if (!_obsCardsCache || !_obsCardsCache[cardId]) {
+    await loadObsCardsCache();
+  }
+  const card = _obsCardsCache && _obsCardsCache[cardId];
+  if (!card) {
+    toast('Kartu OBS tidak ditemukan.');
+    return;
+  }
+  let payload = null;
+  if (card.kind === 'obs-scene') {
+    payload = { type: 'switch-scene', sceneName: card.sceneName };
+    if (card.transitionName) payload.transitionName = card.transitionName;
+    if (Number.isInteger(card.transitionDuration)) payload.transitionDuration = card.transitionDuration;
+  } else if (card.kind === 'obs-action') {
+    if (card.actionType === 'toggle-mute') {
+      payload = { type: 'toggle-mute', inputName: card.inputName };
+    } else if (card.actionType === 'toggle-source') {
+      const key = `${card.sceneName}::${card.sceneItemId}`;
+      const nextEnabled = _obsSourceStateCache[key] === undefined ? false : !_obsSourceStateCache[key];
+      payload = { type: 'toggle-source', sceneName: card.sceneName, sceneItemId: card.sceneItemId, enabled: nextEnabled };
+    } else if (card.actionType === 'save-replay') {
+      payload = { type: 'save-replay' };
+    }
+  }
+  if (!payload) return;
+
+  try {
+    const r = await fetch('/api/obs-ws/action', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.ok === false) {
+      toast(d.error || tDash('obs_ws_err_not_connected', 'OBS belum tersambung.'));
+      return;
+    }
+    if (payload.type === 'toggle-source') {
+      _obsSourceStateCache[`${payload.sceneName}::${payload.sceneItemId}`] = payload.enabled;
+    }
+    if (payload.type === 'save-replay') {
+      toast(tDash('obs_card_replay_saved', 'Replay berhasil disimpan.'));
+    } else {
+      toast('OBS: ' + (card.label || payload.type));
+    }
+  } catch {
+    toast(tDash('obs_ws_err_not_connected', 'OBS belum tersambung.'));
+  }
+}
+
+function setObsWsError(msg) {
+  const errEl = document.getElementById('obs-ws-error');
+  if (!errEl) return;
+  if (msg) {
+    errEl.textContent = msg;
+    errEl.classList.remove('hidden');
+  } else {
+    errEl.textContent = '';
+    errEl.classList.add('hidden');
+  }
+}
+
+function renderObsWsStatus() {
+  const perfOn = getPerfSettings().obsWebsocket === true;
+  const badge = document.getElementById('obs-ws-status-badge');
+  const txt = document.getElementById('obs-ws-status-text');
+  const notice = document.getElementById('obs-ws-disabled-notice');
+  const form = document.getElementById('obs-ws-form');
+  const connectBtn = document.getElementById('obs-ws-connect-btn');
+  const disconnectBtn = document.getElementById('obs-ws-disconnect-btn');
+
+  let state = 'offline';
+  let label = tDash('obs_ws_status_offline', 'Belum tersambung');
+  if (!perfOn) {
+    state = 'disabled';
+    label = tDash('obs_ws_status_disabled', 'Dimatikan');
+  } else if (_obsWsStatus.connected) {
+    state = 'connected';
+    const sc = _obsWsState && _obsWsState.currentScene ? ` · ${_obsWsState.currentScene}` : '';
+    label = tDash('obs_ws_status_connected', 'Tersambung') + sc;
+  } else if (_obsWsStatus.connecting) {
+    state = 'connecting';
+    label = tDash('obs_ws_status_connecting', 'Menyambungkan...');
+  } else if (_obsWsStatus.reconnecting) {
+    state = 'reconnecting';
+    label = tDash('obs_ws_status_reconnecting', 'Menyambungkan ulang...');
+  } else if (_obsWsStatus.reason === 'error' && _obsWsStatus.error) {
+    state = 'error';
+    label = tDash('shell_failed', 'Gagal');
+  }
+
+  if (badge && typeof badge.setAttribute === 'function') badge.setAttribute('data-state', state);
+  if (txt) txt.textContent = label;
+  if (notice) notice.classList.toggle('hidden', perfOn);
+  if (form) form.classList.toggle('is-disabled', !perfOn);
+  if (connectBtn) {
+    connectBtn.classList.toggle('hidden', perfOn && _obsWsStatus.connected);
+    connectBtn.disabled = !perfOn || _obsWsStatus.connecting;
+  }
+  if (disconnectBtn) {
+    disconnectBtn.classList.toggle('hidden', !(perfOn && (_obsWsStatus.connected || _obsWsStatus.reconnecting)));
+  }
+  if (perfOn && _obsWsStatus.reason === 'error' && _obsWsStatus.error) {
+    setObsWsError(_obsWsStatus.error);
+  } else if (!perfOn || _obsWsStatus.connected) {
+    setObsWsError('');
+  }
+}
+
+async function loadObsWsSettingsUI() {
+  try {
+    const [cfgRes, stateRes] = await Promise.all([
+      fetch('/api/obs-ws/settings'),
+      fetch('/api/obs-ws/state')
+    ]);
+    if (cfgRes.ok) {
+      const d = await cfgRes.json();
+      const hostEl = document.getElementById('obs-ws-host');
+      const portEl = document.getElementById('obs-ws-port');
+      const pwEl = document.getElementById('obs-ws-password');
+      const autoEl = document.getElementById('obs-ws-autoconnect');
+      if (hostEl && typeof d.host === 'string') hostEl.value = d.host;
+      if (portEl && d.port) portEl.value = String(d.port);
+      if (pwEl && typeof d.password === 'string') pwEl.value = d.password;
+      if (autoEl) autoEl.checked = d.autoConnect === true;
+    }
+    if (stateRes.ok) {
+      const st = await stateRes.json();
+      if (st && typeof st === 'object') {
+        _obsWsState = st;
+        _obsWsStatus = {
+          ..._obsWsStatus,
+          enabled: st.enabled === true,
+          connected: st.connected === true,
+          connecting: st.connecting === true,
+        };
+      }
+    }
+  } catch {}
+  renderObsWsStatus();
+}
+
+async function saveObsWsForm(e) {
+  if (e && typeof e.preventDefault === 'function') e.preventDefault();
+  const hostEl = document.getElementById('obs-ws-host');
+  const portEl = document.getElementById('obs-ws-port');
+  const pwEl = document.getElementById('obs-ws-password');
+  const autoEl = document.getElementById('obs-ws-autoconnect');
+  const saveBtn = document.getElementById('obs-ws-save-btn');
+  if (!hostEl || !portEl) return false;
+
+  const host = String(hostEl.value || '').trim();
+  const port = Number(portEl.value);
+  const password = pwEl ? String(pwEl.value) : '';
+  const autoConnect = Boolean(autoEl && autoEl.checked);
+
+  if (!host) {
+    setObsWsError('Host tidak boleh kosong.');
+    return false;
+  }
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    setObsWsError('Port harus antara 1 dan 65535.');
+    return false;
+  }
+
+  setObsWsError('');
+  if (saveBtn) { saveBtn.disabled = true; saveBtn.classList.add('btn-loading'); }
+  try {
+    const r = await fetch('/api/obs-ws/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: true, host, port, password, autoConnect })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.ok === false) {
+      setObsWsError(d.error || 'Gagal menyimpan pengaturan OBS WebSocket.');
+      return false;
+    }
+    if (pwEl && typeof d.password === 'string') pwEl.value = d.password;
+    toast(tDash('obs_ws_saved_toast', 'Pengaturan OBS WebSocket tersimpan.'));
+    return true;
+  } catch (err) {
+    setObsWsError(err?.message || 'Gagal menyimpan pengaturan OBS WebSocket.');
+    return false;
+  } finally {
+    if (saveBtn) { saveBtn.disabled = false; saveBtn.classList.remove('btn-loading'); }
+  }
+}
+
+async function connectObsWsFromUI() {
+  const btn = document.getElementById('obs-ws-connect-btn');
+  if (!btn || btn.disabled) return;
+  const savedOk = await saveObsWsForm();
+  if (!savedOk) return;
+  btn.disabled = true;
+  btn.classList.add('btn-loading');
+  setObsWsError('');
+  try {
+    const r = await fetch('/api/obs-ws/connect', { method: 'POST' });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.ok === false) {
+      setObsWsError(d.error || tDash('obs_ws_err_connect', 'Gagal terhubung ke OBS. Pastikan WebSocket Server aktif dan password benar.'));
+      return;
+    }
+    if (d.status) _obsWsStatus = d.status;
+    if (d.state) _obsWsState = d.state;
+    renderObsWsStatus();
+    toast(tDash('obs_ws_connected_toast', 'Tersambung ke OBS Studio.'));
+  } catch (err) {
+    setObsWsError(err?.message || tDash('obs_ws_err_connect', 'Gagal terhubung ke OBS. Pastikan WebSocket Server aktif dan password benar.'));
+  } finally {
+    btn.disabled = getPerfSettings().obsWebsocket !== true;
+    btn.classList.remove('btn-loading');
+    renderObsWsStatus();
+  }
+}
+
+async function disconnectObsWsFromUI() {
+  const btn = document.getElementById('obs-ws-disconnect-btn');
+  if (btn) { btn.disabled = true; btn.classList.add('btn-loading'); }
+  try {
+    const r = await fetch('/api/obs-ws/disconnect', { method: 'POST' });
+    const d = await r.json().catch(() => ({}));
+    if (d.status) _obsWsStatus = d.status;
+    toast(tDash('obs_ws_disconnected_toast', 'Koneksi OBS diputus.'));
+  } catch {}
+  finally {
+    if (btn) { btn.disabled = false; btn.classList.remove('btn-loading'); }
+    renderObsWsStatus();
+  }
+}
+
+function toggleObsWsPasswordVisibility() {
+  const pwEl = document.getElementById('obs-ws-password');
+  const btn = document.getElementById('obs-ws-pw-toggle');
+  if (!pwEl || !btn) return;
+  const show = pwEl.type === 'password';
+  pwEl.type = show ? 'text' : 'password';
+  if (typeof btn.setAttribute === 'function') {
+    btn.setAttribute('aria-pressed', String(show));
+    btn.setAttribute('aria-label', show ? 'Sembunyikan password' : 'Tampilkan password');
+  }
+  btn.innerHTML = icon(show ? 'eye-off' : 'eye');
+}
+
+document.getElementById('perf-obs-ws')?.addEventListener?.('change', () => savePerfSettings());
+document.getElementById('obs-ws-form')?.addEventListener?.('submit', saveObsWsForm);
+document.getElementById('obs-ws-connect-btn')?.addEventListener?.('click', connectObsWsFromUI);
+document.getElementById('obs-ws-disconnect-btn')?.addEventListener?.('click', disconnectObsWsFromUI);
+document.getElementById('obs-ws-pw-toggle')?.addEventListener?.('click', toggleObsWsPasswordVisibility);
+
+loadObsCardsCache();
 
 /* ── TIKTOK QUICK STATUS ──────────────────────────────── */
 function setTTQuickStatusBadge(statusEl, stateClass, label) {
@@ -708,16 +1017,23 @@ loadTTQuickStatus();
 /* ── PERFORMANCE SETTINGS ─────────────────────────────── */
 
 function getPerfSettings() {
-  try { return JSON.parse(localStorage.getItem('perf_settings')) || PERF_DEFAULTS; }
-  catch { return PERF_DEFAULTS; }
+  try {
+    const parsed = JSON.parse(localStorage.getItem('perf_settings'));
+    if (!parsed || typeof parsed !== 'object') return { ...PERF_DEFAULTS };
+    return { ...PERF_DEFAULTS, ...parsed, obsWebsocket: parsed.obsWebsocket === true };
+  } catch {
+    return { ...PERF_DEFAULTS };
+  }
 }
 
 function savePerfSettings() {
+  const obsEl = document.getElementById('perf-obs-ws');
   const s = {
     tiktok: document.getElementById('perf-tiktok').checked,
     overlay: document.getElementById('perf-overlay').checked,
     shortcuts: document.getElementById('perf-shortcuts').checked,
     thumbs: document.getElementById('perf-thumbs').checked,
+    obsWebsocket: Boolean(obsEl && obsEl.checked),
   };
   localStorage.setItem('perf_settings', JSON.stringify(s));
   fetch('/api/perf-settings', {
@@ -726,6 +1042,7 @@ function savePerfSettings() {
   }).catch(() => {});
   updatePerfEstimate(s);
   updateUIForPerf(s);
+  renderObsWsStatus();
 }
 
 function applyPerfToUI(s) {
@@ -734,8 +1051,10 @@ function applyPerfToUI(s) {
   if (el('perf-overlay')) el('perf-overlay').checked = s.overlay !== false;
   if (el('perf-shortcuts')) el('perf-shortcuts').checked = s.shortcuts !== false;
   if (el('perf-thumbs')) el('perf-thumbs').checked = s.thumbs !== false;
+  if (el('perf-obs-ws')) el('perf-obs-ws').checked = s.obsWebsocket === true;
   updatePerfEstimate(s);
   updateUIForPerf(s);
+  renderObsWsStatus();
 }
 
 async function loadPerfUI() {
@@ -759,6 +1078,7 @@ function updatePerfEstimate(s) {
   if (s.overlay !== false) ram += 100;
   if (s.shortcuts !== false) ram += 8;
   if (s.thumbs !== false) ram += 15;
+  if (s.obsWebsocket === true) ram += 15;
   const el = document.getElementById('perf-ram');
   if (el) el.textContent = '~' + ram + 'MB';
 }
@@ -795,6 +1115,11 @@ KSK.init('dashboard');
 const _dashParams = new URLSearchParams(location.search);
 if (_dashParams.get('settings') === '1') {
   openSettings();
+  if ((location.hash || '') === '#obs-ws') {
+    setTimeout(() => {
+      document.getElementById('obs-ws-settings-section')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    }, 80);
+  }
   history.replaceState(null, '', '/');
 } else if (_dashParams.get('kd') === '1') {
   openKDSetup();
