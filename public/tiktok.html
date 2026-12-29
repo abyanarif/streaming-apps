@@ -199,6 +199,13 @@
                 </label>
                 <p class="tt-hint" data-i18n="tt_overlay_member_hint">Satu baris tetap di bawah chat (maks 1 update/detik). TikTok bisa tidak mengirim semua join saat ramai, jadi bukan hitungan akurat.</p>
               </div>
+              <div class="tt-overlay-member-opt">
+                <label class="tt-toggle-wrap">
+                  <span class="tt-toggle-lbl" data-i18n="tt_overlay_show_avatar">Tampilkan foto profil di pesan chat OBS</span>
+                  <span class="toggle"><input type="checkbox" id="tgl-chat-avatar"><span class="toggle-track"></span></span>
+                </label>
+                <p class="tt-hint" data-i18n="tt_overlay_avatar_hint">Default mati agar hemat kuota &amp; RAM. Hanya memuat foto dari CDN TikTok lewat HTTPS; jika gagal, huruf inisial tetap tampil.</p>
+              </div>
               <div class="tt-actions">
                 <button type="button" class="btn btn-compact btn-ghost tt-btn-accent" id="btn-test-chat">
                   <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#play"/></svg>
@@ -275,6 +282,13 @@
                 </label>
                 <p class="tt-hint" data-i18n="tt_ingame_member_hint">Satu baris tetap di bawah header overlay selama 6 detik (tidak menutupi chat).</p>
               </div>
+              <div class="tt-overlay-member-opt">
+                <label class="tt-toggle-wrap">
+                  <span class="tt-toggle-lbl" data-i18n="tt_ingame_show_avatar">Tampilkan foto profil di pesan chat in-game</span>
+                  <span class="toggle"><input type="checkbox" id="tgl-ig-avatar"><span class="toggle-track"></span></span>
+                </label>
+                <p class="tt-hint" data-i18n="tt_ingame_avatar_hint">Hanya untuk pesan chat. Saat mati, tidak ada request gambar sama sekali.</p>
+              </div>
             </div>
           </div>
         </section>
@@ -339,6 +353,12 @@
             </div>
             <button type="button" class="btn btn-compact btn-ghost" id="btn-log-clear" data-i18n="tt_log_clear">Bersihkan</button>
           </div>
+          <div class="log-avatar-opt">
+            <label class="tt-toggle-wrap">
+              <span class="tt-toggle-lbl" data-i18n="tt_log_show_avatar">Tampilkan foto profil di chat</span>
+              <span class="toggle"><input type="checkbox" id="tgl-log-avatar"><span class="toggle-track"></span></span>
+            </label>
+          </div>
           <div class="log-scroll-wrap">
             <div class="log-list" id="log-list" aria-live="polite"></div>
             <div class="log-empty" id="log-empty">
@@ -389,6 +409,7 @@
 <script src="/socket.io/socket.io.js"></script>
 <script src="/ksk-ui.js"></script>
 <script src="/js/chat-member.js"></script>
+<script src="/js/chat-avatar.js"></script>
 <script src="/js/pages/tiktok.js"></script>
 </body>
 </html>

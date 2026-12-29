@@ -246,6 +246,7 @@ describe('R3: OBS Likes Overlay — server routes, payload & test isolation', ()
 
     const ctxVm = vm.createContext({
       Map, Array, Number, String, Math, Date,
+      chatAvatar: require('../public/js/chat-avatar.js'),
       console: { log: () => {}, error: () => {} },
       io: { emit: () => {} },
       setTimeout: () => 1,

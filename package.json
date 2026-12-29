@@ -7,7 +7,7 @@
   "main": "electron/main.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test test/server-security.test.js test/server-network.test.js test/tiktok-viewers.test.js test/r1-shell-connect.test.js test/r2-lan-connect.test.js test/r3-obs-likes.test.js test/r4-member-join.test.js test/r5-startup.test.js",
+    "test": "node --test test/server-security.test.js test/server-network.test.js test/tiktok-viewers.test.js test/r1-shell-connect.test.js test/r2-lan-connect.test.js test/r3-obs-likes.test.js test/r4-member-join.test.js test/r5-startup.test.js test/chat-avatar.test.js",
     "electron": "electron .",
     "dev": "electron . --dev",
     "build": "electron-builder --win",

@@ -21,6 +21,7 @@ if (!globalThis.crypto && crypto.webcrypto) {
 const multer = __timeStage('multerMs', () => require('multer'));
 const { execFile, execFileSync } = require('child_process');
 const os = require('os');
+const chatAvatar = require('./public/js/chat-avatar.js');
 let TikTokLiveConnection = null;
 let _tiktokLoaderPromise = null;
 __startupMarks.tiktokImportKickoffMs = 0;
@@ -648,7 +649,7 @@ const CSP_POLICY = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
+  "img-src 'self' data: blob: " + chatAvatar.TIKTOK_AVATAR_CSP_SOURCES.join(' '),
   "media-src 'self' data: blob:",
   "font-src 'self'",
   "connect-src 'self' ws: wss:",
@@ -1197,26 +1198,30 @@ function loadTTSettings() {
   const defaults = {
     username: '',
     autoConnect: false,
-    chatOverlay: { enabled: true, showMemberJoin: false, maxMessages: 15, fontSize: 14, opacity: 0.85, canvasW: 1920, canvasH: 1080, x: 30, y: 690, w: 420, h: 360 },
+    chatOverlay: { enabled: true, showMemberJoin: false, showAvatar: false, maxMessages: 15, fontSize: 14, opacity: 0.85, canvasW: 1920, canvasH: 1080, x: 30, y: 690, w: 420, h: 360 },
     likesOverlay: { ...DEFAULT_LIKES_OVERLAY },
     commands: {},
     gifts: {},
     followAlert: { enabled: true, sound: '', animation: 'pop', message: 'Terima kasih {user}!' },
     spamGuard: { enabled: true, cooldownMs: 5000, maxPerMinute: 10 },
-    inGameOverlay: { enabled: false, showMemberJoin: false, opacity: 0.7, fontSize: 14, x: 30, y: 30, width: 380, height: 450 }
+    inGameOverlay: { enabled: false, showMemberJoin: false, showAvatar: false, opacity: 0.7, fontSize: 14, x: 30, y: 30, width: 380, height: 450 },
+    activityLog: { showAvatar: false }
   };
   try {
     const parsed = JSON.parse(fs.readFileSync(TT_SETTINGS_FILE, 'utf8'));
     const rawMin = Number(parsed?.likesOverlay?.minLikes);
     const legacyShowMember = !!parsed?.chatOverlay?.showMemberJoin;
+    const parsedChat = parsed?.chatOverlay && typeof parsed.chatOverlay === 'object' ? parsed.chatOverlay : {};
     const parsedIg = parsed?.inGameOverlay && typeof parsed.inGameOverlay === 'object' ? parsed.inGameOverlay : {};
+    const parsedLog = parsed?.activityLog && typeof parsed.activityLog === 'object' ? parsed.activityLog : {};
     return {
       ...defaults,
       ...parsed,
       chatOverlay: {
         ...defaults.chatOverlay,
-        ...(parsed?.chatOverlay && typeof parsed.chatOverlay === 'object' ? parsed.chatOverlay : {}),
-        showMemberJoin: legacyShowMember
+        ...parsedChat,
+        showMemberJoin: legacyShowMember,
+        showAvatar: !!parsedChat.showAvatar
       },
       likesOverlay: {
         enabled: parsed?.likesOverlay?.enabled !== undefined ? !!parsed.likesOverlay.enabled : DEFAULT_LIKES_OVERLAY.enabled,
@@ -1225,7 +1230,11 @@ function loadTTSettings() {
       inGameOverlay: {
         ...defaults.inGameOverlay,
         ...parsedIg,
-        showMemberJoin: parsedIg.showMemberJoin !== undefined ? !!parsedIg.showMemberJoin : legacyShowMember
+        showMemberJoin: parsedIg.showMemberJoin !== undefined ? !!parsedIg.showMemberJoin : legacyShowMember,
+        showAvatar: !!parsedIg.showAvatar
+      },
+      activityLog: {
+        showAvatar: !!parsedLog.showAvatar
       }
     };
   } catch {
@@ -1243,7 +1252,7 @@ function ttUser(d) {
     id: String(u.id || u.userId || u.secUid || u.displayId || u.uniqueId || ''),
     nickname: u.nickname||u.displayId||'Anonymous',
     uniqueId: u.displayId||'',
-    profilePic: u.avatarLarge?.urlList?.[0]||u.avatarThumb?.urlList?.[0]||''
+    profilePic: chatAvatar.extractSafeAvatarUrl(d)
   };
 }
 
@@ -1527,7 +1536,10 @@ app.post('/api/tiktok/settings', (req, res) => {
       ...req.body.chatOverlay,
       showMemberJoin: req.body.chatOverlay.showMemberJoin !== undefined
         ? !!req.body.chatOverlay.showMemberJoin
-        : !!current.chatOverlay?.showMemberJoin
+        : !!current.chatOverlay?.showMemberJoin,
+      showAvatar: req.body.chatOverlay.showAvatar !== undefined
+        ? !!req.body.chatOverlay.showAvatar
+        : !!current.chatOverlay?.showAvatar
     };
   }
   if (req.body.likesOverlay) {
@@ -1551,7 +1563,19 @@ app.post('/api/tiktok/settings', (req, res) => {
     nextIg.showMemberJoin = req.body.inGameOverlay.showMemberJoin !== undefined
       ? !!req.body.inGameOverlay.showMemberJoin
       : !!current.inGameOverlay?.showMemberJoin;
+    nextIg.showAvatar = req.body.inGameOverlay.showAvatar !== undefined
+      ? !!req.body.inGameOverlay.showAvatar
+      : !!current.inGameOverlay?.showAvatar;
     merged.inGameOverlay = nextIg;
+  }
+  if (req.body.activityLog && typeof req.body.activityLog === 'object') {
+    merged.activityLog = {
+      showAvatar: req.body.activityLog.showAvatar !== undefined
+        ? !!req.body.activityLog.showAvatar
+        : !!current.activityLog?.showAvatar
+    };
+  } else {
+    merged.activityLog = { showAvatar: !!current.activityLog?.showAvatar };
   }
   const ok = saveTTSettings(merged);
   if (ok) io.emit('tiktok-settings-updated', merged);
@@ -1576,7 +1600,12 @@ app.post('/api/tiktok/disconnect', (req, res) => { disconnectTikTok(); res.json(
 app.post('/api/tiktok/test-chat', (req, res) => {
   const names = ['TestUser', 'Viewer123', 'GamerPro', 'StreamFan', 'CoolGuy99'];
   const msgs = ['Halo kak! 👋', 'Semangat streamnya!', 'Wkwkwk ngakak 😂', 'Mantap kak 🔥', 'Gg wp!'];
-  io.emit('tiktok-chat', { user: names[Math.floor(Math.random()*names.length)], comment: msgs[Math.floor(Math.random()*msgs.length)] });
+  io.emit('tiktok-chat', {
+    user: names[Math.floor(Math.random()*names.length)],
+    comment: msgs[Math.floor(Math.random()*msgs.length)],
+    profilePic: chatAvatar.TEST_CHAT_AVATAR_PATH,
+    test: true
+  });
   res.json({ ok:true });
 });
 
