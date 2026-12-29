@@ -115,8 +115,9 @@ describe('R5: startup instrumentation, lazy-loading & ffmpeg-static', () => {
       assert.equal(marks.tiktokImportKickoffMs, 0);
       assert.equal(marks.archiverMs, 0);
       assert.equal(marks.unzipperMs, 0);
+      assert.equal(marks.obsWebsocketMs, 0);
       assert.ok(marks.ffmpegCheckMs < 100, `ffmpegCheckMs must be non-blocking (<100ms), got ${marks.ffmpegCheckMs}`);
-      assert.deepEqual(marks.lazyModules, ['tiktok-live-connector', 'archiver', 'unzipper']);
+      assert.deepEqual(marks.lazyModules, ['tiktok-live-connector', 'archiver', 'unzipper', 'obs-websocket-js']);
       const startupIdx = stdoutLines.findIndex(l => l.startsWith('[startup] {'));
       const listenIdx = stdoutLines.findIndex(l => l.includes('KSK Server | port:'));
       assert.ok(startupIdx < listenIdx, '[startup] summary should print before KSK Server ready line');

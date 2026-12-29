@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>KSK Deck</title>
 <link rel="icon" type="image/png" href="/icons/logo.png">
 <link rel="stylesheet" href="/css/tokens.css">
@@ -17,8 +17,34 @@
 <header id="ksk-topbar"></header>
 <div id="ksk-content">
 <div class="dk-main">
+  <header class="dk-focus-header" id="dk-focus-header">
+    <div class="dk-focus-tally" id="dk-focus-tally" data-state="offline" aria-live="polite">
+      <span class="dk-focus-dot" aria-hidden="true"></span>
+      <span class="dk-focus-live-pill hidden" id="dk-focus-live-pill" data-i18n="deck_focus_live_badge">LIVE</span>
+      <span class="dk-focus-scene" id="dk-focus-scene">Deck Fokus</span>
+    </div>
+    <div class="dk-focus-controls">
+      <button type="button" class="dk-focus-icon-btn" id="dk-wakelock-btn" aria-label="Layar tetap nyala" aria-pressed="false" title="Layar tetap nyala">
+        <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#sun"/></svg>
+      </button>
+      <button type="button" class="dk-focus-icon-btn" id="dk-fullscreen-btn" aria-label="Layar penuh" aria-pressed="false" title="Layar penuh">
+        <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#maximize"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="dk-obs-strip hidden" id="dk-obs-strip" role="region" aria-label="OBS Scenes"></div>
+
   <div class="dk-bar">
     <input type="text" class="input" id="srch" placeholder="Search..." oninput="render()">
+    <a href="/?settings=1#obs-ws" class="dk-obs-pill hidden" id="dk-obs-pill" data-state="offline" title="Pengaturan OBS WebSocket" aria-label="Pengaturan OBS WebSocket">
+      <span class="dk-obs-pill-dot" aria-hidden="true"></span>
+      <span id="dk-obs-pill-text">OBS Offline</span>
+    </a>
+    <button type="button" class="btn btn-primary btn-compact hidden" id="add-obs-card-btn" title="Tambah Kartu OBS" aria-label="Tambah Kartu OBS">
+      <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#plus"/></svg>
+      <span data-i18n="obs_card_add_btn">Tambah Kartu OBS</span>
+    </button>
     <button class="btn btn-secondary btn-compact" onclick="toggleEditMode()" id="edit-mode-btn" title="Edit Mode">
       <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#pencil"/></svg>
     </button>
@@ -33,6 +59,7 @@
   <div class="dk-tabs" id="tabbar"></div>
   <div id="counter-btn-wrap" class="dk-counter-wrap" style="display:none;"></div>
   <div class="dk-gwrap"><div class="dk-grid" id="grid"></div></div>
+  <nav class="dk-bottom-tabs" id="dk-bottom-tabs" role="tablist" aria-label="Deck tabs"></nav>
 </div>
 </div>
 
@@ -224,6 +251,85 @@
       </button>
       <button class="btn btn-primary btn-compact" style="flex:1;" onclick="saveShortcutModal()">Simpan Shortcut</button>
     </div>
+  </div>
+</dialog>
+
+<!-- OBS CARD MODAL -->
+<dialog class="modal" id="obs-card-modal">
+  <div class="modal-header">
+    <h2 id="obs-card-modal-title" data-i18n="obs_card_modal_title_new">Tambah Kartu OBS</h2>
+    <button type="button" class="modal-close" id="obs-card-close-btn" aria-label="Tutup">
+      <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#x"/></svg>
+    </button>
+  </div>
+  <div class="modal-body dk-obs-modal-body">
+    <div class="dk-seg" role="tablist" aria-label="Jenis kartu OBS">
+      <button type="button" class="dk-seg-btn is-active" data-obs-kind="obs-scene" role="tab" aria-selected="true" data-i18n="obs_card_kind_scene">Scene</button>
+      <button type="button" class="dk-seg-btn" data-obs-kind="obs-action" role="tab" aria-selected="false" data-i18n="obs_card_kind_action">Aksi</button>
+    </div>
+
+    <div class="input-group">
+      <label class="input-label" for="obs-card-label" data-i18n="obs_card_label">Label kartu</label>
+      <input type="text" class="input" id="obs-card-label" maxlength="60" placeholder="Mis. Gameplay">
+    </div>
+
+    <div id="obs-card-scene-fields" class="dk-obs-field-group">
+      <div class="input-group">
+        <label class="input-label" for="obs-card-scene-sel" data-i18n="obs_card_scene_label">Scene target</label>
+        <select class="input" id="obs-card-scene-sel"></select>
+        <input type="text" class="input hidden" id="obs-card-scene-manual" maxlength="200" placeholder="Ketik nama scene OBS">
+      </div>
+      <div class="dk-obs-two-col">
+        <div class="input-group">
+          <label class="input-label" for="obs-card-transition-sel" data-i18n="obs_card_transition_label">Transisi (opsional)</label>
+          <select class="input" id="obs-card-transition-sel"></select>
+        </div>
+        <div class="input-group">
+          <label class="input-label" for="obs-card-duration-inp" data-i18n="obs_card_duration_label">Durasi transisi (ms)</label>
+          <input type="number" class="input font-mono" id="obs-card-duration-inp" min="50" max="20000" step="50" placeholder="300">
+        </div>
+      </div>
+    </div>
+
+    <div id="obs-card-action-fields" class="dk-obs-field-group hidden">
+      <div class="input-group">
+        <label class="input-label" for="obs-card-action-type" data-i18n="obs_card_kind_action">Aksi</label>
+        <select class="input" id="obs-card-action-type">
+          <option value="toggle-mute" data-i18n="obs_card_action_mute">Toggle Mute Input</option>
+          <option value="toggle-source" data-i18n="obs_card_action_source">Toggle Visibilitas Source</option>
+          <option value="save-replay" data-i18n="obs_card_action_replay">Simpan Replay Buffer</option>
+        </select>
+      </div>
+      <div id="obs-card-mute-fields" class="input-group">
+        <label class="input-label" for="obs-card-input-sel" data-i18n="obs_card_input_label">Input audio</label>
+        <select class="input" id="obs-card-input-sel"></select>
+        <input type="text" class="input hidden" id="obs-card-input-manual" maxlength="200" placeholder="Ketik nama input audio OBS">
+      </div>
+      <div id="obs-card-source-fields" class="dk-obs-field-group hidden">
+        <div class="input-group">
+          <label class="input-label" for="obs-card-src-scene-sel" data-i18n="obs_card_kind_scene">Scene</label>
+          <select class="input" id="obs-card-src-scene-sel"></select>
+        </div>
+        <div class="input-group">
+          <label class="input-label" for="obs-card-src-item-sel" data-i18n="obs_card_source_label">Source</label>
+          <select class="input" id="obs-card-src-item-sel"></select>
+          <div class="input-hint" id="obs-card-src-hint">Pilih scene untuk memuat daftar source dari OBS.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="input-group">
+      <span class="input-label">Ikon</span>
+      <div class="dk-icon-grid" id="obs-card-icon-grid" role="group" aria-label="Pilih ikon kartu"></div>
+    </div>
+
+    <div id="obs-card-error" class="input-error-msg hidden" role="alert"></div>
+  </div>
+  <div class="modal-footer dk-obs-modal-footer">
+    <button type="button" class="btn btn-danger btn-compact hidden" id="obs-card-delete-btn" data-i18n="tab_delete">Hapus</button>
+    <div style="flex:1;"></div>
+    <button type="button" class="btn btn-secondary btn-compact" id="obs-card-cancel-btn" data-i18n="tab_cancel">Batal</button>
+    <button type="button" class="btn btn-primary btn-compact" id="obs-card-save-btn" data-i18n="obs_card_save_btn">Simpan kartu</button>
   </div>
 </dialog>
 

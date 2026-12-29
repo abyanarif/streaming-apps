@@ -919,6 +919,27 @@ body.lan-mode #ksk-connect-modal {
   line-height: 1.5;
 }
 
+/* ── Focus Stream Deck Mode (LAN / ?focus=1) ─────────────────────── */
+
+body.focus-deck-mode #ksk-sidebar,
+body.focus-deck-mode #ksk-topbar,
+body.focus-deck-mode #ksk-mask,
+body.focus-deck-mode #ksk-onair-line {
+  display: none !important;
+}
+
+body.focus-deck-mode #ksk-content {
+  position: fixed;
+  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+}
+
 /* ── Reduced motion ──────────────────────────────────────────────── */
 
 @media (prefers-reduced-motion: reduce) {

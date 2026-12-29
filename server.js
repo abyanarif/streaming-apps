@@ -129,6 +129,7 @@ const SB_SETTINGS_FILE  = path.join(BASE_DIR, 'soundboard_settings.json');
 const TT_SETTINGS_FILE  = path.join(BASE_DIR, 'tiktok_settings.json');
 const STATS_FILE        = path.join(BASE_DIR, 'stats.json');
 const PERF_FILE         = path.join(BASE_DIR, 'perf_settings.json');
+const OBS_WS_SETTINGS_FILE = path.join(BASE_DIR, 'obs_ws_settings.json');
 
 const MEDIA_EXTS = new Set(['.jpg','.jpeg','.png','.gif','.webp','.mp4','.webm','.mov','.mp3','.wav','.ogg']);
 const ASSETS_SERVE_EXTS = new Set([...MEDIA_EXTS, '.txt']);
@@ -499,7 +500,8 @@ function isLanAllowedPath(method, urlPath) {
     if (p.startsWith('/assets/')) return true;
     if (p.startsWith('/css/') || p.startsWith('/js/') || p.startsWith('/fonts/') || p.startsWith('/icons/')) return true;
     if (p === '/api/media' || p === '/api/deck-settings' || p === '/api/soundboard-settings' ||
-        p === '/api/tiktok/settings' || p === '/api/counters' || p === '/api/local-ip') return true;
+        p === '/api/tiktok/settings' || p === '/api/counters' || p === '/api/local-ip' ||
+        p === '/api/obs-ws/state') return true;
     if (/^\/api\/thumb\/[^/]+$/.test(p)) return true;
     if (/^\/api\/counters\/[^/]+\/value$/.test(p)) return true;
     if (/^\/trigger\/[^/]+$/.test(p)) return true;
@@ -509,7 +511,7 @@ function isLanAllowedPath(method, urlPath) {
 
   if (m === 'POST') {
     if (p === '/pair') return true;
-    if (p === '/trigger' || p === '/hide' || p === '/stop-audio') return true;
+    if (p === '/trigger' || p === '/hide' || p === '/stop-audio' || p === '/api/obs-ws/action') return true;
     if (/^\/api\/counters\/[^/]+\/value$/.test(p)) return true;
     if (/^\/api\/counters\/[^/]+\/op$/.test(p)) return true;
   }
@@ -1047,6 +1049,75 @@ app.delete('/api/counters/:filename', (req, res) => {
 });
 
 // ── DECK SETTINGS ────────────────────────────────────────
+const OBS_CARD_ID_RE = /^obs:[a-zA-Z0-9._-]{1,80}$/;
+const OBS_CARD_ICON_RE = /^[a-z0-9-]{1,32}$/;
+const OBS_CARD_ACTION_TYPES = new Set(['toggle-mute', 'toggle-source', 'save-replay']);
+const OBS_CARD_MAX_COUNT = 200;
+
+function sanitizeObsCards(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result = {};
+  let count = 0;
+  for (const [id, card] of Object.entries(raw)) {
+    if (count >= OBS_CARD_MAX_COUNT) break;
+    if (!OBS_CARD_ID_RE.test(id)) continue;
+    if (!card || typeof card !== 'object' || Array.isArray(card)) continue;
+
+    const label = typeof card.label === 'string' ? card.label.trim().slice(0, 60) : '';
+    const icon = typeof card.icon === 'string' && OBS_CARD_ICON_RE.test(card.icon.trim())
+      ? card.icon.trim()
+      : undefined;
+
+    if (card.kind === 'obs-scene') {
+      const sceneName = typeof card.sceneName === 'string' ? card.sceneName.trim() : '';
+      if (!sceneName || sceneName.length > 200) continue;
+      const entry = {
+        id,
+        kind: 'obs-scene',
+        label: label || sceneName.slice(0, 60),
+        sceneName,
+      };
+      if (typeof card.transitionName === 'string') {
+        const tr = card.transitionName.trim();
+        if (tr && tr.length <= 120) entry.transitionName = tr;
+      }
+      if (card.transitionDuration !== undefined && card.transitionDuration !== null && card.transitionDuration !== '') {
+        const dur = Number(card.transitionDuration);
+        if (Number.isInteger(dur) && dur >= 50 && dur <= 20000) {
+          entry.transitionDuration = dur;
+        }
+      }
+      if (icon) entry.icon = icon;
+      result[id] = entry;
+      count++;
+    } else if (card.kind === 'obs-action') {
+      if (!OBS_CARD_ACTION_TYPES.has(card.actionType)) continue;
+      const entry = {
+        id,
+        kind: 'obs-action',
+        label: label || card.actionType,
+        actionType: card.actionType,
+      };
+      if (card.actionType === 'toggle-mute') {
+        const inputName = typeof card.inputName === 'string' ? card.inputName.trim() : '';
+        if (!inputName || inputName.length > 200) continue;
+        entry.inputName = inputName;
+      } else if (card.actionType === 'toggle-source') {
+        const sceneName = typeof card.sceneName === 'string' ? card.sceneName.trim() : '';
+        const sceneItemId = Number(card.sceneItemId);
+        if (!sceneName || sceneName.length > 200) continue;
+        if (!Number.isInteger(sceneItemId) || sceneItemId < 0) continue;
+        entry.sceneName = sceneName;
+        entry.sceneItemId = sceneItemId;
+      }
+      if (icon) entry.icon = icon;
+      result[id] = entry;
+      count++;
+    }
+  }
+  return result;
+}
+
 function loadDeckSettings() {
   try { return JSON.parse(fs.readFileSync(DECK_SETTINGS_FILE, 'utf8')); } catch { return null; }
 }
@@ -1057,8 +1128,18 @@ function saveDeckSettings(data) {
 
 app.get('/api/deck-settings', (req, res) => res.json(loadDeckSettings() || {}));
 app.post('/api/deck-settings', (req, res) => {
-  const ok = saveDeckSettings(req.body);
-  if (ok) io.emit('deck-settings-updated', req.body);
+  if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+    return res.status(400).json({ ok: false, error: 'Invalid deck settings' });
+  }
+  const existing = loadDeckSettings() || {};
+  const next = { ...req.body };
+  if (Object.prototype.hasOwnProperty.call(req.body, 'obsCards')) {
+    next.obsCards = sanitizeObsCards(req.body.obsCards);
+  } else if (existing.obsCards && typeof existing.obsCards === 'object' && !Array.isArray(existing.obsCards)) {
+    next.obsCards = sanitizeObsCards(existing.obsCards);
+  }
+  const ok = saveDeckSettings(next);
+  if (ok) io.emit('deck-settings-updated', next);
   res.json({ ok });
 });
 
@@ -1737,20 +1818,776 @@ function loadAppConfig() {
 app.get('/api/config', (req, res) => res.json(loadAppConfig()));
 
 // ── PERFORMANCE SETTINGS ────────────────────────────────
+const PERF_DEFAULTS = {
+  tiktok: true,
+  overlay: true,
+  shortcuts: true,
+  thumbs: true,
+  obsWebsocket: false,
+};
+
 function loadPerfSettings() {
-  try { return JSON.parse(fs.readFileSync(PERF_FILE, 'utf8')); }
-  catch { return { tiktok: true, overlay: true, shortcuts: true, thumbs: true }; }
+  try {
+    const parsed = JSON.parse(fs.readFileSync(PERF_FILE, 'utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ...PERF_DEFAULTS };
+    }
+    return {
+      ...PERF_DEFAULTS,
+      ...parsed,
+      obsWebsocket: parsed.obsWebsocket === true,
+    };
+  } catch {
+    return { ...PERF_DEFAULTS };
+  }
 }
 function savePerfSettingsFile(s) {
   try { fs.writeFileSync(PERF_FILE, JSON.stringify(s, null, 2)); return true; }
   catch { return false; }
 }
 app.get('/api/perf-settings', (req, res) => res.json(loadPerfSettings()));
-app.post('/api/perf-settings', (req, res) => {
-  const s = { ...loadPerfSettings(), ...req.body };
-  savePerfSettingsFile(s);
-  io.emit('perf-settings-updated', s);
-  res.json({ ok: true });
+app.post('/api/perf-settings', async (req, res) => {
+  const prev = loadPerfSettings();
+  const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+  const next = {
+    ...prev,
+    ...(typeof body.tiktok === 'boolean' ? { tiktok: body.tiktok } : {}),
+    ...(typeof body.overlay === 'boolean' ? { overlay: body.overlay } : {}),
+    ...(typeof body.shortcuts === 'boolean' ? { shortcuts: body.shortcuts } : {}),
+    ...(typeof body.thumbs === 'boolean' ? { thumbs: body.thumbs } : {}),
+    ...(typeof body.obsWebsocket === 'boolean' ? { obsWebsocket: body.obsWebsocket } : {}),
+  };
+  savePerfSettingsFile(next);
+  io.emit('perf-settings-updated', next);
+  if (!next.obsWebsocket && (prev.obsWebsocket || obsClient || obsReconnectTimer)) {
+    await teardownObsWs('perf_disabled');
+  } else if (next.obsWebsocket && !prev.obsWebsocket) {
+    obsStatus = { ...obsStatus, enabled: true, reason: obsStatus.connected ? 'connected' : 'idle' };
+    emitObsWsStatus();
+    emitObsWsState();
+  }
+  res.json({ ok: true, settings: next });
+});
+
+// ── OBS WEBSOCKET (v5) INTEGRATION ──────────────────────
+__startupMarks.obsWebsocketMs = 0;
+
+const OBS_PW_MASK = '********';
+const OBS_WS_DEFAULTS = {
+  enabled: false,
+  host: '127.0.0.1',
+  port: 4455,
+  password: '',
+  autoConnect: false,
+};
+const OBS_HOSTNAME_RE = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/;
+
+let ObsWebSocketCtor = null;
+let _obsWsLoaderPromise = null;
+let obsClient = null;
+let obsConnectSeq = 0;
+let obsReconnectTimer = null;
+let obsInputRefreshTimer = null;
+let obsReconnectAttempts = 0;
+let obsManualDisconnect = false;
+
+let obsStatus = {
+  enabled: false,
+  connected: false,
+  connecting: false,
+  reconnecting: false,
+  reason: 'disabled',
+  error: null,
+};
+
+let obsState = {
+  currentScene: null,
+  scenes: [],
+  inputs: [],
+  transitions: [],
+  updatedAt: null,
+};
+
+function validateObsWsHost(raw) {
+  if (typeof raw !== 'string') return null;
+  const host = raw.trim();
+  if (!host || host.length > 253) return null;
+  if (/[\s/:\\?#@]/.test(host)) return null;
+  if (host.toLowerCase() === 'localhost' || net.isIPv4(host) || OBS_HOSTNAME_RE.test(host)) {
+    return host;
+  }
+  return null;
+}
+
+function validateObsWsPort(raw) {
+  const port = Number(raw);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
+  return port;
+}
+
+function loadObsWsSettings() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(OBS_WS_SETTINGS_FILE, 'utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ...OBS_WS_DEFAULTS };
+    }
+    const host = validateObsWsHost(parsed.host) || OBS_WS_DEFAULTS.host;
+    const port = validateObsWsPort(parsed.port) || OBS_WS_DEFAULTS.port;
+    const password = typeof parsed.password === 'string' ? parsed.password.slice(0, 256) : '';
+    return {
+      enabled: parsed.enabled === true,
+      host,
+      port,
+      password,
+      autoConnect: parsed.autoConnect === true,
+    };
+  } catch {
+    return { ...OBS_WS_DEFAULTS };
+  }
+}
+
+function saveObsWsSettings(data) {
+  const next = {
+    enabled: data.enabled === true,
+    host: validateObsWsHost(data.host) || OBS_WS_DEFAULTS.host,
+    port: validateObsWsPort(data.port) || OBS_WS_DEFAULTS.port,
+    password: typeof data.password === 'string' ? data.password.slice(0, 256) : '',
+    autoConnect: data.autoConnect === true,
+  };
+  try {
+    fs.writeFileSync(OBS_WS_SETTINGS_FILE, JSON.stringify(next, null, 2));
+    return next;
+  } catch (e) {
+    console.error('[obs-ws] Failed to save settings:', e?.code || 'WRITE_ERROR');
+    return null;
+  }
+}
+
+function maskObsWsSettings(s) {
+  const src = s || loadObsWsSettings();
+  return {
+    enabled: src.enabled === true,
+    host: src.host,
+    port: src.port,
+    password: src.password ? OBS_PW_MASK : '',
+    hasPassword: Boolean(src.password),
+    autoConnect: src.autoConnect === true,
+    perfEnabled: loadPerfSettings().obsWebsocket === true,
+  };
+}
+
+// Single scene normalizer shared by GetSceneList and SceneListChanged (reversed to match OBS UI order).
+function normalizeObsScenes(rawScenes) {
+  if (!Array.isArray(rawScenes)) return [];
+  const mapped = [];
+  for (let i = 0; i < rawScenes.length; i++) {
+    const item = rawScenes[i];
+    if (!item || typeof item.sceneName !== 'string' || !item.sceneName) continue;
+    const idx = Number.isFinite(Number(item.sceneIndex)) ? Number(item.sceneIndex) : i;
+    mapped.push({ name: String(item.sceneName), index: idx });
+  }
+  mapped.reverse();
+  return mapped;
+}
+
+function loadObsWsClass(loader = () => import('obs-websocket-js')) {
+  if (ObsWebSocketCtor) return Promise.resolve(ObsWebSocketCtor);
+  if (_obsWsLoaderPromise) return _obsWsLoaderPromise;
+  const p = Promise.resolve()
+    .then(() => loader())
+    .then(mod => {
+      const Ctor = mod && (mod.OBSWebSocket || mod.default?.OBSWebSocket || mod.default);
+      if (typeof Ctor !== 'function') {
+        throw new Error('Modul obs-websocket-js tidak valid.');
+      }
+      ObsWebSocketCtor = Ctor;
+      return Ctor;
+    })
+    .catch(err => {
+      if (_obsWsLoaderPromise === p) _obsWsLoaderPromise = null;
+      const msg = err && err.message ? err.message : String(err);
+      throw new Error(`Gagal memuat modul OBS WebSocket (obs-websocket-js): ${msg}.`);
+    });
+  _obsWsLoaderPromise = p;
+  return p;
+}
+
+function getObsWsStatusPayload() {
+  const perfEnabled = loadPerfSettings().obsWebsocket === true;
+  return {
+    ...obsStatus,
+    enabled: perfEnabled,
+  };
+}
+
+function getObsWsPublicState() {
+  const perfEnabled = loadPerfSettings().obsWebsocket === true;
+  if (!perfEnabled) {
+    return {
+      enabled: false,
+      connected: false,
+      connecting: false,
+      currentScene: null,
+      scenes: [],
+      inputs: [],
+      transitions: [],
+      updatedAt: obsState.updatedAt,
+    };
+  }
+  return {
+    enabled: true,
+    connected: obsStatus.connected === true,
+    connecting: obsStatus.connecting === true,
+    currentScene: obsState.currentScene,
+    scenes: obsState.scenes,
+    inputs: obsState.inputs,
+    transitions: obsState.transitions,
+    updatedAt: obsState.updatedAt,
+  };
+}
+
+function emitObsWsStatus() {
+  io.emit('obs-ws-status', getObsWsStatusPayload());
+}
+
+function emitObsWsState() {
+  io.emit('obs-ws-state', getObsWsPublicState());
+}
+
+function formatObsConnectError(err) {
+  const code = err && (err.code || err.status?.code);
+  const msg = String(err && err.message ? err.message : err || '');
+  if (code === 4009 || /auth/i.test(msg)) {
+    return 'Autentikasi OBS gagal. Periksa password WebSocket Server di OBS.';
+  }
+  if (code === 'ECONNREFUSED' || /ECONNREFUSED/i.test(msg)) {
+    return 'Koneksi ditolak. Pastikan OBS Studio terbuka dan WebSocket Server aktif.';
+  }
+  return msg || 'Gagal terhubung ke OBS WebSocket.';
+}
+
+async function refreshObsInputs(client) {
+  const res = await client.call('GetInputList');
+  const rawInputs = Array.isArray(res?.inputs) ? res.inputs : [];
+  const validInputs = rawInputs.filter(inp => inp && typeof inp.inputName === 'string' && inp.inputName);
+  if (!validInputs.length) return [];
+
+  const batchReqs = validInputs.map(inp => ({
+    requestType: 'GetInputMute',
+    requestData: { inputName: inp.inputName },
+  }));
+  // haltOnFailure: false because non-audio inputs in GetInputList return errors for GetInputMute.
+  const batchRes = await client.callBatch(batchReqs, { haltOnFailure: false });
+  const inputs = [];
+  for (let i = 0; i < validInputs.length; i++) {
+    const r = Array.isArray(batchRes) ? batchRes[i] : null;
+    if (r && r.requestStatus && r.requestStatus.result === true) {
+      inputs.push({
+        name: String(validInputs[i].inputName),
+        kind: String(validInputs[i].inputKind || ''),
+        muted: Boolean(r.responseData && r.responseData.inputMuted),
+      });
+    }
+  }
+  return inputs;
+}
+
+function scheduleObsInputRefresh(client) {
+  if (obsInputRefreshTimer) clearTimeout(obsInputRefreshTimer);
+  obsInputRefreshTimer = setTimeout(async () => {
+    obsInputRefreshTimer = null;
+    if (obsClient !== client || loadPerfSettings().obsWebsocket !== true) return;
+    try {
+      const inputs = await refreshObsInputs(client);
+      if (obsClient !== client) return;
+      obsState.inputs = inputs;
+      obsState.updatedAt = new Date().toISOString();
+      emitObsWsState();
+    } catch {}
+  }, 250);
+  if (obsInputRefreshTimer && typeof obsInputRefreshTimer.unref === 'function') {
+    obsInputRefreshTimer.unref();
+  }
+}
+
+function clearObsTimers() {
+  if (obsReconnectTimer) {
+    clearTimeout(obsReconnectTimer);
+    obsReconnectTimer = null;
+  }
+  if (obsInputRefreshTimer) {
+    clearTimeout(obsInputRefreshTimer);
+    obsInputRefreshTimer = null;
+  }
+}
+
+function scheduleObsReconnect(seq) {
+  if (obsReconnectTimer) {
+    clearTimeout(obsReconnectTimer);
+    obsReconnectTimer = null;
+  }
+  if (obsManualDisconnect) return;
+  if (loadPerfSettings().obsWebsocket !== true) return;
+  const cfg = loadObsWsSettings();
+  if (!cfg.autoConnect) return;
+
+  const delayMs = Math.min(30000, 2000 * (2 ** Math.min(obsReconnectAttempts, 4)));
+  obsReconnectAttempts++;
+  obsStatus = {
+    ...obsStatus,
+    enabled: true,
+    connected: false,
+    connecting: false,
+    reconnecting: true,
+    reason: 'reconnecting',
+  };
+  emitObsWsStatus();
+
+  obsReconnectTimer = setTimeout(() => {
+    obsReconnectTimer = null;
+    if (seq !== obsConnectSeq || obsManualDisconnect) return;
+    if (loadPerfSettings().obsWebsocket !== true) return;
+    connectObsWs().catch(() => {});
+  }, delayMs);
+  if (obsReconnectTimer && typeof obsReconnectTimer.unref === 'function') {
+    obsReconnectTimer.unref();
+  }
+}
+
+async function teardownObsWs(reason = 'manual') {
+  obsConnectSeq++;
+  obsManualDisconnect = true;
+  clearObsTimers();
+  obsReconnectAttempts = 0;
+
+  const client = obsClient;
+  obsClient = null;
+  if (client) {
+    try {
+      if (typeof client.removeAllListeners === 'function') client.removeAllListeners();
+    } catch {}
+    try {
+      await client.disconnect();
+    } catch {}
+  }
+
+  const perfEnabled = loadPerfSettings().obsWebsocket === true;
+  obsStatus = {
+    enabled: perfEnabled,
+    connected: false,
+    connecting: false,
+    reconnecting: false,
+    reason,
+    error: null,
+  };
+  obsState = {
+    currentScene: null,
+    scenes: [],
+    inputs: [],
+    transitions: [],
+    updatedAt: new Date().toISOString(),
+  };
+  emitObsWsStatus();
+  emitObsWsState();
+}
+
+function attachObsClientListeners(client, mySeq) {
+  client.on('CurrentProgramSceneChanged', (data) => {
+    if (obsClient !== client || mySeq !== obsConnectSeq) return;
+    if (data && typeof data.sceneName === 'string') {
+      obsState.currentScene = data.sceneName;
+      obsState.updatedAt = new Date().toISOString();
+      emitObsWsState();
+    }
+  });
+
+  client.on('SceneListChanged', (data) => {
+    if (obsClient !== client || mySeq !== obsConnectSeq) return;
+    obsState.scenes = normalizeObsScenes(data && data.scenes);
+    if (obsState.currentScene && !obsState.scenes.some(s => s.name === obsState.currentScene)) {
+      obsState.currentScene = obsState.scenes[0] ? obsState.scenes[0].name : null;
+    }
+    obsState.updatedAt = new Date().toISOString();
+    emitObsWsState();
+  });
+
+  client.on('InputMuteStateChanged', (data) => {
+    if (obsClient !== client || mySeq !== obsConnectSeq) return;
+    if (!data || typeof data.inputName !== 'string') return;
+    const target = obsState.inputs.find(inp => inp.name === data.inputName);
+    if (target) {
+      target.muted = Boolean(data.inputMuted);
+      obsState.updatedAt = new Date().toISOString();
+      emitObsWsState();
+    } else {
+      scheduleObsInputRefresh(client);
+    }
+  });
+
+  client.on('InputCreated', () => {
+    if (obsClient !== client || mySeq !== obsConnectSeq) return;
+    scheduleObsInputRefresh(client);
+  });
+  client.on('InputRemoved', () => {
+    if (obsClient !== client || mySeq !== obsConnectSeq) return;
+    scheduleObsInputRefresh(client);
+  });
+  client.on('InputNameChanged', () => {
+    if (obsClient !== client || mySeq !== obsConnectSeq) return;
+    scheduleObsInputRefresh(client);
+  });
+
+  client.on('ConnectionClosed', () => {
+    if (obsClient !== client || mySeq !== obsConnectSeq) return;
+    obsClient = null;
+    try {
+      if (typeof client.removeAllListeners === 'function') client.removeAllListeners();
+    } catch {}
+    obsStatus = {
+      enabled: loadPerfSettings().obsWebsocket === true,
+      connected: false,
+      connecting: false,
+      reconnecting: false,
+      reason: obsManualDisconnect ? 'manual' : 'closed',
+      error: obsStatus.error,
+    };
+    obsState = {
+      currentScene: null,
+      scenes: [],
+      inputs: [],
+      transitions: [],
+      updatedAt: new Date().toISOString(),
+    };
+    emitObsWsStatus();
+    emitObsWsState();
+    if (!obsManualDisconnect && loadPerfSettings().obsWebsocket === true && loadObsWsSettings().autoConnect) {
+      scheduleObsReconnect(mySeq);
+    }
+  });
+
+  client.on('ConnectionError', (err) => {
+    if (obsClient !== client || mySeq !== obsConnectSeq) return;
+    const msg = formatObsConnectError(err);
+    console.error('[obs-ws] Connection error:', err?.code || 'ERROR');
+    obsStatus = { ...obsStatus, error: msg };
+    emitObsWsStatus();
+  });
+}
+
+async function fetchInitialObsState(client) {
+  const [sceneRes, transRes, inputs] = await Promise.all([
+    client.call('GetSceneList'),
+    client.call('GetSceneTransitionList').catch(() => ({ transitions: [] })),
+    refreshObsInputs(client).catch(() => []),
+  ]);
+  const transitions = Array.isArray(transRes?.transitions)
+    ? transRes.transitions.map(t => t && t.transitionName).filter(n => typeof n === 'string' && n)
+    : [];
+  return {
+    currentScene: typeof sceneRes?.currentProgramSceneName === 'string' ? sceneRes.currentProgramSceneName : null,
+    scenes: normalizeObsScenes(sceneRes?.scenes),
+    inputs,
+    transitions,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+async function connectObsWs(loader) {
+  if (loadPerfSettings().obsWebsocket !== true) {
+    const err = new Error('OBS WebSocket dimatikan di Performance Mode.');
+    err.status = 503;
+    err.code = 'OBS_WS_DISABLED';
+    throw err;
+  }
+
+  const cfg = loadObsWsSettings();
+  const host = validateObsWsHost(cfg.host);
+  const port = validateObsWsPort(cfg.port);
+  if (!host || !port) {
+    const err = new Error('Host atau port OBS WebSocket tidak valid.');
+    err.status = 400;
+    throw err;
+  }
+
+  const mySeq = ++obsConnectSeq;
+  obsManualDisconnect = false;
+  clearObsTimers();
+
+  const prevClient = obsClient;
+  obsClient = null;
+  if (prevClient) {
+    try { if (typeof prevClient.removeAllListeners === 'function') prevClient.removeAllListeners(); } catch {}
+    try { await prevClient.disconnect(); } catch {}
+  }
+
+  obsStatus = {
+    enabled: true,
+    connected: false,
+    connecting: true,
+    reconnecting: false,
+    reason: 'connecting',
+    error: null,
+  };
+  emitObsWsStatus();
+
+  let client = null;
+  try {
+    const ObsCtor = await loadObsWsClass(loader);
+    if (mySeq !== obsConnectSeq || loadPerfSettings().obsWebsocket !== true) {
+      throw new Error('Permintaan koneksi OBS dibatalkan.');
+    }
+
+    client = new ObsCtor();
+    await client.connect(`ws://${host}:${port}`, cfg.password || undefined, { rpcVersion: 1 });
+
+    if (mySeq !== obsConnectSeq || loadPerfSettings().obsWebsocket !== true) {
+      try { if (typeof client.removeAllListeners === 'function') client.removeAllListeners(); } catch {}
+      try { await client.disconnect(); } catch {}
+      throw new Error('Permintaan koneksi OBS dibatalkan.');
+    }
+
+    obsClient = client;
+    attachObsClientListeners(client, mySeq);
+
+    const initialState = await fetchInitialObsState(client);
+    if (mySeq !== obsConnectSeq || obsClient !== client || loadPerfSettings().obsWebsocket !== true) {
+      throw new Error('Permintaan koneksi OBS dibatalkan.');
+    }
+
+    obsReconnectAttempts = 0;
+    obsState = initialState;
+    obsStatus = {
+      enabled: true,
+      connected: true,
+      connecting: false,
+      reconnecting: false,
+      reason: 'connected',
+      error: null,
+    };
+    emitObsWsStatus();
+    emitObsWsState();
+    console.log(`[obs-ws] Connected to ws://${host}:${port}`);
+    return { status: getObsWsStatusPayload(), state: getObsWsPublicState() };
+  } catch (err) {
+    if (client && obsClient === client) {
+      obsClient = null;
+      try { if (typeof client.removeAllListeners === 'function') client.removeAllListeners(); } catch {}
+      try { await client.disconnect(); } catch {}
+    } else if (client) {
+      try { if (typeof client.removeAllListeners === 'function') client.removeAllListeners(); } catch {}
+      try { await client.disconnect(); } catch {}
+    }
+    if (mySeq === obsConnectSeq) {
+      const msg = formatObsConnectError(err);
+      obsStatus = {
+        enabled: loadPerfSettings().obsWebsocket === true,
+        connected: false,
+        connecting: false,
+        reconnecting: false,
+        reason: 'error',
+        error: msg,
+      };
+      emitObsWsStatus();
+      emitObsWsState();
+      if (!obsManualDisconnect && loadPerfSettings().obsWebsocket === true && loadObsWsSettings().autoConnect) {
+        scheduleObsReconnect(mySeq);
+      }
+      const wrapped = new Error(msg);
+      wrapped.code = err?.code || 'OBS_CONNECT_FAILED';
+      throw wrapped;
+    }
+    throw err;
+  }
+}
+
+function maybeAutoConnectObsWs() {
+  if (loadPerfSettings().obsWebsocket !== true) return;
+  const cfg = loadObsWsSettings();
+  if (!cfg.enabled || !cfg.autoConnect) return;
+  connectObsWs().catch(err => {
+    console.error('[obs-ws] Auto-connect failed:', err?.message || 'ERROR');
+  });
+}
+
+function requireObsWsEnabled(req, res, next) {
+  if (loadPerfSettings().obsWebsocket !== true) {
+    return res.status(503).json({
+      ok: false,
+      code: 'OBS_WS_DISABLED',
+      error: 'OBS WebSocket dimatikan di Performance Mode.',
+    });
+  }
+  next();
+}
+
+app.get('/api/obs-ws/settings', (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  res.json({ ok: true, ...maskObsWsSettings(loadObsWsSettings()) });
+});
+
+app.post('/api/obs-ws/settings', (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+  const current = loadObsWsSettings();
+
+  const host = body.host !== undefined ? validateObsWsHost(body.host) : current.host;
+  if (!host) return res.status(400).json({ ok: false, error: 'Host tidak valid.' });
+
+  const port = body.port !== undefined ? validateObsWsPort(body.port) : current.port;
+  if (!port) return res.status(400).json({ ok: false, error: 'Port harus antara 1 dan 65535.' });
+
+  let password = current.password;
+  if (body.clearPassword === true) {
+    password = '';
+  } else if (typeof body.password === 'string') {
+    if (body.password === '') password = '';
+    else if (body.password !== OBS_PW_MASK) password = body.password.slice(0, 256);
+  }
+
+  const next = saveObsWsSettings({
+    enabled: typeof body.enabled === 'boolean' ? body.enabled : current.enabled,
+    host,
+    port,
+    password,
+    autoConnect: typeof body.autoConnect === 'boolean' ? body.autoConnect : current.autoConnect,
+  });
+  if (!next) return res.status(500).json({ ok: false, error: 'Gagal menyimpan pengaturan OBS WebSocket.' });
+  res.json({ ok: true, ...maskObsWsSettings(next) });
+});
+
+app.post('/api/obs-ws/connect', requireObsWsEnabled, async (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  try {
+    const result = await connectObsWs();
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    const status = err && err.status ? err.status : 502;
+    res.status(status).json({
+      ok: false,
+      code: err?.code || 'OBS_CONNECT_FAILED',
+      error: err?.message || 'Gagal terhubung ke OBS WebSocket.',
+    });
+  }
+});
+
+app.post('/api/obs-ws/disconnect', requireObsWsEnabled, async (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  await teardownObsWs('manual');
+  res.json({ ok: true, status: getObsWsStatusPayload() });
+});
+
+app.get('/api/obs-ws/scene-items', requireObsWsEnabled, async (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const sceneName = typeof req.query.sceneName === 'string' ? req.query.sceneName.trim() : '';
+  if (!sceneName || sceneName.length > 200) {
+    return res.status(400).json({ ok: false, error: 'sceneName wajib diisi.' });
+  }
+  if (!obsClient || !obsStatus.connected) {
+    return res.status(409).json({ ok: false, code: 'OBS_NOT_CONNECTED', error: 'OBS belum tersambung.' });
+  }
+  try {
+    const r = await obsClient.call('GetSceneItemList', { sceneName });
+    const items = Array.isArray(r?.sceneItems)
+      ? r.sceneItems.map(it => ({
+          sceneItemId: Number(it.sceneItemId),
+          sourceName: String(it.sourceName || ''),
+          enabled: Boolean(it.sceneItemEnabled),
+        }))
+      : [];
+    res.json({ ok: true, sceneName, items });
+  } catch (err) {
+    res.status(502).json({
+      ok: false,
+      code: 'OBS_RPC_ERROR',
+      error: err?.message || 'Gagal mengambil daftar source scene.',
+    });
+  }
+});
+
+app.get('/api/obs-ws/state', (req, res) => {
+  res.json(getObsWsPublicState());
+});
+
+app.post('/api/obs-ws/action', requireObsWsEnabled, async (req, res) => {
+  if (!obsClient || !obsStatus.connected) {
+    return res.status(409).json({ ok: false, code: 'OBS_NOT_CONNECTED', error: 'OBS belum tersambung.' });
+  }
+  const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+  const type = body.type;
+
+  try {
+    if (type === 'switch-scene') {
+      const sceneName = typeof body.sceneName === 'string' ? body.sceneName.trim() : '';
+      if (!sceneName || sceneName.length > 200) {
+        return res.status(400).json({ ok: false, code: 'INVALID_ACTION', error: 'sceneName wajib diisi.' });
+      }
+      if (body.transitionName !== undefined && body.transitionName !== null && body.transitionName !== '') {
+        if (typeof body.transitionName !== 'string' || body.transitionName.trim().length > 120) {
+          return res.status(400).json({ ok: false, code: 'INVALID_ACTION', error: 'transitionName tidak valid.' });
+        }
+        await obsClient.call('SetCurrentSceneTransition', { transitionName: body.transitionName.trim() });
+      }
+      if (body.transitionDuration !== undefined && body.transitionDuration !== null && body.transitionDuration !== '') {
+        const dur = Number(body.transitionDuration);
+        if (!Number.isInteger(dur) || dur < 50 || dur > 20000) {
+          return res.status(400).json({ ok: false, code: 'INVALID_ACTION', error: 'transitionDuration harus 50–20000 ms.' });
+        }
+        await obsClient.call('SetCurrentSceneTransitionDuration', { transitionDuration: dur });
+      }
+      await obsClient.call('SetCurrentProgramScene', { sceneName });
+      obsState.currentScene = sceneName;
+      obsState.updatedAt = new Date().toISOString();
+      emitObsWsState();
+      return res.json({ ok: true, type: 'switch-scene', currentScene: sceneName });
+    }
+
+    if (type === 'toggle-mute') {
+      const inputName = typeof body.inputName === 'string' ? body.inputName.trim() : '';
+      if (!inputName || inputName.length > 200) {
+        return res.status(400).json({ ok: false, code: 'INVALID_ACTION', error: 'inputName wajib diisi.' });
+      }
+      const r = await obsClient.call('ToggleInputMute', { inputName });
+      const inputMuted = Boolean(r?.inputMuted);
+      const target = obsState.inputs.find(inp => inp.name === inputName);
+      if (target) {
+        target.muted = inputMuted;
+        obsState.updatedAt = new Date().toISOString();
+        emitObsWsState();
+      }
+      return res.json({ ok: true, type: 'toggle-mute', inputName, inputMuted });
+    }
+
+    if (type === 'toggle-source') {
+      const sceneName = typeof body.sceneName === 'string' ? body.sceneName.trim() : '';
+      const sceneItemId = Number(body.sceneItemId);
+      if (!sceneName || sceneName.length > 200 || !Number.isInteger(sceneItemId) || sceneItemId < 0 || typeof body.enabled !== 'boolean') {
+        return res.status(400).json({
+          ok: false,
+          code: 'INVALID_ACTION',
+          error: 'sceneName, sceneItemId (integer >= 0), dan enabled (boolean) wajib diisi.',
+        });
+      }
+      await obsClient.call('SetSceneItemEnabled', {
+        sceneName,
+        sceneItemId,
+        sceneItemEnabled: body.enabled,
+      });
+      return res.json({ ok: true, type: 'toggle-source', sceneName, sceneItemId, enabled: body.enabled });
+    }
+
+    if (type === 'save-replay') {
+      await obsClient.call('SaveReplayBuffer');
+      return res.json({ ok: true, type: 'save-replay' });
+    }
+
+    return res.status(400).json({ ok: false, code: 'INVALID_ACTION', error: 'Tipe aksi OBS tidak dikenal.' });
+  } catch (err) {
+    const code = err && (err.code || err.status?.code);
+    const msg = type === 'save-replay' && code === 501
+      ? 'Replay Buffer belum aktif di OBS.'
+      : (err?.message || 'OBS menolak perintah tersebut.');
+    return res.status(502).json({ ok: false, code: 'OBS_RPC_ERROR', error: msg });
+  }
 });
 
 // Choose folder — hanya works di Electron (via dialog)
@@ -2407,7 +3244,11 @@ app.post('/api/restore', (req, res) => {
 });
 
 // ── SOCKET ───────────────────────────────────────────────
-io.on('connection', s => console.log('Client connected:', s.id));
+io.on('connection', s => {
+  console.log('Client connected:', s.id);
+  s.emit('obs-ws-status', getObsWsStatusPayload());
+  s.emit('obs-ws-state', getObsWsPublicState());
+});
 
 // ── REBIND HELPERS ──────────────────────────────────────
 function disconnectLanSockets() {
@@ -2482,7 +3323,20 @@ const LISTEN_ADDR = _lanInit.enabled ? '0.0.0.0' : '127.0.0.1';
 server.listen(PORT, LISTEN_ADDR, () => {
   __startupMarks.entryToListenMs = Date.now() - __T_ENTRY;
   __startupMarks.forkToListenMs = Date.now() - __T_FORK;
-  __startupMarks.lazyModules = ['tiktok-live-connector', 'archiver', 'unzipper'];
+  __startupMarks.lazyModules = ['tiktok-live-connector', 'archiver', 'unzipper', 'obs-websocket-js'];
   console.log('[startup] ' + JSON.stringify(__startupMarks));
   console.log(`KSK Server | port:${PORT} | listen:${LISTEN_ADDR} | media:${MEDIA_DIR} | ffmpeg:${hasFfmpeg}`);
+  setImmediate(() => { maybeAutoConnectObsWs(); });
 });
+
+function cleanupObsOnExit() {
+  obsConnectSeq++;
+  obsManualDisconnect = true;
+  clearObsTimers();
+  if (obsClient) {
+    try { if (typeof obsClient.removeAllListeners === 'function') obsClient.removeAllListeners(); } catch {}
+    try { obsClient.disconnect(); } catch {}
+    obsClient = null;
+  }
+}
+process.on('exit', cleanupObsOnExit);
