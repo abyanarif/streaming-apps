@@ -161,7 +161,7 @@ function bindTablistKeyboard(tablistEl, btnSelector, onActivate) {
 /* ── SOCKET EVENTS ────────────────────────────────────── */
 
 socket.on('tiktok-status', d => applyTTStatus(d));
-socket.on('tiktok-chat', d => addLog('chat', d.user, d.comment));
+socket.on('tiktok-chat', d => addLog('chat', d.user, d.comment, { profilePic: d.profilePic, test: !!d.test }));
 socket.on('tiktok-gift', d => {
   const base = tr('tt_log_sent_gift', { gift: d.giftName || '', count: d.repeatCount || 1 });
   const end = d.repeatCount > 1 && !d.repeatEnd ? tr('tt_log_streak') : '';
@@ -289,6 +289,7 @@ function applyUI() {
 
   setTgl('tgl-chat', S.chatOverlay?.enabled !== false);
   setTgl('tgl-chat-member', !!S.chatOverlay?.showMemberJoin);
+  setTgl('tgl-chat-avatar', !!S.chatOverlay?.showAvatar);
   const chMax = document.getElementById('ch-max');
   const chFs = document.getElementById('ch-fs');
   const chOp = document.getElementById('ch-op');
@@ -314,6 +315,8 @@ function applyUI() {
   if (igOpVal) igOpVal.textContent = formatOpacityPct(igOpNum);
   if (igFs) igFs.value = S.inGameOverlay?.fontSize || 14;
   setTgl('tgl-ig-member', S.inGameOverlay?.showMemberJoin !== undefined ? !!S.inGameOverlay.showMemberJoin : !!S.chatOverlay?.showMemberJoin);
+  setTgl('tgl-ig-avatar', !!S.inGameOverlay?.showAvatar);
+  setTgl('tgl-log-avatar', !!S.activityLog?.showAvatar);
 
   setTgl('tgl-likes-ov', S.likesOverlay?.enabled !== false);
   const likesMinEl = document.getElementById('likes-ov-min');
@@ -585,6 +588,7 @@ function collectAll() {
     chatOverlay: {
       enabled: isTgl('tgl-chat'),
       showMemberJoin: document.getElementById('tgl-chat-member') ? isTgl('tgl-chat-member') : !!S.chatOverlay?.showMemberJoin,
+      showAvatar: document.getElementById('tgl-chat-avatar') ? isTgl('tgl-chat-avatar') : !!S.chatOverlay?.showAvatar,
       theme: selectedTheme,
       maxMessages: +document.getElementById('ch-max').value || 15,
       fontSize: +document.getElementById('ch-fs').value || 14,
@@ -602,8 +606,12 @@ function collectAll() {
     inGameOverlay: {
       enabled: S.inGameOverlay?.enabled || false,
       showMemberJoin: document.getElementById('tgl-ig-member') ? isTgl('tgl-ig-member') : !!S.inGameOverlay?.showMemberJoin,
+      showAvatar: document.getElementById('tgl-ig-avatar') ? isTgl('tgl-ig-avatar') : !!S.inGameOverlay?.showAvatar,
       opacity: +document.getElementById('ig-op').value || 0.7,
       fontSize: +document.getElementById('ig-fs').value || 14
+    },
+    activityLog: {
+      showAvatar: document.getElementById('tgl-log-avatar') ? isTgl('tgl-log-avatar') : !!S.activityLog?.showAvatar
     }
   };
 }
@@ -749,7 +757,7 @@ function syncLogEmptyText() {
   }
 }
 
-function addLog(type, user, text) {
+function addLog(type, user, text, extra) {
   const list = document.getElementById('log-list');
   const empty = document.getElementById('log-empty');
   if (!list) return;
@@ -778,7 +786,18 @@ function addLog(type, user, text) {
   const avatar = document.createElement('div');
   avatar.className = 'log-avatar';
   avatar.style.background = hashColor(safeUser);
-  avatar.textContent = safeUser.charAt(0).toUpperCase() || '?';
+  const initial = safeUser.charAt(0).toUpperCase() || '?';
+  if (type === 'chat' && typeof window !== 'undefined' && window.KSKChatAvatar && typeof window.KSKChatAvatar.mountChatAvatar === 'function') {
+    window.KSKChatAvatar.mountChatAvatar({
+      containerEl: avatar,
+      initial,
+      url: (extra && extra.profilePic) || '',
+      enabled: isTgl('tgl-log-avatar'),
+      isTest: !!(extra && extra.test)
+    });
+  } else {
+    avatar.textContent = initial;
+  }
 
   const content = document.createElement('div');
   content.className = 'log-content';
@@ -798,7 +817,11 @@ function addLog(type, user, text) {
   list.appendChild(item);
 
   while (list.children.length > MAX_LOG_ROWS) {
-    list.removeChild(list.firstChild);
+    const oldItem = list.firstChild;
+    if (typeof window !== 'undefined' && window.KSKChatAvatar && typeof window.KSKChatAvatar.releaseRowAvatars === 'function') {
+      window.KSKChatAvatar.releaseRowAvatars(oldItem);
+    }
+    list.removeChild(oldItem);
   }
 
   if (isUserScrolledUp) {
@@ -813,7 +836,12 @@ function clearLog() {
   const list = document.getElementById('log-list');
   const empty = document.getElementById('log-empty');
   const resumeBtn = document.getElementById('log-resume');
-  if (list) list.replaceChildren();
+  if (list) {
+    if (typeof window !== 'undefined' && window.KSKChatAvatar && typeof window.KSKChatAvatar.releaseRowAvatars === 'function') {
+      Array.from(list.children).forEach(child => window.KSKChatAvatar.releaseRowAvatars(child));
+    }
+    list.replaceChildren();
+  }
   logCount = 0;
   logCleared = true;
   isUserScrolledUp = false;
@@ -1063,6 +1091,17 @@ function bindEvents() {
   document.getElementById('btn-save-all')?.addEventListener('click', saveAll);
 
   document.getElementById('btn-log-clear')?.addEventListener('click', clearLog);
+  document.getElementById('tgl-log-avatar')?.addEventListener('change', async () => {
+    const showAvatar = isTgl('tgl-log-avatar');
+    S.activityLog = { showAvatar };
+    try {
+      await fetch('/api/tiktok/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ activityLog: { showAvatar } })
+      });
+    } catch {}
+  });
   document.querySelectorAll('.log-tab').forEach(btn => {
     btn.addEventListener('click', () => filterLog(btn.dataset.filter, btn));
   });
