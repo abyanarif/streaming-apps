@@ -480,3 +480,97 @@ describe('Pre-R1 cleanups: deck.js saveTab & dashboard.js atomic counter + perf 
     assert.equal(opCall.opts.body, JSON.stringify({ op: 'inc' }));
   });
 });
+
+describe('Direct 1-click sidebar links for K/D Counter and About', () => {
+  it('uses /?kd=1 and /?about=1 on non-dashboard pages and data-action on dashboard', async () => {
+    for (const page of ['deck', 'customdeck', 'soundboard', 'tiktok']) {
+      const h = createDomHarness({ hostname: '127.0.0.1' });
+      await h.KSK.init(page);
+      const items = h.sidebar.querySelectorAll('.ksk-nav-item');
+      const kd = items.find(el => el.getAttribute('aria-label') === ID_LANG.nav_kd_counter);
+      const about = items.find(el => el.getAttribute('aria-label') === ID_LANG.shell_about);
+      assert.ok(kd, `Expected K/D link on ${page}`);
+      assert.ok(about, `Expected About link on ${page}`);
+      assert.equal(kd.getAttribute('href'), '/?kd=1', `Expected /?kd=1 on ${page}`);
+      assert.equal(kd.getAttribute('data-action'), null);
+      assert.equal(about.getAttribute('href'), '/?about=1', `Expected /?about=1 on ${page}`);
+      assert.equal(about.getAttribute('data-action'), null);
+    }
+
+    const hd = createDomHarness({ hostname: '127.0.0.1' });
+    await hd.KSK.init('dashboard');
+    const dItems = hd.sidebar.querySelectorAll('.ksk-nav-item');
+    const dKd = dItems.find(el => el.getAttribute('aria-label') === ID_LANG.nav_kd_counter);
+    const dAbout = dItems.find(el => el.getAttribute('aria-label') === ID_LANG.shell_about);
+    assert.equal(dKd.getAttribute('href'), '#');
+    assert.equal(dKd.getAttribute('data-action'), 'openKDSetup');
+    assert.equal(dAbout.getAttribute('href'), '#');
+    assert.equal(dAbout.getAttribute('data-action'), 'openAbout');
+  });
+
+  it('auto-opens kd-modal, about-modal, and settings-modal via query params on dashboard', async () => {
+    const src = fs.readFileSync(DASHBOARD_JS_PATH, 'utf8');
+    const cases = [
+      { search: '?kd=1', expectedModal: 'kd-modal' },
+      { search: '?about=1', expectedModal: 'about-modal' },
+      { search: '?settings=1', expectedModal: 'settings-modal' }
+    ];
+
+    for (const c of cases) {
+      const opened = [];
+      const replaced = [];
+      const fakeEl = (id = '') => ({
+        id,
+        checked: true,
+        style: {},
+        classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+        querySelector: () => fakeEl(),
+        querySelectorAll: () => [],
+        addEventListener() {},
+        setAttribute() {},
+        appendChild() {},
+        replaceChildren() {},
+        showModal() { opened.push(id); },
+        close() {},
+        textContent: '',
+        innerHTML: ''
+      });
+      const els = {
+        'kd-modal': fakeEl('kd-modal'),
+        'about-modal': fakeEl('about-modal'),
+        'settings-modal': fakeEl('settings-modal')
+      };
+
+      const ctx = vm.createContext({
+        console, JSON, Number, String, Boolean, Object, Array, Promise, Math, URLSearchParams,
+        io: () => ({ on: () => {} }),
+        KSK: { init: async () => {}, openConnect: () => {} },
+        history: { replaceState: (s, t, u) => replaced.push(u) },
+        location: { search: c.search },
+        localStorage: { _s: {}, getItem(k) { return this._s[k] ?? null; }, setItem(k, v) { this._s[k] = String(v); } },
+        window: { addEventListener: () => {} },
+        document: {
+          createElement: () => fakeEl(),
+          createTextNode: () => fakeEl(),
+          getElementById: id => els[id] || fakeEl(id),
+          querySelectorAll: () => [],
+          querySelector: () => null,
+          addEventListener: () => {}
+        },
+        fetch: async (url) => {
+          if (url === '/api/media' || url === '/api/counters') return { ok: true, json: async () => [] };
+          if (url === '/api/local-ip') return { ok: true, json: async () => ({ ip: '127.0.0.1', port: 3000 }) };
+          if (url === '/api/stats') return { ok: true, json: async () => ({ totalTriggers: 0 }) };
+          return { ok: true, json: async () => ({}) };
+        },
+        setTimeout: () => 1,
+        clearTimeout: () => {}
+      });
+
+      vm.runInContext(src, ctx);
+      await new Promise(r => setImmediate(r));
+      assert.deepEqual(opened, [c.expectedModal], `Expected ${c.expectedModal} to open for ${c.search}`);
+      assert.deepEqual(replaced, ['/'], `Expected history.replaceState to '/' for ${c.search}`);
+    }
+  });
+});
