@@ -118,7 +118,9 @@
   "shell_obs_likes_desc": "Tap-tap like penonton",
   "shell_obs_hint": "Klik untuk salin URL. Paste di OBS \u2192 Browser Source.",
   "shell_settings": "Pengaturan",
+  "shell_feedback": "Feedback & Bug",
   "shell_about": "Tentang",
+  "feedback_btn": "Feedback, Saran & Lapor Bug",
 
   "tt_page_title": "TikTok Live - Stream Kit AIO",
   "tt_tab_connect": "Koneksi",

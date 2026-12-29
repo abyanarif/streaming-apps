@@ -316,10 +316,26 @@ describe('R1: Sidebar konsisten & modal koneksi HP terpusat', () => {
     const baseline = signatures[0].navItems;
     assert.deepEqual(
       baseline.map(x => x.page || (x.connect ? 'connect' : x.aria)),
-      ['dashboard', 'customdeck', 'deck', 'soundboard', 'tiktok', 'connect', 'K/D · W/L Counter', 'Tentang']
+      ['dashboard', 'customdeck', 'deck', 'soundboard', 'tiktok', 'connect', 'K/D · W/L Counter', 'Feedback & Bug', 'Tentang']
     );
     for (const sig of signatures.slice(1)) {
       assert.deepEqual(sig.navItems, baseline, `Sidebar mismatch on ${sig.page}`);
+    }
+
+    const indexHtml = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
+    assert.match(indexHtml, /id="btn-support-feedback"/);
+    assert.match(indexHtml, /id="btn-about-feedback"/);
+    assert.match(indexHtml, /https:\/\/tally\.so\/r\/Z9lNKa/);
+    assert.doesNotMatch(indexHtml, /id="btn-(?:support|about)-feedback"[^>]*onclick=/i);
+
+    for (const page of pages) {
+      const h = createDomHarness({ hostname: '127.0.0.1' });
+      await h.KSK.init(page);
+      const fb = h.byId.get('ksk-nav-feedback');
+      assert.ok(fb, `Expected #ksk-nav-feedback on ${page}`);
+      assert.equal(fb.getAttribute('href'), 'https://tally.so/r/Z9lNKa');
+      assert.equal(fb.getAttribute('target'), '_blank');
+      assert.equal(fb.getAttribute('rel'), 'noopener noreferrer');
     }
   });
 

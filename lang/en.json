@@ -118,7 +118,9 @@
   "shell_obs_likes_desc": "Viewer tap-tap likes",
   "shell_obs_hint": "Click to copy URL. Paste in OBS \u2192 Browser Source.",
   "shell_settings": "Settings",
+  "shell_feedback": "Feedback & Bug",
   "shell_about": "About",
+  "feedback_btn": "Feedback & Bug Report",
 
   "tt_page_title": "TikTok Live - Stream Kit AIO",
   "tt_tab_connect": "Connection",
