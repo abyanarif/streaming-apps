@@ -2,7 +2,7 @@
   "name": "KSK-Stream-kit-aio",
   "productName": "Stream Kit AIO",
   "author": "",
-  "version": "0.0.8",
+  "version": "0.0.9",
   "description": "Stream Kit AIO — Meme overlay & deck controller untuk streamer",
   "main": "electron/main.js",
   "scripts": {
