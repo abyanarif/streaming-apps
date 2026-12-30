@@ -609,7 +609,7 @@ describe('Local Donations (Saweria & SociaBuzz)', () => {
     assert.ok(obsChatHtml.includes('/css/chat-themes.css'));
     assert.ok(ovChatHtml.includes('/css/chat-themes.css'));
     assert.ok(ttHtml.includes('/css/chat-themes.css'));
-    for (const t of ['awan', 'jelly', 'kucing', 'kapur', 'tempel', 'renda', 'rebel', 'obrolan', 'retro', 'novel', 'neon', 'tegas', 'memo', 'papan', 'oyen']) {
+    for (const t of ['awan', 'jelly', 'kucing', 'kapur', 'tempel', 'renda', 'rebel', 'obrolan', 'retro', 'novel', 'neon', 'tegas', 'memo', 'papan', 'oyen', 'struk', 'karcis', 'radio', 'jemuran', 'paket', 'paketdata']) {
       assert.ok(themesCss.includes(`[data-theme="${t}"]`), `Missing theme ${t} in chat-themes.css`);
       assert.ok(ttHtml.includes(`data-theme="${t}"`), `Missing theme button ${t} in tiktok.html`);
     }
