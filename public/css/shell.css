@@ -586,6 +586,41 @@ body {
   .ksk-sidebar-footer .ksk-nav-item { min-height: 44px; }
 }
 
+@media (max-width: 600px) {
+  #ksk-topbar {
+    padding: 0 var(--s-2);
+    gap: var(--s-1);
+  }
+  .ksk-burger {
+    width: 36px;
+    height: 36px;
+  }
+  .ksk-topbar-title {
+    font-size: 15px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+  .ksk-status {
+    padding: 0 var(--s-2);
+    font-size: 11px;
+    height: 28px;
+  }
+  .ksk-obs-btn {
+    padding: 0 var(--s-2);
+    height: 28px;
+    gap: 4px;
+  }
+  .ksk-obs-btn .ksk-obs-label,
+  .ksk-obs-btn .ksk-chev {
+    display: none;
+  }
+  .ksk-topbar-btn {
+    width: 34px;
+    height: 34px;
+  }
+}
+
 /* ── Connect to Phone Modal (centralized in ksk-ui.js) ──────────── */
 
 body.lan-mode #ksk-nav-connect,
@@ -593,7 +628,7 @@ body.lan-mode #ksk-connect-modal {
   display: none !important;
 }
 
-.ksk-connect-modal {
+dialog.ksk-connect-modal {
   width: min(460px, calc(100vw - var(--s-6)));
 }
 .ksk-connect-modal .modal-header h2 {

@@ -4,15 +4,29 @@ const socket = io();
 window.socket = socket;
 
 let S = {};
+let YT = {
+  mode: 'tiktok',
+  target: '',
+  autoConnect: false,
+  showPlatformBadge: false,
+  showAvatar: false,
+  superChatAlert: { enabled: true, sound: '', animation: 'pop', message: 'Super Chat {amount} dari {user}!' },
+  membershipAlert: { enabled: true, sound: '', animation: 'pop', message: 'Selamat bergabung jadi member, {user}!' }
+};
+let perfState = { tiktok: true, youtube: false };
 let media = [];
 let cmdsRendered = false;
 let selectedTheme = 'bersih';
 let ttState = { connected: false, username: '', roomId: null, viewers: 0 };
+let ytState = { enabled: false, connected: false, connecting: false, target: '', videoId: null, channelTitle: '', viewers: 0, reason: 'disabled', error: null };
+let liveViewers = { total: 0, tiktok: 0, youtube: 0 };
 
 let logCount = 0;
 let logFilter = 'all';
 let logCleared = false;
 let isUserScrolledUp = false;
+
+const ALERT_LOG_TYPES = new Set(['gift', 'follow', 'superchat', 'membership']);
 
 let likesState = { totalLikes: 0, topLikers: [] };
 let likesLastRender = 0;
@@ -36,6 +50,17 @@ const memberBarCtrl = (typeof window !== 'undefined' && window.KSKChatMember && 
 
 function tr(key, vars) {
   let out = (typeof KSK !== 'undefined' && typeof KSK.t === 'function') ? KSK.t(key) : key;
+  if (vars && typeof vars === 'object') {
+    Object.keys(vars).forEach(k => {
+      out = out.replace(new RegExp(`\\{${k}\\}`, 'g'), String(vars[k]));
+    });
+  }
+  return out;
+}
+
+function trFallback(key, fallback, vars) {
+  const raw = (typeof KSK !== 'undefined' && typeof KSK.t === 'function') ? KSK.t(key) : key;
+  let out = (raw && raw !== key) ? raw : fallback;
   if (vars && typeof vars === 'object') {
     Object.keys(vars).forEach(k => {
       out = out.replace(new RegExp(`\\{${k}\\}`, 'g'), String(vars[k]));
@@ -161,22 +186,53 @@ function bindTablistKeyboard(tablistEl, btnSelector, onActivate) {
 /* ── SOCKET EVENTS ────────────────────────────────────── */
 
 socket.on('tiktok-status', d => applyTTStatus(d));
-socket.on('tiktok-chat', d => addLog('chat', d.user, d.comment, { profilePic: d.profilePic, test: !!d.test }));
+socket.on('live-chat', d => {
+  if (!d || typeof d !== 'object') return;
+  const platform = d.platform === 'youtube' ? 'youtube' : 'tiktok';
+  const rowType = d.isSuperChat ? 'superchat' : (d.isMembership ? 'membership' : 'chat');
+  let msg = String(d.comment || '');
+  if (d.isSuperChat && d.amount) {
+    msg = `[${d.amount}] ${msg}`.trim();
+  } else if (d.isMembership && !msg) {
+    msg = 'Bergabung menjadi member!';
+  }
+  addLog(rowType, d.user, msg, {
+    platform,
+    profilePic: d.avatarUrl || '',
+    test: !!d.test
+  });
+});
 socket.on('tiktok-gift', d => {
   const base = tr('tt_log_sent_gift', { gift: d.giftName || '', count: d.repeatCount || 1 });
   const end = d.repeatCount > 1 && !d.repeatEnd ? tr('tt_log_streak') : '';
-  addLog('gift', d.user, base + end);
+  addLog('gift', d.user, base + end, { platform: 'tiktok' });
 });
-socket.on('tiktok-follow', d => addLog('follow', d.user, tr('tt_log_followed')));
+socket.on('tiktok-follow', d => addLog('follow', d.user, tr('tt_log_followed'), { platform: 'tiktok' }));
 socket.on('tiktok-follow-alert', d => {
-  if (d && d.message) addLog('follow', d.user || 'TikTok', d.message);
+  if (d && d.message) addLog('follow', d.user || 'TikTok', d.message, { platform: 'tiktok' });
 });
 socket.on('tiktok-likes', d => applyLikesData(d, false));
 socket.on('tiktok-member', d => memberBarCtrl.handleMember(d));
 socket.on('tiktok-viewers', d => applyTTViewers(d));
-socket.on('tiktok-error', d => addLog('error', 'Error', d.message));
-socket.on('tiktok-cmd-triggered', d => addLog('cmd', d.user, `${d.command} \u2192 ${d.target}`));
-socket.on('tiktok-spam-blocked', d => addLog('system', d.user, tr('tt_log_blocked_spam')));
+socket.on('tiktok-error', d => addLog('error', 'Error', d.message, { platform: 'tiktok' }));
+socket.on('tiktok-cmd-triggered', d => addLog('cmd', d.user, `${d.command} \u2192 ${d.target}`, { platform: d.platform || 'tiktok' }));
+socket.on('tiktok-spam-blocked', d => addLog('system', d.user, tr('tt_log_blocked_spam'), { platform: d.platform || 'tiktok' }));
+socket.on('youtube-status', d => applyYTStatus(d));
+socket.on('youtube-settings-updated', d => {
+  if (d && typeof d.mode === 'string') {
+    YT = { ...YT, ...d };
+    applyYouTubeUI();
+  }
+});
+socket.on('live-viewers', d => applyLiveViewers(d));
+socket.on('perf-settings-updated', s => {
+  if (s && typeof s === 'object') {
+    perfState = { ...perfState, ...s };
+    ytState.enabled = perfState.youtube === true;
+    applyLiveModeUI();
+    syncYTStatusUI();
+  }
+});
 
 /* ── DATA LOADING ─────────────────────────────────────── */
 
@@ -190,6 +246,35 @@ async function loadMedia() {
 
 async function loadSettings() {
   try { S = await (await fetch('/api/tiktok/settings')).json(); } catch { S = {}; }
+}
+
+async function loadYouTubeData() {
+  try {
+    const [ytSetRes, ytStRes, perfRes] = await Promise.all([
+      fetch('/api/youtube/settings').catch(() => null),
+      fetch('/api/youtube/status').catch(() => null),
+      fetch('/api/perf-settings').catch(() => null),
+    ]);
+    if (perfRes && perfRes.ok !== false) {
+      const p = await perfRes.json().catch(() => null);
+      if (p && typeof p === 'object' && typeof p.youtube === 'boolean') {
+        perfState = { ...perfState, ...p };
+        ytState.enabled = perfState.youtube === true;
+      }
+    }
+    if (ytSetRes && ytSetRes.ok !== false) {
+      const ys = await ytSetRes.json().catch(() => null);
+      if (ys && typeof ys === 'object' && typeof ys.mode === 'string') {
+        YT = { ...YT, ...ys };
+      }
+    }
+    if (ytStRes && ytStRes.ok !== false) {
+      const st = await ytStRes.json().catch(() => null);
+      if (st && typeof st === 'object' && typeof st.connected === 'boolean') {
+        applyYTStatus(st);
+      }
+    }
+  } catch {}
 }
 
 async function loadStatus() {
@@ -238,9 +323,343 @@ function fillMediaSelect(sel, selected, emptyLabel) {
 
 function populateFollowSound() {
   const sel = document.getElementById('follow-snd');
-  if (!sel) return;
-  const cur = sel.value || S.followAlert?.sound || '';
-  fillMediaSelect(sel, cur, tr('tt_none_opt'));
+  if (sel) {
+    const cur = sel.value || S.followAlert?.sound || '';
+    fillMediaSelect(sel, cur, tr('tt_none_opt'));
+  }
+  const scSel = document.getElementById('yt-sc-snd');
+  if (scSel) {
+    fillMediaSelect(scSel, scSel.value || YT.superChatAlert?.sound || '', tr('tt_none_opt'));
+  }
+  const memSel = document.getElementById('yt-mem-snd');
+  if (memSel) {
+    fillMediaSelect(memSel, memSel.value || YT.membershipAlert?.sound || '', tr('tt_none_opt'));
+  }
+}
+
+/* ── YOUTUBE & MULTISTREAM UI ─────────────────────────── */
+
+function showYTErr(m) {
+  const e = document.getElementById('yt-err');
+  const info = document.getElementById('yt-info');
+  if (e) { e.textContent = m; e.classList.add('visible'); }
+  if (info) info.classList.remove('visible');
+}
+
+function hideYTErr() {
+  const e = document.getElementById('yt-err');
+  if (e) e.classList.remove('visible');
+}
+
+function applyLiveModeUI() {
+  const mode = ['tiktok', 'youtube', 'double'].includes(YT.mode) ? YT.mode : 'tiktok';
+  const showTT = mode === 'tiktok' || mode === 'double';
+  const showYT = mode === 'youtube' || mode === 'double';
+
+  document.querySelectorAll('.live-mode-btn').forEach(btn => {
+    const active = btn.dataset.mode === mode;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-checked', active ? 'true' : 'false');
+    btn.setAttribute('tabindex', active ? '0' : '-1');
+  });
+
+  document.querySelectorAll('[data-platform-section="tiktok"]').forEach(el => {
+    el.hidden = !showTT;
+  });
+  document.querySelectorAll('[data-platform-section="youtube"]').forEach(el => {
+    el.hidden = !showYT;
+  });
+
+  const grid = document.getElementById('live-connect-grid');
+  if (grid) grid.classList.toggle('is-double', mode === 'double');
+
+  const doubleBar = document.getElementById('live-double-bar');
+  if (doubleBar) doubleBar.classList.toggle('hidden', mode !== 'double');
+
+  const banner = document.getElementById('yt-perf-banner');
+  if (banner) banner.classList.toggle('hidden', !(showYT && perfState.youtube !== true));
+
+  const ytTargetEl = document.getElementById('yt-target');
+  const ytConBtn = document.getElementById('btn-yt-con');
+  if (ytTargetEl) ytTargetEl.disabled = perfState.youtube !== true;
+  if (ytConBtn) ytConBtn.disabled = perfState.youtube !== true || ytState.connecting;
+
+  const badgeEl = document.getElementById('tgl-platform-badge');
+  const badgeHint = document.getElementById('platform-badge-hint');
+  if (badgeEl) {
+    if (mode === 'double') {
+      badgeEl.checked = true;
+      badgeEl.disabled = true;
+    } else {
+      badgeEl.disabled = false;
+      badgeEl.checked = !!YT.showPlatformBadge;
+    }
+  }
+  if (badgeHint) {
+    badgeHint.textContent = mode === 'double'
+      ? trFallback('live_badge_auto_double', 'Otomatis aktif di mode Double Stream')
+      : trFallback('live_badge_hint', 'Tampilkan ikon TikTok atau YouTube di samping nama penonton. Otomatis aktif saat Double Stream.');
+  }
+
+  const likesBtn = document.getElementById('rp-btn-likes');
+  if (likesBtn) {
+    likesBtn.hidden = !showTT;
+    if (!showTT && likesBtn.classList.contains('active')) {
+      switchRightPanel('activity');
+    }
+  }
+
+  syncCombinedStatusFooter();
+}
+
+function applyYouTubeUI() {
+  const ytInp = document.getElementById('yt-target');
+  if (ytInp && YT.target !== undefined) ytInp.value = YT.target || '';
+  setTgl('tgl-yt-avatar', !!YT.showAvatar);
+  setTgl('tgl-yt-sc', YT.superChatAlert?.enabled !== false);
+  const scMsg = document.getElementById('yt-sc-msg');
+  if (scMsg) scMsg.value = YT.superChatAlert?.message || 'Super Chat {amount} dari {user}!';
+  const scAnim = document.getElementById('yt-sc-anim');
+  if (scAnim) scAnim.value = YT.superChatAlert?.animation || 'pop';
+
+  setTgl('tgl-yt-mem', YT.membershipAlert?.enabled !== false);
+  const memMsg = document.getElementById('yt-mem-msg');
+  if (memMsg) memMsg.value = YT.membershipAlert?.message || 'Selamat bergabung jadi member, {user}!';
+  const memAnim = document.getElementById('yt-mem-anim');
+  if (memAnim) memAnim.value = YT.membershipAlert?.animation || 'pop';
+
+  populateFollowSound();
+  applyLiveModeUI();
+  syncYTStatusUI();
+}
+
+async function setLiveMode(mode) {
+  if (!['tiktok', 'youtube', 'double'].includes(mode)) return;
+  YT.mode = mode;
+  applyLiveModeUI();
+  try {
+    const r = await fetch('/api/youtube/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (d && d.settings) YT = { ...YT, ...d.settings };
+  } catch {}
+  applyLiveModeUI();
+}
+
+async function enableYouTubePerf() {
+  const btn = document.getElementById('btn-enable-yt-perf');
+  if (btn) { btn.disabled = true; btn.classList.add('btn-loading'); }
+  try {
+    const r = await fetch('/api/perf-settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ youtube: true })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok && d.ok !== false) {
+      perfState.youtube = true;
+      ytState.enabled = true;
+      applyLiveModeUI();
+      syncYTStatusUI();
+      toast('YouTube Live engine aktif!');
+    } else {
+      toast(d.error || 'Gagal mengaktifkan engine YouTube.');
+    }
+  } catch (e) {
+    toast('Error: ' + e.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.classList.remove('btn-loading'); }
+  }
+}
+
+function collectYouTubeSettings() {
+  const mode = ['tiktok', 'youtube', 'double'].includes(YT.mode) ? YT.mode : 'tiktok';
+  const badgeEl = document.getElementById('tgl-platform-badge');
+  return {
+    mode,
+    target: (document.getElementById('yt-target')?.value || '').trim(),
+    autoConnect: !!YT.autoConnect,
+    showPlatformBadge: mode === 'double' ? !!YT.showPlatformBadge : !!(badgeEl && badgeEl.checked),
+    showAvatar: isTgl('tgl-yt-avatar'),
+    superChatAlert: {
+      enabled: document.getElementById('tgl-yt-sc') ? isTgl('tgl-yt-sc') : (YT.superChatAlert?.enabled !== false),
+      sound: document.getElementById('yt-sc-snd')?.value || '',
+      animation: document.getElementById('yt-sc-anim')?.value || 'pop',
+      message: document.getElementById('yt-sc-msg')?.value || 'Super Chat {amount} dari {user}!'
+    },
+    membershipAlert: {
+      enabled: document.getElementById('tgl-yt-mem') ? isTgl('tgl-yt-mem') : (YT.membershipAlert?.enabled !== false),
+      sound: document.getElementById('yt-mem-snd')?.value || '',
+      animation: document.getElementById('yt-mem-anim')?.value || 'pop',
+      message: document.getElementById('yt-mem-msg')?.value || 'Selamat bergabung jadi member, {user}!'
+    }
+  };
+}
+
+function applyYTStatus(d) {
+  if (!d || typeof d !== 'object') return;
+  ytState = {
+    ...ytState,
+    enabled: d.enabled !== undefined ? d.enabled === true : perfState.youtube === true,
+    connected: d.connected === true,
+    connecting: d.connecting === true,
+    target: typeof d.target === 'string' ? d.target : ytState.target,
+    videoId: d.videoId || null,
+    channelTitle: typeof d.channelTitle === 'string' ? d.channelTitle : '',
+    viewers: Number.isFinite(Number(d.viewers)) ? Math.max(0, Number(d.viewers)) : 0,
+    reason: d.reason || ytState.reason,
+    error: d.error || null
+  };
+  if (typeof d.enabled === 'boolean') perfState.youtube = d.enabled;
+  syncYTStatusUI();
+  applyLiveModeUI();
+}
+
+function applyLiveViewers(d) {
+  if (!d || typeof d !== 'object') return;
+  const tt = Number(d.tiktok);
+  const yt = Number(d.youtube);
+  const total = Number(d.total);
+  liveViewers = {
+    tiktok: Number.isFinite(tt) && tt >= 0 ? Math.floor(tt) : liveViewers.tiktok,
+    youtube: Number.isFinite(yt) && yt >= 0 ? Math.floor(yt) : liveViewers.youtube,
+    total: Number.isFinite(total) && total >= 0 ? Math.floor(total) : (liveViewers.tiktok + liveViewers.youtube)
+  };
+  syncCombinedStatusFooter();
+}
+
+function syncYTStatusUI() {
+  const bc = document.getElementById('btn-yt-con');
+  const bd = document.getElementById('btn-yt-dis');
+  const cc = document.getElementById('yt-cc');
+  const info = document.getElementById('yt-info');
+
+  if (ytState.connected) {
+    if (bc) bc.classList.add('hidden');
+    if (bd) bd.classList.remove('hidden');
+    if (cc) cc.classList.add('connected');
+    if (info) {
+      const name = ytState.channelTitle || ytState.target || 'YouTube Live';
+      info.textContent = `${trFallback('live_yt_connected', 'Terhubung ke YouTube Live')}: ${name} (${ytState.viewers})`;
+      info.classList.add('visible');
+    }
+    hideYTErr();
+  } else {
+    if (bc) {
+      bc.classList.remove('hidden');
+      bc.disabled = perfState.youtube !== true || ytState.connecting;
+    }
+    if (bd) bd.classList.add('hidden');
+    if (cc) cc.classList.remove('connected');
+    if (info) info.classList.remove('visible');
+    if (perfState.youtube === true && ytState.error) {
+      showYTErr(ytState.error);
+    }
+  }
+  syncCombinedStatusFooter();
+}
+
+async function doYouTubeConnect() {
+  const inp = document.getElementById('yt-target');
+  const target = (inp ? inp.value : '').trim();
+  if (!target) {
+    showYTErr('Masukkan @handle atau URL Live YouTube terlebih dahulu.');
+    return;
+  }
+  const btn = document.getElementById('btn-yt-con');
+  if (btn) { btn.disabled = true; btn.classList.add('btn-loading'); }
+  hideYTErr();
+  try {
+    const r = await fetch('/api/youtube/connect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ target })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (r.status === 503) {
+      perfState.youtube = false;
+      applyLiveModeUI();
+      showYTErr(d.error || 'Engine YouTube dimatikan di Performance Mode.');
+      return;
+    }
+    if (r.ok && d.ok) {
+      applyYTStatus(d);
+      addLog('system', 'System', `Terhubung ke YouTube Live: ${d.channelTitle || target}`, { platform: 'youtube' });
+    } else {
+      showYTErr(d.error || 'Gagal terhubung ke YouTube Live.');
+    }
+  } catch (e) {
+    showYTErr(e.message);
+  } finally {
+    if (btn) { btn.disabled = perfState.youtube !== true; btn.classList.remove('btn-loading'); }
+  }
+}
+
+async function doYouTubeDisconnect() {
+  try {
+    const r = await fetch('/api/youtube/disconnect', { method: 'POST' });
+    if (r.status === 503) {
+      perfState.youtube = false;
+      applyLiveModeUI();
+      return;
+    }
+    addLog('system', 'System', 'Koneksi YouTube Live diputus.', { platform: 'youtube' });
+  } catch {}
+}
+
+async function doConnectAll() {
+  const btn = document.getElementById('btn-connect-all');
+  if (btn) { btn.disabled = true; btn.classList.add('btn-loading'); }
+  try {
+    const r = await fetch('/api/live/connect-all', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        tiktokUsername: (document.getElementById('tt-user')?.value || '').trim(),
+        youtubeTarget: (document.getElementById('yt-target')?.value || '').trim()
+      })
+    });
+    const d = await r.json().catch(() => ({}));
+    const ttRes = d?.results?.tiktok;
+    const ytRes = d?.results?.youtube;
+    if (ttRes && ttRes.ok === false && ttRes.error) showErr(ttRes.error);
+    if (ytRes && ytRes.ok === false && ytRes.error) showYTErr(ytRes.error);
+    if ((ttRes && ttRes.ok) || (ytRes && ytRes.ok)) toast('Sambungan live diperbarui.');
+  } catch (e) {
+    toast('Error: ' + e.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.classList.remove('btn-loading'); }
+  }
+}
+
+async function doDisconnectAll() {
+  try {
+    await fetch('/api/live/disconnect-all', { method: 'POST' });
+    addLog('system', 'System', 'Semua koneksi live diputus.');
+  } catch {}
+}
+
+async function testYouTubeAction(endpoint, okMsg) {
+  try {
+    const r = await fetch(endpoint, { method: 'POST' });
+    const d = await r.json().catch(() => ({}));
+    if (r.status === 503) {
+      perfState.youtube = false;
+      applyLiveModeUI();
+      toast(d.error || 'Aktifkan YouTube Engine terlebih dahulu.');
+      return;
+    }
+    if (!r.ok || d.ok === false) {
+      toast(d.error || 'Gagal mengirim tes YouTube.');
+      return;
+    }
+    toast(okMsg);
+  } catch (e) {
+    toast('Error: ' + e.message);
+  }
 }
 
 async function testMediaTrigger(filename) {
@@ -618,13 +1037,26 @@ function collectAll() {
 
 async function saveAll() {
   const data = collectAll();
+  const ytData = collectYouTubeSettings();
   try {
-    const r = await fetch('/api/tiktok/settings', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data)
-    });
+    const [r, yr] = await Promise.all([
+      fetch('/api/tiktok/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+      }),
+      fetch('/api/youtube/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(ytData)
+      }).catch(() => null)
+    ]);
     const d = await r.json();
+    if (yr && yr.ok !== false) {
+      const yd = await yr.json().catch(() => null);
+      if (yd && yd.settings) YT = { ...YT, ...yd.settings };
+      else YT = { ...YT, ...ytData };
+    }
     if (d.ok) {
       toast(tr('tt_saved_toast'));
       S = data;
@@ -672,13 +1104,35 @@ async function doDisconnect() {
   addLog('system', 'System', tr('tt_log_disconnected'));
 }
 
+function syncCombinedStatusFooter() {
+  const dot = document.getElementById('log-sdot');
+  const lbl = document.getElementById('log-platform-lbl');
+  const logVc = document.getElementById('log-vc');
+
+  const ttOn = !!ttState.connected;
+  const ytOn = !!ytState.connected;
+  const anyOn = ttOn || ytOn;
+
+  if (dot) dot.style.background = anyOn ? 'var(--success)' : 'var(--danger)';
+  if (lbl) {
+    if (ttOn && ytOn) lbl.textContent = 'TikTok + YouTube';
+    else if (ytOn) lbl.textContent = 'YouTube';
+    else if (ttOn) lbl.textContent = 'TikTok';
+    else if (YT.mode === 'youtube') lbl.textContent = 'YouTube';
+    else if (YT.mode === 'double') lbl.textContent = 'Live Stream';
+    else lbl.textContent = 'TikTok';
+  }
+  const totalViewers = (ttOn ? (Number(ttState.viewers) || 0) : 0) + (ytOn ? (Number(ytState.viewers) || 0) : 0);
+  if (logVc) {
+    logVc.textContent = `${totalViewers} ${tr('shell_viewers')}`;
+  }
+}
+
 function syncTTStatusUI() {
   const bc = document.getElementById('btn-con');
   const bd = document.getElementById('btn-dis');
   const cc = document.getElementById('cc');
   const info = document.getElementById('tt-info');
-  const dot = document.getElementById('log-sdot');
-  const logVc = document.getElementById('log-vc');
 
   if (ttState.connected) {
     if (bc) bc.classList.add('hidden');
@@ -692,7 +1146,6 @@ function syncTTStatusUI() {
       info.classList.add('visible');
       hideErr();
     }
-    if (dot) dot.style.background = 'var(--success)';
   } else {
     if (bc) bc.classList.remove('hidden');
     if (bd) bd.classList.add('hidden');
@@ -701,11 +1154,8 @@ function syncTTStatusUI() {
       info.textContent = tr('tt_status_offline');
       info.classList.remove('visible');
     }
-    if (dot) dot.style.background = 'var(--danger)';
   }
-  if (logVc) {
-    logVc.textContent = `${ttState.viewers} ${tr('shell_viewers')}`;
-  }
+  syncCombinedStatusFooter();
 }
 
 function applyTTStatus(d) {
@@ -757,11 +1207,22 @@ function syncLogEmptyText() {
   }
 }
 
+function matchesLogFilter(type, platform, filter) {
+  if (filter === 'all') return true;
+  if (filter === 'tiktok') return platform === 'tiktok';
+  if (filter === 'youtube') return platform === 'youtube';
+  if (filter === 'alert') return ALERT_LOG_TYPES.has(type);
+  return type === filter;
+}
+
 function addLog(type, user, text, extra) {
   const list = document.getElementById('log-list');
   const empty = document.getElementById('log-empty');
   if (!list) return;
 
+  const platform = (extra && (extra.platform === 'youtube' || extra.platform === 'tiktok'))
+    ? extra.platform
+    : 'system';
   const safeUser = String(user || '');
   const safeText = String(text || '');
   logCount++;
@@ -777,7 +1238,8 @@ function addLog(type, user, text, extra) {
   const item = document.createElement('div');
   item.className = 'log-item';
   item.setAttribute('data-type', type);
-  if (logFilter !== 'all' && type !== logFilter) item.classList.add('hidden');
+  item.setAttribute('data-platform', platform);
+  if (!matchesLogFilter(type, platform, logFilter)) item.classList.add('hidden');
 
   const timeEl = document.createElement('span');
   timeEl.className = 'log-time';
@@ -787,12 +1249,16 @@ function addLog(type, user, text, extra) {
   avatar.className = 'log-avatar';
   avatar.style.background = hashColor(safeUser);
   const initial = safeUser.charAt(0).toUpperCase() || '?';
-  if (type === 'chat' && typeof window !== 'undefined' && window.KSKChatAvatar && typeof window.KSKChatAvatar.mountChatAvatar === 'function') {
+  const isChatRow = type === 'chat' || type === 'superchat' || type === 'membership';
+  if (isChatRow && typeof window !== 'undefined' && window.KSKChatAvatar && typeof window.KSKChatAvatar.mountChatAvatar === 'function') {
+    const canShowAvatar = platform === 'youtube'
+      ? (isTgl('tgl-log-avatar') && isTgl('tgl-yt-avatar'))
+      : isTgl('tgl-log-avatar');
     window.KSKChatAvatar.mountChatAvatar({
       containerEl: avatar,
       initial,
       url: (extra && extra.profilePic) || '',
-      enabled: isTgl('tgl-log-avatar'),
+      enabled: canShowAvatar,
       isTest: !!(extra && extra.test)
     });
   } else {
@@ -801,6 +1267,14 @@ function addLog(type, user, text, extra) {
 
   const content = document.createElement('div');
   content.className = 'log-content';
+
+  if (platform === 'tiktok' || platform === 'youtube') {
+    const platBadge = document.createElement('span');
+    platBadge.className = `log-plat-badge is-${platform}`;
+    platBadge.setAttribute('title', platform === 'youtube' ? 'YouTube' : 'TikTok');
+    platBadge.appendChild(createIcon(platform === 'youtube' ? 'platform-youtube' : 'platform-tiktok', 'icon-sm'));
+    content.appendChild(platBadge);
+  }
 
   const userEl = document.createElement('b');
   userEl.className = 'log-user';
@@ -855,8 +1329,9 @@ function filterLog(filter, btn) {
   document.querySelectorAll('.log-tab').forEach(tab => tab.classList.remove('active'));
   if (btn) btn.classList.add('active');
   document.querySelectorAll('#log-list .log-item').forEach(el => {
-    if (filter === 'all') el.classList.remove('hidden');
-    else el.classList.toggle('hidden', el.getAttribute('data-type') !== filter);
+    const t = el.getAttribute('data-type') || '';
+    const p = el.getAttribute('data-platform') || 'system';
+    el.classList.toggle('hidden', !matchesLogFilter(t, p, filter));
   });
 }
 
@@ -1047,6 +1522,24 @@ function toggleIGEditMode() {
 /* ── EVENT BINDING ────────────────────────────────────── */
 
 function bindEvents() {
+  document.querySelectorAll('.live-mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => setLiveMode(btn.dataset.mode));
+  });
+  bindTablistKeyboard(document.getElementById('live-mode-switcher'), '.live-mode-btn', btn => setLiveMode(btn.dataset.mode));
+
+  document.getElementById('btn-enable-yt-perf')?.addEventListener('click', enableYouTubePerf);
+  document.getElementById('btn-connect-all')?.addEventListener('click', doConnectAll);
+  document.getElementById('btn-disconnect-all')?.addEventListener('click', doDisconnectAll);
+
+  document.getElementById('yt-target')?.addEventListener('keydown', e => {
+    if (e.key === 'Enter') doYouTubeConnect();
+  });
+  document.getElementById('btn-yt-con')?.addEventListener('click', doYouTubeConnect);
+  document.getElementById('btn-yt-dis')?.addEventListener('click', doYouTubeDisconnect);
+  document.getElementById('btn-yt-test-chat')?.addEventListener('click', () => testYouTubeAction('/api/youtube/test-chat', 'Tes chat YouTube terkirim.'));
+  document.getElementById('btn-yt-test-sc')?.addEventListener('click', () => testYouTubeAction('/api/youtube/test-superchat', 'Tes Super Chat YouTube terkirim.'));
+  document.getElementById('btn-yt-test-mem')?.addEventListener('click', () => testYouTubeAction('/api/youtube/test-membership', 'Tes Membership YouTube terkirim.'));
+
   document.querySelectorAll('.tt-tab').forEach(btn => {
     btn.addEventListener('click', () => switchLeftTab(btn.dataset.tab));
   });
@@ -1137,7 +1630,8 @@ function bindEvents() {
 (async () => {
   bindEvents();
   await KSK.init('tiktok');
-  await Promise.all([loadMedia(), loadSettings()]);
+  await Promise.all([loadMedia(), loadSettings(), loadYouTubeData()]);
   applyUI();
+  applyYouTubeUI();
   await loadStatus();
 })();

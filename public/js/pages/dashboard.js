@@ -119,6 +119,17 @@ if (window.kskElectron && window.kskElectron.onShortcutTriggered && !window._glo
 socket.on('show-media', () => { setTimeout(loadStats, 400); });
 socket.on('tiktok-status', () => loadTTQuickStatus());
 socket.on('tiktok-settings-updated', () => loadTTQuickStatus());
+socket.on('youtube-status', () => loadTTQuickStatus());
+socket.on('youtube-settings-updated', () => loadTTQuickStatus());
+socket.on('live-viewers', d => {
+  const panel = document.getElementById('tt-quick-panel');
+  const el = document.getElementById('tt-quick-viewers');
+  if (!el || !panel || !panel.classList.contains('live')) return;
+  const total = Number(d && d.total);
+  if (!Number.isFinite(total)) return;
+  el.classList.add('visible');
+  el.querySelector('span').textContent = Math.max(0, Math.floor(total));
+});
 socket.on('deck-settings-updated', (data) => {
   if (data && typeof data === 'object' && data.obsCards && typeof data.obsCards === 'object') {
     _obsCardsCache = data.obsCards;
@@ -596,7 +607,7 @@ function openOverlayChat() {
   }
 }
 
-const PERF_DEFAULTS = { tiktok: true, overlay: true, shortcuts: true, thumbs: true, obsWebsocket: false };
+const PERF_DEFAULTS = { tiktok: true, overlay: true, shortcuts: true, thumbs: true, obsWebsocket: false, youtube: false };
 
 function tDash(key, fallback) {
   if (typeof KSK !== 'undefined' && typeof KSK.t === 'function') {
@@ -874,6 +885,7 @@ function toggleObsWsPasswordVisibility() {
 }
 
 document.getElementById('perf-obs-ws')?.addEventListener?.('change', () => savePerfSettings());
+document.getElementById('perf-youtube')?.addEventListener?.('change', () => savePerfSettings());
 document.getElementById('obs-ws-form')?.addEventListener?.('submit', saveObsWsForm);
 document.getElementById('obs-ws-connect-btn')?.addEventListener?.('click', connectObsWsFromUI);
 document.getElementById('obs-ws-disconnect-btn')?.addEventListener?.('click', disconnectObsWsFromUI);
@@ -899,29 +911,44 @@ async function loadTTQuickStatus() {
   const disconnectBtn = document.getElementById('tt-quick-disconnect');
   if (!panel || !statusEl || !connectBtn || !disconnectBtn) return;
 
-  if (getPerfSettings().tiktok === false) {
+  const perf = getPerfSettings();
+  if (perf.tiktok === false && perf.youtube !== true) {
     panel.classList.remove('visible');
     return;
   }
 
   panel.classList.add('visible');
   try {
-    const [statusRes, settingsRes] = await Promise.all([
+    const [statusRes, settingsRes, liveRes] = await Promise.all([
       fetch('/api/tiktok/status'),
-      fetch('/api/tiktok/settings')
+      fetch('/api/tiktok/settings'),
+      fetch('/api/live/status').catch(() => null),
     ]);
     if (!statusRes.ok) throw new Error('Status HTTP ' + statusRes.status);
     const d = await statusRes.json();
     const settings = settingsRes.ok ? await settingsRes.json() : {};
+    const liveData = liveRes && liveRes.ok ? await liveRes.json().catch(() => null) : null;
     const savedUsername = String(settings.username || '').trim().replace(/^@+/, '');
+    const mode = (liveData && liveData.mode) || 'tiktok';
+    const ytSt = (liveData && liveData.youtube) || null;
+    const ytConnected = !!(ytSt && ytSt.connected);
+    const ytTarget = String((ytSt && ytSt.target) || '').trim();
+    const ttConnected = !!d.connected;
+    const totalViewers = (liveData && liveData.viewers && Number.isFinite(Number(liveData.viewers.total)))
+      ? Number(liveData.viewers.total)
+      : (Number(d.viewers ?? d.count) || 0);
 
-    if (d.connected) {
+    if (ttConnected || ytConnected) {
       setTTQuickStatusBadge(statusEl, 'status-live', 'Live');
-      if (accountEl) accountEl.textContent = 'Tersambung ke @' + (d.username || savedUsername);
+      if (accountEl) {
+        const parts = [];
+        if (ttConnected) parts.push('TikTok @' + (d.username || savedUsername));
+        if (ytConnected) parts.push('YouTube ' + (ytSt.channelTitle || ytTarget || 'Live'));
+        accountEl.textContent = 'Tersambung ke ' + parts.join(' & ');
+      }
       if (viewersEl) {
         viewersEl.classList.add('visible');
-        const v = Number(d.viewers ?? d.count);
-        viewersEl.querySelector('span').textContent = Number.isFinite(v) ? v : 0;
+        viewersEl.querySelector('span').textContent = Math.max(0, Math.floor(totalViewers));
       }
       if (panelLink) panelLink.className = 'btn btn-compact btn-secondary';
       connectBtn.classList.add('hidden');
@@ -929,6 +956,21 @@ async function loadTTQuickStatus() {
       connectBtn.removeAttribute('title');
       disconnectBtn.classList.remove('hidden');
       panel.classList.add('live');
+    } else if ((mode === 'youtube' || mode === 'double') && ytTarget && perf.youtube === true) {
+      setTTQuickStatusBadge(statusEl, 'status-offline', 'Offline');
+      if (accountEl) {
+        accountEl.textContent = mode === 'double' && savedUsername
+          ? 'Tersimpan: @' + savedUsername + ' & YouTube ' + ytTarget
+          : 'YouTube tersimpan: ' + ytTarget + '. Klik Quick Connect untuk mulai.';
+      }
+      if (viewersEl) viewersEl.classList.remove('visible');
+      if (panelLink) panelLink.className = 'btn btn-compact btn-secondary';
+      connectBtn.classList.remove('hidden');
+      connectBtn.disabled = false;
+      connectBtn.className = 'btn btn-compact btn-primary';
+      connectBtn.removeAttribute('title');
+      disconnectBtn.classList.add('hidden');
+      panel.classList.remove('live');
     } else if (savedUsername) {
       setTTQuickStatusBadge(statusEl, 'status-offline', 'Offline');
       if (accountEl) {
@@ -945,28 +987,28 @@ async function loadTTQuickStatus() {
     } else {
       setTTQuickStatusBadge(statusEl, 'status-offline', 'Offline');
       if (accountEl) {
-        accountEl.textContent = 'Username belum diatur. Buka Control Panel untuk isi username dan atur trigger.';
+        accountEl.textContent = 'Akun belum diatur. Buka Control Panel untuk isi akun dan atur trigger.';
       }
       if (viewersEl) viewersEl.classList.remove('visible');
       if (panelLink) panelLink.className = 'btn btn-compact btn-primary';
       connectBtn.classList.remove('hidden');
       connectBtn.disabled = true;
       connectBtn.className = 'btn btn-compact btn-secondary';
-      connectBtn.title = 'Atur username TikTok dulu di Control Panel';
+      connectBtn.title = 'Atur akun live dulu di Control Panel';
       disconnectBtn.classList.add('hidden');
       panel.classList.remove('live');
     }
   } catch {
     setTTQuickStatusBadge(statusEl, 'status-error', 'Gagal');
     if (accountEl) {
-      accountEl.textContent = 'Gagal memuat status TikTok Live. Muat ulang halaman atau buka Control Panel.';
+      accountEl.textContent = 'Gagal memuat status Live Stream. Muat ulang halaman atau buka Control Panel.';
     }
     if (viewersEl) viewersEl.classList.remove('visible');
     if (panelLink) panelLink.className = 'btn btn-compact btn-primary';
     connectBtn.classList.remove('hidden');
     connectBtn.disabled = true;
     connectBtn.className = 'btn btn-compact btn-secondary';
-    connectBtn.title = 'Status TikTok Live tidak dapat dimuat';
+    connectBtn.title = 'Status Live Stream tidak dapat dimuat';
     disconnectBtn.classList.add('hidden');
     panel.classList.remove('live');
   }
@@ -976,6 +1018,26 @@ async function quickTTConnect() {
   const btn = document.getElementById('tt-quick-connect');
   if (!btn || btn.disabled) return;
   try {
+    const liveRes = await fetch('/api/live/status').catch(() => null);
+    const liveData = liveRes && liveRes.ok ? await liveRes.json().catch(() => null) : null;
+    const mode = (liveData && liveData.mode) || 'tiktok';
+
+    btn.disabled = true;
+    btn.classList.add('btn-loading');
+
+    if (mode === 'youtube' || mode === 'double') {
+      const r = await fetch('/api/live/connect-all', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const d = await r.json().catch(() => ({}));
+      const ttRes = d?.results?.tiktok;
+      const ytRes = d?.results?.youtube;
+      if ((ttRes && ttRes.ok) || (ytRes && ytRes.ok)) {
+        toast('Live Stream tersambung!');
+      } else {
+        toast('Gagal: ' + ((ytRes && ytRes.error) || (ttRes && ttRes.error) || 'Periksa akun di Control Panel'));
+      }
+      return;
+    }
+
     const sr = await fetch('/api/tiktok/settings');
     const settings = await sr.json();
     const username = String(settings.username || '').trim().replace(/^@+/, '');
@@ -984,8 +1046,6 @@ async function quickTTConnect() {
       await loadTTQuickStatus();
       return;
     }
-    btn.disabled = true;
-    btn.classList.add('btn-loading');
     const r = await fetch('/api/tiktok/connect', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username })
@@ -1006,8 +1066,8 @@ async function quickTTConnect() {
 
 async function quickTTDisconnect() {
   try {
-    await fetch('/api/tiktok/disconnect', { method: 'POST' });
-    toast('TikTok Disconnected');
+    await fetch('/api/live/disconnect-all', { method: 'POST' });
+    toast('Live Stream Disconnected');
     loadTTQuickStatus();
   } catch (e) { toast('Error: ' + e.message); }
 }
@@ -1020,7 +1080,12 @@ function getPerfSettings() {
   try {
     const parsed = JSON.parse(localStorage.getItem('perf_settings'));
     if (!parsed || typeof parsed !== 'object') return { ...PERF_DEFAULTS };
-    return { ...PERF_DEFAULTS, ...parsed, obsWebsocket: parsed.obsWebsocket === true };
+    return {
+      ...PERF_DEFAULTS,
+      ...parsed,
+      obsWebsocket: parsed.obsWebsocket === true,
+      youtube: parsed.youtube === true,
+    };
   } catch {
     return { ...PERF_DEFAULTS };
   }
@@ -1028,12 +1093,14 @@ function getPerfSettings() {
 
 function savePerfSettings() {
   const obsEl = document.getElementById('perf-obs-ws');
+  const ytEl = document.getElementById('perf-youtube');
   const s = {
     tiktok: document.getElementById('perf-tiktok').checked,
     overlay: document.getElementById('perf-overlay').checked,
     shortcuts: document.getElementById('perf-shortcuts').checked,
     thumbs: document.getElementById('perf-thumbs').checked,
     obsWebsocket: Boolean(obsEl && obsEl.checked),
+    youtube: Boolean(ytEl && ytEl.checked),
   };
   localStorage.setItem('perf_settings', JSON.stringify(s));
   fetch('/api/perf-settings', {
@@ -1052,6 +1119,7 @@ function applyPerfToUI(s) {
   if (el('perf-shortcuts')) el('perf-shortcuts').checked = s.shortcuts !== false;
   if (el('perf-thumbs')) el('perf-thumbs').checked = s.thumbs !== false;
   if (el('perf-obs-ws')) el('perf-obs-ws').checked = s.obsWebsocket === true;
+  if (el('perf-youtube')) el('perf-youtube').checked = s.youtube === true;
   updatePerfEstimate(s);
   updateUIForPerf(s);
   renderObsWsStatus();
@@ -1079,24 +1147,26 @@ function updatePerfEstimate(s) {
   if (s.shortcuts !== false) ram += 8;
   if (s.thumbs !== false) ram += 15;
   if (s.obsWebsocket === true) ram += 15;
+  if (s.youtube === true) ram += 10;
   const el = document.getElementById('perf-ram');
   if (el) el.textContent = '~' + ram + 'MB';
 }
 
 function updateUIForPerf(s) {
-  const tiktokCards = document.querySelectorAll('a[href="/tiktok.html"]');
+  const liveCards = document.querySelectorAll('a[href="/live"], a[href="/tiktok.html"]');
   const overlayCard = document.querySelector('[data-action="overlay-chat"]');
   const ttPanel = document.getElementById('tt-quick-panel');
+  const liveDisabled = s.tiktok === false && s.youtube !== true;
 
-  tiktokCards.forEach(c => {
-    if (s.tiktok === false) { c.style.opacity = '.4'; c.style.pointerEvents = 'none'; }
+  liveCards.forEach(c => {
+    if (liveDisabled) { c.style.opacity = '.4'; c.style.pointerEvents = 'none'; }
     else { c.style.opacity = ''; c.style.pointerEvents = ''; }
   });
   if (overlayCard) {
     if (s.overlay === false) { overlayCard.style.opacity = '.4'; overlayCard.style.pointerEvents = 'none'; }
     else { overlayCard.style.opacity = ''; overlayCard.style.pointerEvents = ''; }
   }
-  if (ttPanel && s.tiktok === false) ttPanel.classList.remove('visible');
+  if (ttPanel && liveDisabled) ttPanel.classList.remove('visible');
 }
 
 loadPerfUI();

@@ -31,6 +31,7 @@ const KSK = (() => {
     wifi:       '<svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></svg>',
     alertTri:   '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>',
     heart:      '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"/></svg>',
+    radio:      '<svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg>',
   };
 
   // ── State ─────────────────────────────────────────────────────────
@@ -40,6 +41,9 @@ const KSK = (() => {
   let _theme = 'dark';
   let _ttState = 'offline';
   let _ttViewers = 0;
+  let _ytState = 'offline';
+  let _ytViewers = 0;
+  let _liveViewers = null;
   let _ttStatusBound = false;
   let _obsOpen = false;
   let _phoneUrl = '';
@@ -62,7 +66,7 @@ const KSK = (() => {
     { key: 'customdeck', href: '/customdeck.html', i18n: 'nav_custom_deck', icon: I.pencil },
     { key: 'deck',       href: '/deck.html',       i18n: 'nav_deck_view',   icon: I.grid },
     { key: 'soundboard', href: '/soundboard.html', i18n: 'nav_soundboard',  icon: I.volume },
-    { key: 'tiktok',     href: '/tiktok.html',     i18n: 'nav_tiktok_live', icon: I.tiktok },
+    { key: 'tiktok',     href: '/live',            i18n: 'nav_tiktok_live', icon: I.radio },
   ];
 
   const OBS_ITEMS = [
@@ -138,7 +142,7 @@ const KSK = (() => {
     if (btn) btn.innerHTML = _theme === 'dark' ? I.moon : I.sun;
   }
 
-  // ── TikTok Status ────────────────────────────────────────────────
+  // ── Live Stream Status (TikTok + YouTube) ────────────────────────
   function initTikTokStatus() {
     const s = window.socket || (typeof io === 'function' ? (window.socket = io()) : null);
     if (s && !_ttStatusBound) {
@@ -148,6 +152,17 @@ const KSK = (() => {
         const count = Number(d && (d.count ?? d.viewers ?? d.viewerCount));
         if (Number.isFinite(count)) {
           _ttViewers = count;
+          _liveViewers = null;
+          renderStatus();
+        }
+      });
+      s.on('youtube-status', onYouTubeStatus);
+      s.on('live-viewers', d => {
+        const total = Number(d && d.total);
+        if (Number.isFinite(total) && total >= 0) {
+          _liveViewers = Math.floor(total);
+          if (Number.isFinite(Number(d.tiktok))) _ttViewers = Math.max(0, Number(d.tiktok));
+          if (Number.isFinite(Number(d.youtube))) _ytViewers = Math.max(0, Number(d.youtube));
           renderStatus();
         }
       });
@@ -155,6 +170,11 @@ const KSK = (() => {
     fetch('/api/tiktok/status').then(r => r.json()).then(d => {
       if (d) onTikTokStatus(d);
     }).catch(() => {});
+    if (isLoopbackHost()) {
+      fetch('/api/youtube/status').then(r => r.ok ? r.json() : null).then(d => {
+        if (d && typeof d.connected === 'boolean') onYouTubeStatus(d);
+      }).catch(() => {});
+    }
   }
 
   function onTikTokStatus(d) {
@@ -172,20 +192,55 @@ const KSK = (() => {
       _ttState = 'offline';
       _ttViewers = 0;
     }
+    _liveViewers = null;
     renderStatus();
+  }
+
+  function onYouTubeStatus(d) {
+    if (!d || d.enabled === false) {
+      _ytState = 'offline';
+      _ytViewers = 0;
+    } else if (d.connected) {
+      _ytState = 'live';
+      const v = Number(d.viewers);
+      if (Number.isFinite(v)) _ytViewers = v;
+    } else if (d.connecting) {
+      _ytState = 'connecting';
+      _ytViewers = 0;
+    } else if (d.reason && !['manual', 'idle', 'disabled', 'mode_changed', 'perf_disabled'].includes(d.reason)) {
+      _ytState = 'failed';
+      _ytViewers = 0;
+    } else {
+      _ytState = 'offline';
+      _ytViewers = 0;
+    }
+    _liveViewers = null;
+    renderStatus();
+  }
+
+  function combinedLiveState() {
+    if (_ttState === 'live' || _ytState === 'live') return 'live';
+    if (_ttState === 'connecting' || _ytState === 'connecting') return 'connecting';
+    if (_ttState === 'failed' || _ytState === 'failed') return 'failed';
+    return 'offline';
   }
 
   function renderStatus() {
     const pill = document.getElementById('ksk-status');
     if (!pill) return;
-    pill.setAttribute('data-state', _ttState);
+    const state = combinedLiveState();
+    pill.setAttribute('data-state', state);
 
     const txt = pill.querySelector('.ksk-status-text');
     if (!txt) return;
 
-    switch (_ttState) {
+    const totalViewers = _liveViewers !== null
+      ? _liveViewers
+      : ((_ttState === 'live' ? _ttViewers : 0) + (_ytState === 'live' ? _ytViewers : 0));
+
+    switch (state) {
       case 'live':
-        txt.textContent = `${t('shell_live')} · ${_ttViewers} ${t('shell_viewers')}`;
+        txt.textContent = `${t('shell_live')} · ${totalViewers} ${t('shell_viewers')}`;
         break;
       case 'connecting':
         txt.textContent = t('shell_connecting');
@@ -198,10 +253,10 @@ const KSK = (() => {
     }
 
     const line = document.getElementById('ksk-onair-line');
-    if (line) line.classList.toggle('live', _ttState === 'live');
+    if (line) line.classList.toggle('live', state === 'live');
 
     const ttNav = document.querySelector('.ksk-nav-item[data-page="tiktok"]');
-    if (ttNav) ttNav.classList.toggle('ksk-tt-live', _ttState === 'live');
+    if (ttNav) ttNav.classList.toggle('ksk-tt-live', state === 'live');
   }
 
   // ── OBS Dropdown ──────────────────────────────────────────────────

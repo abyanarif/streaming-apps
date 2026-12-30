@@ -38,12 +38,12 @@ function log(msg) {
 
 // ── PERF SETTINGS ──────────────────────────────────────
 const PERF_FILE = path.join(USER_DATA, 'perf_settings.json');
-const PERF_DEFAULTS = { tiktok: true, overlay: true, shortcuts: true, thumbs: true, obsWebsocket: false };
+const PERF_DEFAULTS = { tiktok: true, overlay: true, shortcuts: true, thumbs: true, obsWebsocket: false, youtube: false };
 function loadPerfSettings() {
   try {
     const parsed = JSON.parse(fs.readFileSync(PERF_FILE, 'utf8'));
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ...PERF_DEFAULTS };
-    return { ...PERF_DEFAULTS, ...parsed, obsWebsocket: parsed.obsWebsocket === true };
+    return { ...PERF_DEFAULTS, ...parsed, obsWebsocket: parsed.obsWebsocket === true, youtube: parsed.youtube === true };
   } catch {
     return { ...PERF_DEFAULTS };
   }

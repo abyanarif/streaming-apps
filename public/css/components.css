@@ -464,6 +464,9 @@ dialog.modal::backdrop {
   background: var(--backdrop);
   backdrop-filter: blur(4px);
 }
+dialog.modal:not([open]) {
+  display: none !important;
+}
 dialog.modal[open] {
   display: flex;
   flex-direction: column;
