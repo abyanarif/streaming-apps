@@ -607,7 +607,8 @@ function openOverlayChat() {
   }
 }
 
-const PERF_DEFAULTS = { tiktok: true, overlay: true, shortcuts: true, thumbs: true, obsWebsocket: false, youtube: false };
+const PERF_DEFAULTS = { tiktok: true, overlay: true, shortcuts: true, thumbs: true, obsWebsocket: false, youtube: false, donations: false };
+let _donationRamEst = { min: 0, max: 0, display: 0, activeWindows: 0 };
 
 function tDash(key, fallback) {
   if (typeof KSK !== 'undefined' && typeof KSK.t === 'function') {
@@ -886,6 +887,7 @@ function toggleObsWsPasswordVisibility() {
 
 document.getElementById('perf-obs-ws')?.addEventListener?.('change', () => savePerfSettings());
 document.getElementById('perf-youtube')?.addEventListener?.('change', () => savePerfSettings());
+document.getElementById('perf-donations')?.addEventListener?.('change', () => savePerfSettings());
 document.getElementById('obs-ws-form')?.addEventListener?.('submit', saveObsWsForm);
 document.getElementById('obs-ws-connect-btn')?.addEventListener?.('click', connectObsWsFromUI);
 document.getElementById('obs-ws-disconnect-btn')?.addEventListener?.('click', disconnectObsWsFromUI);
@@ -1085,6 +1087,7 @@ function getPerfSettings() {
       ...parsed,
       obsWebsocket: parsed.obsWebsocket === true,
       youtube: parsed.youtube === true,
+      donations: parsed.donations === true,
     };
   } catch {
     return { ...PERF_DEFAULTS };
@@ -1094,6 +1097,7 @@ function getPerfSettings() {
 function savePerfSettings() {
   const obsEl = document.getElementById('perf-obs-ws');
   const ytEl = document.getElementById('perf-youtube');
+  const donEl = document.getElementById('perf-donations');
   const s = {
     tiktok: document.getElementById('perf-tiktok').checked,
     overlay: document.getElementById('perf-overlay').checked,
@@ -1101,6 +1105,7 @@ function savePerfSettings() {
     thumbs: document.getElementById('perf-thumbs').checked,
     obsWebsocket: Boolean(obsEl && obsEl.checked),
     youtube: Boolean(ytEl && ytEl.checked),
+    donations: Boolean(donEl && donEl.checked),
   };
   localStorage.setItem('perf_settings', JSON.stringify(s));
   fetch('/api/perf-settings', {
@@ -1120,9 +1125,52 @@ function applyPerfToUI(s) {
   if (el('perf-thumbs')) el('perf-thumbs').checked = s.thumbs !== false;
   if (el('perf-obs-ws')) el('perf-obs-ws').checked = s.obsWebsocket === true;
   if (el('perf-youtube')) el('perf-youtube').checked = s.youtube === true;
+  if (el('perf-donations')) el('perf-donations').checked = s.donations === true;
   updatePerfEstimate(s);
   updateUIForPerf(s);
   renderObsWsStatus();
+}
+
+async function loadDonationPerfSummary() {
+  try {
+    const r = await fetch('/api/donations/status');
+    if (!r.ok) return;
+    const d = await r.json();
+    if (d && d.estimatedRamMb && typeof d.estimatedRamMb === 'object') {
+      _donationRamEst = {
+        min: Number(d.estimatedRamMb.min) || 0,
+        max: Number(d.estimatedRamMb.max) || 0,
+        display: Number(d.estimatedRamMb.display) || 0,
+        activeWindows: Number(d.estimatedRamMb.activeWindows) || 0,
+      };
+      updatePerfEstimate(getPerfSettings());
+    }
+  } catch {}
+}
+
+if (typeof socket !== 'undefined' && socket && typeof socket.on === 'function') {
+  socket.on('donation-status', (d) => {
+    if (d && d.estimatedRamMb && typeof d.estimatedRamMb === 'object') {
+      _donationRamEst = {
+        min: Number(d.estimatedRamMb.min) || 0,
+        max: Number(d.estimatedRamMb.max) || 0,
+        display: Number(d.estimatedRamMb.display) || 0,
+        activeWindows: Number(d.estimatedRamMb.activeWindows) || 0,
+      };
+      updatePerfEstimate(getPerfSettings());
+    }
+  });
+  socket.on('donation-settings-updated', (d) => {
+    if (d && d.estimatedRamMb && typeof d.estimatedRamMb === 'object') {
+      _donationRamEst = {
+        min: Number(d.estimatedRamMb.min) || 0,
+        max: Number(d.estimatedRamMb.max) || 0,
+        display: Number(d.estimatedRamMb.display) || 0,
+        activeWindows: Number(d.estimatedRamMb.activeWindows) || 0,
+      };
+      updatePerfEstimate(getPerfSettings());
+    }
+  });
 }
 
 async function loadPerfUI() {
@@ -1138,6 +1186,7 @@ async function loadPerfUI() {
       loadTTQuickStatus();
     }
   } catch {}
+  loadDonationPerfSummary();
 }
 
 function updatePerfEstimate(s) {
@@ -1148,8 +1197,18 @@ function updatePerfEstimate(s) {
   if (s.thumbs !== false) ram += 15;
   if (s.obsWebsocket === true) ram += 15;
   if (s.youtube === true) ram += 10;
+  const donRam = (s.donations === true && Number(_donationRamEst.display) > 0)
+    ? Number(_donationRamEst.display)
+    : 0;
+  ram += donRam;
   const el = document.getElementById('perf-ram');
   if (el) el.textContent = '~' + ram + 'MB';
+  const hintEl = document.getElementById('perf-ram-hint');
+  if (hintEl) {
+    hintEl.textContent = donRam > 0
+      ? `Electron base ~150MB + fitur aktif (+~${donRam}MB Donasi)`
+      : 'Electron base ~150MB + fitur aktif';
+  }
 }
 
 function updateUIForPerf(s) {

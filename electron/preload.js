@@ -20,4 +20,10 @@ contextBridge.exposeInMainWorld('kskElectron', {
   toggleOverlayEdit: () => ipcRenderer.send('toggle-overlay-edit'),
   setOverlayBounds: (bounds) => ipcRenderer.send('set-overlay-bounds', bounds),
   onOverlayEditMode: (cb) => ipcRenderer.on('overlay-edit-mode', (e, editing) => cb(editing)),
+
+  // ── DONATION OVERLAY ──
+  toggleDonationOverlay: () => ipcRenderer.send('toggle-donation-overlay'),
+  toggleDonationOverlayEdit: () => ipcRenderer.send('toggle-donation-overlay-edit'),
+  setDonationOverlayBounds: (bounds) => ipcRenderer.send('set-donation-overlay-bounds', bounds),
+  onDonationOverlayEditMode: (cb) => ipcRenderer.on('donation-overlay-edit-mode', (e, editing) => cb(editing)),
 });

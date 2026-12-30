@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, shell, nativeImage, dialog, ipcMain, globalShortcut } = require('electron');
+const { app, BrowserWindow, Tray, Menu, shell, nativeImage, dialog, ipcMain, globalShortcut, session } = require('electron');
 const path = require('path');
 const { fork } = require('child_process');
 const os = require('os');
@@ -38,12 +38,12 @@ function log(msg) {
 
 // ── PERF SETTINGS ──────────────────────────────────────
 const PERF_FILE = path.join(USER_DATA, 'perf_settings.json');
-const PERF_DEFAULTS = { tiktok: true, overlay: true, shortcuts: true, thumbs: true, obsWebsocket: false, youtube: false };
+const PERF_DEFAULTS = { tiktok: true, overlay: true, shortcuts: true, thumbs: true, obsWebsocket: false, youtube: false, donations: false };
 function loadPerfSettings() {
   try {
     const parsed = JSON.parse(fs.readFileSync(PERF_FILE, 'utf8'));
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ...PERF_DEFAULTS };
-    return { ...PERF_DEFAULTS, ...parsed, obsWebsocket: parsed.obsWebsocket === true, youtube: parsed.youtube === true };
+    return { ...PERF_DEFAULTS, ...parsed, obsWebsocket: parsed.obsWebsocket === true, youtube: parsed.youtube === true, donations: parsed.donations === true };
   } catch {
     return { ...PERF_DEFAULTS };
   }
@@ -226,8 +226,13 @@ function startServer() {
     log(`[server:err] ${msg}`);
   });
   serverProcess.on('message', msg => {
-    if (msg && msg.type === 'lan-ip-changed') {
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'lan-ip-changed') {
       rebuildTrayMenu();
+    } else if (msg.type === 'donations-sync') {
+      reconcileDonationWindows(msg.perfEnabled === true, msg.settings || null);
+    } else if (msg.type === 'donations-reconnect') {
+      reconnectDonationPlatform(typeof msg.platform === 'string' ? msg.platform : 'all');
     }
   });
   serverProcess.on('exit', code => {
@@ -527,13 +532,637 @@ function toggleOverlayEditMode() {
   }
 }
 
+// ── HARDENED DONATIONS WINDOWS (SAWERIA & SOCIABUZZ) ─────
+const DONATION_SETTINGS_FILE = path.join(USER_DATA, 'donation_settings.json');
+const DONATION_PLATFORMS = ['saweria', 'sociabuzz'];
+const DONATION_EMBED_PARTITION = 'ksk-donations-embed';
+const DONATION_BRIDGE_PARTITION = 'ksk-donations-bridge';
+const DONATION_RATE_WINDOW_MS = 5000;
+const DONATION_RATE_MAX = 10;
+const DONATION_DEDUP_MAX = 500;
+const DONATION_EDIT_CSS = 'html,body{outline:2px dashed #f59e0b!important;outline-offset:-2px!important;}body::before{content:"EDIT MODE — Ctrl+Shift+J";position:fixed;top:0;left:0;right:0;z-index:2147483647;padding:3px 8px;background:rgba(180,83,9,.92);color:#fff;font:700 10px/1.2 sans-serif;text-align:center;-webkit-app-region:drag;cursor:move;}';
+
+let _donationUtils = null;
+let donationPerfActive = false;
+let donationSettingsCache = null;
+let donationShortcutsRegistered = false;
+let donationEditMode = false;
+let donationPopupWin = null;
+let donationPopupBoundsTimer = null;
+let donationEmbedWins = { saweria: null, sociabuzz: null }; // { win, url, editCssKey, boundsTimer }
+let donationBridgeWins = { saweria: null, sociabuzz: null }; // { win, url, failCount }
+let donationPartitionsConfigured = false;
+const donationRateWindows = new Map();
+const donationDedupKeys = new Map();
+const donationRuntimeStatus = {
+  saweria: { state: 'idle', health: 'ok', effectiveMode: 'off', fallbackRecommended: false, fallbackActive: false, errorCode: null },
+  sociabuzz: { state: 'idle', health: 'ok', effectiveMode: 'off', fallbackRecommended: false, fallbackActive: false, errorCode: null },
+};
+
+function getDonationUtils() {
+  if (!_donationUtils) {
+    const modPath = app.isPackaged
+      ? path.join(process.resourcesPath, 'app.asar', 'lib', 'donation-utils.js')
+      : path.join(__dirname, '..', 'lib', 'donation-utils.js');
+    _donationUtils = require(modPath);
+  }
+  return _donationUtils;
+}
+
+function sendDonationStatusToServer() {
+  if (!serverProcess || serverProcess.killed || serverProcess.exitCode !== null) return;
+  try {
+    serverProcess.send({
+      type: 'donation-runtime-status',
+      status: donationRuntimeStatus,
+    });
+  } catch {}
+}
+
+function configureDonationPartitions() {
+  if (donationPartitionsConfigured) return;
+  donationPartitionsConfigured = true;
+  for (const part of [DONATION_EMBED_PARTITION, DONATION_BRIDGE_PARTITION]) {
+    const sess = session.fromPartition(part);
+    sess.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+    if (typeof sess.setPermissionCheckHandler === 'function') {
+      sess.setPermissionCheckHandler(() => false);
+    }
+  }
+}
+
+function isAllowedDonationNav(platform, rawUrl) {
+  try {
+    return getDonationUtils().validateDonationUrl(platform, rawUrl).ok === true;
+  } catch {
+    return false;
+  }
+}
+
+function attachExternalNavGuards(win, platform) {
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (e, navUrl) => {
+    if (!isAllowedDonationNav(platform, navUrl)) {
+      e.preventDefault();
+    }
+  });
+  win.webContents.on('will-redirect', (e, navUrl) => {
+    if (!isAllowedDonationNav(platform, navUrl)) {
+      e.preventDefault();
+    }
+  });
+}
+
+function saveDonationBoundsToDisk(kind, bounds) {
+  try {
+    let data = {};
+    try { data = JSON.parse(fs.readFileSync(DONATION_SETTINGS_FILE, 'utf8')); } catch {}
+    if (!data || typeof data !== 'object' || Array.isArray(data)) data = {};
+    const safeBounds = {
+      x: Math.round(bounds.x),
+      y: Math.round(bounds.y),
+      width: Math.max(200, Math.min(4000, Math.round(bounds.width))),
+      height: Math.max(120, Math.min(4000, Math.round(bounds.height))),
+    };
+    if (kind === 'popup') {
+      data.popupBounds = safeBounds;
+    } else if (kind === 'saweria' || kind === 'sociabuzz') {
+      if (!data[kind] || typeof data[kind] !== 'object') data[kind] = {};
+      data[kind].bounds = safeBounds;
+    }
+    fs.writeFileSync(DONATION_SETTINGS_FILE, JSON.stringify(data, null, 2));
+  } catch {}
+}
+
+function destroyDonationEntry(map, platform) {
+  const entry = map[platform];
+  if (!entry) return;
+  map[platform] = null;
+  if (entry.boundsTimer) {
+    clearTimeout(entry.boundsTimer);
+    entry.boundsTimer = null;
+  }
+  try {
+    if (entry.win && !entry.win.isDestroyed()) {
+      entry.win.destroy();
+    }
+  } catch {}
+}
+
+function destroyDonationPopup() {
+  if (donationPopupBoundsTimer) {
+    clearTimeout(donationPopupBoundsTimer);
+    donationPopupBoundsTimer = null;
+  }
+  if (donationPopupWin) {
+    const w = donationPopupWin;
+    donationPopupWin = null;
+    try {
+      if (!w.isDestroyed()) w.destroy();
+    } catch {}
+  }
+}
+
+function syncDonationShortcuts(shouldRegister) {
+  if (shouldRegister && !donationShortcutsRegistered) {
+    try {
+      globalShortcut.register('Ctrl+Shift+D', () => toggleDonationOverlay());
+      globalShortcut.register('Ctrl+Shift+J', () => toggleDonationOverlayEditMode());
+      donationShortcutsRegistered = true;
+      log('Registered Ctrl+Shift+D / Ctrl+Shift+J for donations overlay');
+    } catch (e) {
+      log('Failed to register donation shortcuts: ' + e.message);
+    }
+  } else if (!shouldRegister && donationShortcutsRegistered) {
+    try { globalShortcut.unregister('Ctrl+Shift+D'); } catch {}
+    try { globalShortcut.unregister('Ctrl+Shift+J'); } catch {}
+    donationShortcutsRegistered = false;
+    log('Unregistered donation shortcuts');
+  }
+}
+
+function createOfficialEmbedWindow(platform, cfg) {
+  configureDonationPartitions();
+  const bounds = getDonationUtils().normalizeBounds(cfg.bounds, { x: 40, y: platform === 'saweria' ? 40 : 320, width: 460, height: 260 });
+  const win = new BrowserWindow({
+    x: bounds.x,
+    y: bounds.y,
+    width: bounds.width,
+    height: bounds.height,
+    minWidth: 200,
+    minHeight: 120,
+    transparent: true,
+    frame: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    resizable: true,
+    focusable: false,
+    backgroundColor: '#00000000',
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      webviewTag: false,
+      partition: DONATION_EMBED_PARTITION,
+      preload: undefined,
+    },
+  });
+  attachExternalNavGuards(win, platform);
+  win.setIgnoreMouseEvents(true, { forward: true });
+
+  const entry = { win, url: cfg.overlayUrl, editCssKey: null, boundsTimer: null };
+  donationEmbedWins[platform] = entry;
+
+  const scheduleSave = () => {
+    if (entry.boundsTimer) clearTimeout(entry.boundsTimer);
+    entry.boundsTimer = setTimeout(() => {
+      entry.boundsTimer = null;
+      if (!win.isDestroyed()) saveDonationBoundsToDisk(platform, win.getBounds());
+    }, 150);
+  };
+  win.on('move', scheduleSave);
+  win.on('resize', scheduleSave);
+  win.on('moved', () => { if (!win.isDestroyed()) saveDonationBoundsToDisk(platform, win.getBounds()); });
+  win.on('resized', () => { if (!win.isDestroyed()) saveDonationBoundsToDisk(platform, win.getBounds()); });
+  win.on('closed', () => {
+    if (entry.boundsTimer) { clearTimeout(entry.boundsTimer); entry.boundsTimer = null; }
+    if (donationEmbedWins[platform] === entry) donationEmbedWins[platform] = null;
+  });
+
+  donationRuntimeStatus[platform] = {
+    ...donationRuntimeStatus[platform],
+    state: 'connecting',
+    health: 'ok',
+    effectiveMode: 'official_embed',
+    fallbackRecommended: false,
+    errorCode: null,
+  };
+  sendDonationStatusToServer();
+
+  win.webContents.on('did-finish-load', () => {
+    if (donationEmbedWins[platform] !== entry) return;
+    donationRuntimeStatus[platform] = {
+      ...donationRuntimeStatus[platform],
+      state: 'ready',
+      health: 'ok',
+      effectiveMode: 'official_embed',
+      errorCode: null,
+    };
+    sendDonationStatusToServer();
+    log(`[donations] platform=${platform} mode=official_embed status=ready`);
+  });
+  win.webContents.on('did-fail-load', (_e, code) => {
+    if (code === -3 || donationEmbedWins[platform] !== entry) return;
+    donationRuntimeStatus[platform] = {
+      ...donationRuntimeStatus[platform],
+      state: 'failed',
+      health: 'failed',
+      effectiveMode: 'official_embed',
+      errorCode: `LOAD_${code}`,
+    };
+    sendDonationStatusToServer();
+  });
+
+  win.loadURL(cfg.overlayUrl).catch(() => {});
+}
+
+function handleBridgeFailure(platform, entry, errorCode) {
+  if (donationBridgeWins[platform] !== entry) return;
+  entry.failCount += 1;
+  if (entry.failCount < 2) {
+    donationRuntimeStatus[platform] = {
+      ...donationRuntimeStatus[platform],
+      state: 'degraded',
+      health: 'degraded',
+      effectiveMode: 'local_bridge',
+      fallbackRecommended: true,
+      errorCode,
+    };
+    sendDonationStatusToServer();
+    return;
+  }
+  const cfg = donationSettingsCache && donationSettingsCache[platform];
+  if (cfg && cfg.autoFallbackToEmbed === true && isAllowedDonationNav(platform, cfg.overlayUrl)) {
+    destroyDonationEntry(donationBridgeWins, platform);
+    donationRuntimeStatus[platform] = {
+      state: 'connecting',
+      health: 'ok',
+      effectiveMode: 'official_embed',
+      fallbackRecommended: false,
+      fallbackActive: true,
+      errorCode: null,
+    };
+    createOfficialEmbedWindow(platform, cfg);
+    log(`[donations] platform=${platform} auto-fallback=official_embed`);
+    return;
+  }
+  donationRuntimeStatus[platform] = {
+    ...donationRuntimeStatus[platform],
+    state: 'failed',
+    health: 'failed',
+    effectiveMode: 'local_bridge',
+    fallbackRecommended: true,
+    errorCode,
+  };
+  sendDonationStatusToServer();
+}
+
+function createLocalBridgeWindow(platform, cfg) {
+  configureDonationPartitions();
+  const win = new BrowserWindow({
+    show: false,
+    skipTaskbar: true,
+    focusable: false,
+    width: 400,
+    height: 300,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      webviewTag: false,
+      partition: DONATION_BRIDGE_PARTITION,
+      preload: path.join(__dirname, 'preload-donation-bridge.js'),
+    },
+  });
+  attachExternalNavGuards(win, platform);
+  // Force mute BEFORE loadURL so hidden bridge never produces duplicate audio.
+  win.webContents.setAudioMuted(true);
+
+  const entry = { win, url: cfg.overlayUrl, failCount: 0 };
+  donationBridgeWins[platform] = entry;
+
+  donationRuntimeStatus[platform] = {
+    ...donationRuntimeStatus[platform],
+    state: 'connecting',
+    health: 'ok',
+    effectiveMode: 'local_bridge',
+    fallbackRecommended: false,
+    fallbackActive: false,
+    errorCode: null,
+  };
+  sendDonationStatusToServer();
+
+  win.webContents.on('did-finish-load', () => {
+    if (donationBridgeWins[platform] !== entry) return;
+    entry.failCount = 0;
+    donationRuntimeStatus[platform] = {
+      ...donationRuntimeStatus[platform],
+      state: 'ready',
+      health: 'ok',
+      effectiveMode: 'local_bridge',
+      fallbackRecommended: false,
+      errorCode: null,
+    };
+    sendDonationStatusToServer();
+    log(`[donations] platform=${platform} mode=local_bridge status=ready`);
+  });
+  win.webContents.on('did-fail-load', (_e, code) => {
+    if (code === -3) return;
+    handleBridgeFailure(platform, entry, `LOAD_${code}`);
+  });
+  win.webContents.on('render-process-gone', () => {
+    handleBridgeFailure(platform, entry, 'RENDER_CRASH');
+  });
+  win.on('closed', () => {
+    if (donationBridgeWins[platform] === entry) donationBridgeWins[platform] = null;
+  });
+
+  win.loadURL(cfg.overlayUrl).catch(() => {});
+}
+
+function createDonationPopupWindow(boundsRaw, startInEditMode = false) {
+  if (donationPopupWin && !donationPopupWin.isDestroyed()) {
+    if (startInEditMode && !donationEditMode) toggleDonationOverlayEditMode();
+    return;
+  }
+  const bounds = getDonationUtils().normalizeBounds(boundsRaw, { x: 420, y: 32, width: 440, height: 180 });
+  const win = new BrowserWindow({
+    x: bounds.x,
+    y: bounds.y,
+    width: bounds.width,
+    height: bounds.height,
+    minWidth: 200,
+    minHeight: 120,
+    transparent: true,
+    frame: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    resizable: true,
+    focusable: false,
+    backgroundColor: '#00000000',
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      webviewTag: false,
+      preload: path.join(__dirname, 'preload.js'),
+    },
+  });
+  donationPopupWin = win;
+  const localOrigin = `http://127.0.0.1:${PORT}`;
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (e, url) => {
+    try {
+      if (new URL(url).origin !== localOrigin) e.preventDefault();
+    } catch { e.preventDefault(); }
+  });
+  win.webContents.on('will-redirect', (e, url) => {
+    try {
+      if (new URL(url).origin !== localOrigin) e.preventDefault();
+    } catch { e.preventDefault(); }
+  });
+  win.setIgnoreMouseEvents(true, { forward: true });
+
+  const scheduleSave = () => {
+    if (donationPopupBoundsTimer) clearTimeout(donationPopupBoundsTimer);
+    donationPopupBoundsTimer = setTimeout(() => {
+      donationPopupBoundsTimer = null;
+      if (!win.isDestroyed()) saveDonationBoundsToDisk('popup', win.getBounds());
+    }, 150);
+  };
+  win.on('move', scheduleSave);
+  win.on('resize', scheduleSave);
+  win.on('moved', () => { if (!win.isDestroyed()) saveDonationBoundsToDisk('popup', win.getBounds()); });
+  win.on('resized', () => { if (!win.isDestroyed()) saveDonationBoundsToDisk('popup', win.getBounds()); });
+  win.on('closed', () => {
+    if (donationPopupBoundsTimer) { clearTimeout(donationPopupBoundsTimer); donationPopupBoundsTimer = null; }
+    if (donationPopupWin === win) donationPopupWin = null;
+  });
+
+  if (startInEditMode) {
+    win.webContents.once('did-finish-load', () => {
+      if (donationPopupWin === win && !win.isDestroyed() && donationEditMode) {
+        win.webContents.send('donation-overlay-edit-mode', true);
+      }
+    });
+  }
+  win.loadURL(`${localOrigin}/overlay-donation.html`).catch(() => {});
+  log('[donations] popup window created');
+}
+
+function destroyAllDonationWindows() {
+  for (const p of DONATION_PLATFORMS) {
+    destroyDonationEntry(donationEmbedWins, p);
+    destroyDonationEntry(donationBridgeWins, p);
+  }
+  destroyDonationPopup();
+  donationEditMode = false;
+  donationRateWindows.clear();
+  donationDedupKeys.clear();
+}
+
+// Single source of truth for donation window lifecycle (exclusive per platform).
+function reconcileDonationWindows(perfEnabled, settings) {
+  donationPerfActive = perfEnabled === true;
+  if (!donationPerfActive || !settings || typeof settings !== 'object') {
+    syncDonationShortcuts(false);
+    destroyAllDonationWindows();
+    for (const p of DONATION_PLATFORMS) {
+      donationRuntimeStatus[p] = {
+        state: 'disabled',
+        health: 'ok',
+        effectiveMode: 'off',
+        fallbackRecommended: false,
+        fallbackActive: false,
+        errorCode: null,
+      };
+    }
+    sendDonationStatusToServer();
+    return;
+  }
+
+  donationSettingsCache = settings;
+  const allowShortcuts = loadPerfSettings().overlay !== false;
+  syncDonationShortcuts(allowShortcuts);
+
+  let hasBridge = false;
+  for (const p of DONATION_PLATFORMS) {
+    const cfg = settings[p];
+    const mode = cfg && cfg.mode;
+    const urlValid = Boolean(cfg && cfg.overlayUrl && isAllowedDonationNav(p, cfg.overlayUrl));
+
+    if (!urlValid || mode === 'off') {
+      destroyDonationEntry(donationEmbedWins, p);
+      destroyDonationEntry(donationBridgeWins, p);
+      donationRuntimeStatus[p] = {
+        state: 'idle',
+        health: 'ok',
+        effectiveMode: 'off',
+        fallbackRecommended: false,
+        fallbackActive: false,
+        errorCode: null,
+      };
+      continue;
+    }
+
+    if (mode === 'official_embed') {
+      destroyDonationEntry(donationBridgeWins, p);
+      const existing = donationEmbedWins[p];
+      if (!existing || existing.win.isDestroyed() || existing.url !== cfg.overlayUrl) {
+        destroyDonationEntry(donationEmbedWins, p);
+        createOfficialEmbedWindow(p, cfg);
+      }
+      continue;
+    }
+
+    if (mode === 'local_bridge') {
+      hasBridge = true;
+      destroyDonationEntry(donationEmbedWins, p);
+      const existing = donationBridgeWins[p];
+      if (!existing || existing.win.isDestroyed() || existing.url !== cfg.overlayUrl) {
+        destroyDonationEntry(donationBridgeWins, p);
+        createLocalBridgeWindow(p, cfg);
+      }
+    }
+  }
+
+  if (hasBridge && settings.inGameDisplay === 'separate_window') {
+    if (!donationPopupWin || donationPopupWin.isDestroyed()) {
+      createDonationPopupWindow(settings.popupBounds, donationEditMode);
+    }
+  } else {
+    destroyDonationPopup();
+  }
+  sendDonationStatusToServer();
+}
+
+function reconnectDonationPlatform(platform) {
+  if (!donationPerfActive || !donationSettingsCache) return;
+  const targets = platform === 'saweria' || platform === 'sociabuzz' ? [platform] : DONATION_PLATFORMS;
+  for (const p of targets) {
+    destroyDonationEntry(donationEmbedWins, p);
+    destroyDonationEntry(donationBridgeWins, p);
+  }
+  reconcileDonationWindows(true, donationSettingsCache);
+}
+
+function toggleDonationOverlay() {
+  if (!donationPerfActive) return;
+  const hasAnyWindow = Boolean(
+    (donationPopupWin && !donationPopupWin.isDestroyed()) ||
+    DONATION_PLATFORMS.some(p => donationEmbedWins[p] && !donationEmbedWins[p].win.isDestroyed())
+  );
+  if (hasAnyWindow) {
+    for (const p of DONATION_PLATFORMS) {
+      const e = donationEmbedWins[p];
+      if (e && !e.win.isDestroyed()) {
+        if (e.win.isVisible()) e.win.hide();
+        else e.win.showInactive();
+      }
+    }
+    if (donationPopupWin && !donationPopupWin.isDestroyed()) {
+      if (donationPopupWin.isVisible()) donationPopupWin.hide();
+      else donationPopupWin.showInactive();
+    }
+    return;
+  }
+  if (donationSettingsCache && donationSettingsCache.inGameDisplay === 'separate_window') {
+    createDonationPopupWindow(donationSettingsCache.popupBounds, false);
+  }
+}
+
+async function toggleDonationOverlayEditMode() {
+  if (!donationPerfActive) return;
+  donationEditMode = !donationEditMode;
+  for (const p of DONATION_PLATFORMS) {
+    const e = donationEmbedWins[p];
+    if (!e || e.win.isDestroyed()) continue;
+    if (donationEditMode) {
+      e.win.setIgnoreMouseEvents(false);
+      e.win.setFocusable(true);
+      e.win.show();
+      e.win.focus();
+      try {
+        if (!e.editCssKey) {
+          e.editCssKey = await e.win.webContents.insertCSS(DONATION_EDIT_CSS);
+        }
+      } catch {}
+    } else {
+      saveDonationBoundsToDisk(p, e.win.getBounds());
+      if (e.editCssKey) {
+        try { await e.win.webContents.removeInsertedCSS(e.editCssKey); } catch {}
+        e.editCssKey = null;
+      }
+      e.win.setIgnoreMouseEvents(true, { forward: true });
+      e.win.setFocusable(false);
+    }
+  }
+  if (donationPopupWin && !donationPopupWin.isDestroyed()) {
+    if (donationEditMode) {
+      donationPopupWin.setIgnoreMouseEvents(false);
+      donationPopupWin.setFocusable(true);
+      donationPopupWin.show();
+      donationPopupWin.focus();
+      donationPopupWin.webContents.send('donation-overlay-edit-mode', true);
+    } else {
+      saveDonationBoundsToDisk('popup', donationPopupWin.getBounds());
+      donationPopupWin.setIgnoreMouseEvents(true, { forward: true });
+      donationPopupWin.setFocusable(false);
+      donationPopupWin.webContents.send('donation-overlay-edit-mode', false);
+    }
+  }
+}
+
+ipcMain.on('donation-bridge-event', (event, data) => {
+  if (!donationPerfActive || !data || typeof data !== 'object') return;
+  const platform = data.platform;
+  if (platform !== 'saweria' && platform !== 'sociabuzz') return;
+  const entry = donationBridgeWins[platform];
+  if (!entry || entry.win.isDestroyed() || event.sender !== entry.win.webContents) return;
+  const cfg = donationSettingsCache && donationSettingsCache[platform];
+  if (!cfg || cfg.mode !== 'local_bridge') return;
+
+  const rawText = typeof data.rawText === 'string' ? data.rawText.trim() : '';
+  const fingerprint = typeof data.fingerprint === 'string' ? data.fingerprint.trim() : '';
+  if (!rawText || rawText.length > 600 || !fingerprint || fingerprint.length > 128) return;
+
+  const now = Date.now();
+  const times = (donationRateWindows.get(platform) || []).filter(ts => now - ts < DONATION_RATE_WINDOW_MS);
+  if (times.length >= DONATION_RATE_MAX) {
+    donationRateWindows.set(platform, times);
+    return;
+  }
+  let seen = donationDedupKeys.get(platform);
+  if (!seen) {
+    seen = new Set();
+    donationDedupKeys.set(platform, seen);
+  }
+  if (seen.has(fingerprint)) return;
+  seen.add(fingerprint);
+  while (seen.size > DONATION_DEDUP_MAX) {
+    const oldest = seen.values().next().value;
+    seen.delete(oldest);
+  }
+  times.push(now);
+  donationRateWindows.set(platform, times);
+
+  if (serverProcess && !serverProcess.killed && serverProcess.exitCode === null) {
+    try {
+      serverProcess.send({
+        type: 'donation-event',
+        payload: { platform, rawText, fingerprint, ts: now },
+      });
+    } catch {}
+  }
+});
+
 // ── GLOBAL SHORTCUT ──────────────────────────────────────
 const registeredDeckShortcuts = new Set();
 const RESERVED_OVERLAY_SHORTCUTS = new Set([
   'ctrl+shift+o',
   'ctrl+shift+p',
+  'ctrl+shift+d',
+  'ctrl+shift+j',
   'commandorcontrol+shift+o',
-  'commandorcontrol+shift+p'
+  'commandorcontrol+shift+p',
+  'commandorcontrol+shift+d',
+  'commandorcontrol+shift+j'
 ]);
 const ALLOWED_SHORTCUT_ACTION_TYPES = new Set([
   'card',
@@ -631,6 +1260,30 @@ ipcMain.handle('choose-folder', async () => {
 ipcMain.handle('get-local-ip', () => getLocalIP());
 ipcMain.on('toggle-overlay', () => toggleOverlay());
 ipcMain.on('toggle-overlay-edit', () => toggleOverlayEditMode());
+ipcMain.on('toggle-donation-overlay', () => toggleDonationOverlay());
+ipcMain.on('toggle-donation-overlay-edit', () => toggleDonationOverlayEditMode());
+ipcMain.on('set-donation-overlay-bounds', (e, bounds) => {
+  if (!donationPopupWin || donationPopupWin.isDestroyed() || !bounds || typeof bounds !== 'object') return;
+  const cur = donationPopupWin.getBounds();
+  const width = (Number.isFinite(bounds.width) && bounds.width >= 200 && bounds.width <= 4000) ? Math.round(bounds.width) : cur.width;
+  const height = (Number.isFinite(bounds.height) && bounds.height >= 120 && bounds.height <= 4000) ? Math.round(bounds.height) : cur.height;
+  if (bounds.x === undefined && bounds.y === undefined) {
+    donationPopupWin.setSize(width, height);
+    if (bounds.final) saveDonationBoundsToDisk('popup', donationPopupWin.getBounds());
+    else {
+      if (donationPopupBoundsTimer) clearTimeout(donationPopupBoundsTimer);
+      donationPopupBoundsTimer = setTimeout(() => {
+        donationPopupBoundsTimer = null;
+        if (donationPopupWin && !donationPopupWin.isDestroyed()) saveDonationBoundsToDisk('popup', donationPopupWin.getBounds());
+      }, 150);
+    }
+    return;
+  }
+  const x = Number.isFinite(bounds.x) ? Math.round(bounds.x) : cur.x;
+  const y = Number.isFinite(bounds.y) ? Math.round(bounds.y) : cur.y;
+  donationPopupWin.setBounds({ x, y, width, height });
+  saveDonationBoundsToDisk('popup', donationPopupWin.getBounds());
+});
 ipcMain.on('set-overlay-bounds', (e, bounds) => {
   if (!overlayWin || overlayWin.isDestroyed() || !bounds || typeof bounds !== 'object') return;
   const cur = overlayWin.getBounds();
@@ -669,8 +1322,10 @@ app.whenReady().then(() => {
   } catch(e) { log('Failed to register overlay shortcuts: ' + e.message); }
 });
 app.on('window-all-closed', e => e.preventDefault());
-app.on('before-quit', () => { saveOverlayBounds(); killServerProcess(); logStream.end(); });
+app.on('before-quit', () => { saveOverlayBounds(); syncDonationShortcuts(false); destroyAllDonationWindows(); killServerProcess(); logStream.end(); });
 app.on('will-quit', () => {
+  syncDonationShortcuts(false);
+  destroyAllDonationWindows();
   killServerProcess();
   globalShortcut.unregisterAll();
 });

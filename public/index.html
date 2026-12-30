@@ -251,12 +251,19 @@
           </div>
           <label class="toggle"><input type="checkbox" id="perf-youtube"><span class="toggle-track"></span></label>
         </div>
+        <div class="perf-row">
+          <div>
+            <div class="perf-label" data-i18n="perf_donations_label">Donasi (Saweria &amp; SociaBuzz)</div>
+            <div class="perf-hint" id="perf-donations-hint" data-i18n="perf_donations_hint">0MB saat mati; estimasi RAM mengikuti mode aktif</div>
+          </div>
+          <label class="toggle"><input type="checkbox" id="perf-donations"><span class="toggle-track"></span></label>
+        </div>
       </div>
       <div class="perf-estimate">
         <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#zap"/></svg>
         <div>
           <div class="perf-est-val">Estimasi RAM: <span id="perf-ram">~350MB</span></div>
-          <div class="perf-est-hint">Electron base ~150MB + fitur aktif</div>
+          <div class="perf-est-hint" id="perf-ram-hint">Electron base ~150MB + fitur aktif</div>
         </div>
       </div>
       <div class="text-xs text-muted mt-sm"><svg class="icon" style="width:12px;height:12px;vertical-align:-2px;" aria-hidden="true"><use href="/icons/sprite.svg#alert-triangle"/></svg> Perubahan berlaku setelah restart app.</div>

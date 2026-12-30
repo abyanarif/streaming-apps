@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Donation Alert Overlay</title>
+<link rel="icon" type="image/png" href="/icons/logo.png">
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{width:100%;height:100%;background:transparent;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif;user-select:none;-webkit-user-select:none;}
+body{display:flex;flex-direction:column;justify-content:center;align-items:center;padding:8px;}
+
+#edit-banner{display:none;position:fixed;top:0;left:0;right:0;padding:4px 8px;background:rgba(180,83,9,.92);color:#fff;font-size:10px;font-weight:700;letter-spacing:.4px;z-index:20;text-align:center;}
+body.edit-mode{border:2px solid #f59e0b;background:rgba(245,158,11,.08);-webkit-app-region:drag;cursor:move;}
+body.edit-mode #edit-banner{display:block;}
+body.edit-mode #stage{opacity:.85;}
+body.edit-mode #placeholder{display:flex;}
+
+#resize-handle{display:none;position:fixed;right:0;bottom:0;width:28px;height:28px;cursor:nwse-resize;-webkit-app-region:no-drag;z-index:100;touch-action:none;}
+#resize-handle::after{content:'';position:absolute;right:4px;bottom:4px;width:12px;height:12px;border-right:2px solid #f59e0b;border-bottom:2px solid #f59e0b;}
+body.edit-mode #resize-handle{display:block;}
+
+#stage{width:100%;max-width:100%;display:flex;align-items:center;justify-content:center;pointer-events:none;}
+#placeholder{display:none;padding:12px 16px;border-radius:12px;border:1px dashed rgba(245,158,11,.75);background:rgba(10,12,18,.82);color:#fde68a;font-size:12px;font-weight:600;text-align:center;}
+
+.don-card{
+  width:100%;max-width:460px;padding:14px 18px;border-radius:14px;
+  background:rgba(10,12,18,.9);border:2px solid #f59e0b;
+  color:#f8fafc;text-align:center;
+  display:flex;flex-direction:column;gap:6px;align-items:center;
+  box-shadow:0 8px 28px rgba(0,0,0,.45);
+  text-shadow:0 1px 2px rgba(0,0,0,.85);
+}
+.don-card.is-sociabuzz{border-color:#22c55e;}
+.don-card.anim-pop{animation:donPop .35s cubic-bezier(.34,1.56,.64,1) forwards;}
+.don-card.anim-slide{animation:donSlide .32s ease-out forwards;}
+.don-card.anim-bounce{animation:donBounce .42s ease-out forwards;}
+.don-card.is-out{animation:donOut .35s ease forwards;}
+
+.don-head{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;}
+.don-badge{padding:2px 8px;border-radius:999px;font-size:10px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;background:#f59e0b;color:#111827;text-shadow:none;}
+.don-card.is-sociabuzz .don-badge{background:#22c55e;color:#052e16;}
+.don-amount{font-size:18px;font-weight:800;color:#fbbf24;}
+.don-card.is-sociabuzz .don-amount{color:#4ade80;}
+.don-user{font-size:15px;font-weight:700;color:#f8fafc;word-break:break-word;}
+.don-msg{font-size:13px;line-height:1.4;color:rgba(248,250,252,.92);word-break:break-word;}
+
+@keyframes donPop{from{opacity:0;transform:scale(.72) translateY(12px)}to{opacity:1;transform:scale(1) translateY(0)}}
+@keyframes donSlide{from{opacity:0;transform:translateX(-28px)}to{opacity:1;transform:translateX(0)}}
+@keyframes donBounce{0%{opacity:0;transform:translateY(-24px)}60%{opacity:1;transform:translateY(6px)}80%{transform:translateY(-3px)}100%{transform:translateY(0)}}
+@keyframes donOut{from{opacity:1;transform:scale(1)}to{opacity:0;transform:scale(.88) translateY(-10px)}}
+</style>
+</head>
+<body>
+<div id="edit-banner">EDIT MODE — Ctrl+Shift+J untuk selesai</div>
+<div id="stage">
+  <div id="placeholder">Area Popup Donasi (geser atau ubah ukuran dari sudut kanan bawah)</div>
+</div>
+<div id="resize-handle" aria-hidden="true"></div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/chat-member.js"></script>
+<script>
+const socket=io();
+const stage=document.getElementById('stage');
+const placeholder=document.getElementById('placeholder');
+const queue=[];
+let showing=false;
+
+document.addEventListener('dragstart', e=>e.preventDefault());
+
+if(window.KSKChatMember&&window.KSKChatMember.attachOverlayResizeHandle){
+  window.KSKChatMember.attachOverlayResizeHandle({
+    handleEl:document.getElementById('resize-handle'),
+    minWidth:200,
+    minHeight:120,
+    onResize:b=>{
+      if(window.kskElectron&&window.kskElectron.setDonationOverlayBounds){
+        window.kskElectron.setDonationOverlayBounds(b);
+      }
+    }
+  });
+}
+
+function showNext(){
+  if(showing||!queue.length) return;
+  showing=true;
+  const d=queue.shift();
+  const isSB=d.platform==='sociabuzz';
+  const anim=d.animation==='slide'?'anim-slide':(d.animation==='bounce'?'anim-bounce':'anim-pop');
+  const duration=Math.max(2000,Math.min(15000,Number(d.durationMs)||5500));
+
+  stage.replaceChildren();
+  const card=document.createElement('div');
+  card.className='don-card '+(isSB?'is-sociabuzz ':'')+anim;
+
+  const head=document.createElement('div');
+  head.className='don-head';
+  const badge=document.createElement('span');
+  badge.className='don-badge';
+  badge.textContent=isSB?'SociaBuzz':'Saweria';
+  const amount=document.createElement('span');
+  amount.className='don-amount';
+  amount.textContent=String(d.amountFormatted||'');
+  head.append(badge,amount);
+
+  const user=document.createElement('div');
+  user.className='don-user';
+  user.textContent=String(d.user||'Anonim');
+
+  card.append(head,user);
+  if(d.message){
+    const msg=document.createElement('div');
+    msg.className='don-msg';
+    msg.textContent=String(d.message);
+    card.appendChild(msg);
+  }
+  stage.appendChild(card);
+
+  setTimeout(()=>{
+    card.classList.add('is-out');
+    setTimeout(()=>{
+      stage.replaceChildren();
+      if(placeholder) stage.appendChild(placeholder);
+      showing=false;
+      showNext();
+    },380);
+  },duration);
+}
+
+socket.on('live-alert',d=>{
+  if(!d||d.type!=='donation') return;
+  if(d.platform!=='saweria'&&d.platform!=='sociabuzz') return;
+  if(queue.length>=25) queue.shift();
+  queue.push(d);
+  showNext();
+});
+
+if(window.kskElectron&&window.kskElectron.onDonationOverlayEditMode){
+  window.kskElectron.onDonationOverlayEditMode(editing=>{
+    document.body.classList.toggle('edit-mode',!!editing);
+  });
+}
+</script>
+</body>
+</html>

@@ -21,9 +21,13 @@ html,body{width:100%;height:100%;background:transparent;overflow:hidden;font-fam
 .alert-box.follow{border-color:#22c55e;box-shadow:0 0 40px rgba(34,197,94,.3);}
 .alert-box.superchat{border-color:#f59e0b;box-shadow:0 0 40px rgba(245,158,11,.35);}
 .alert-box.membership{border-color:#10b981;box-shadow:0 0 40px rgba(16,185,129,.35);}
+.alert-box.donation-saweria{border-color:#f59e0b;box-shadow:0 0 40px rgba(245,158,11,.38);}
+.alert-box.donation-sociabuzz{border-color:#22c55e;box-shadow:0 0 40px rgba(34,197,94,.38);}
 
 .alert-head{display:inline-flex;align-items:center;gap:8px;}
 .alert-plat{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:#dc2626;color:#fff;}
+.alert-plat.is-saweria{background:#f59e0b;color:#111827;font-size:12px;font-weight:900;}
+.alert-plat.is-sociabuzz{background:#22c55e;color:#052e16;font-size:12px;font-weight:900;}
 .alert-plat svg{width:14px;height:14px;}
 .alert-amount{display:inline-block;padding:4px 12px;border-radius:999px;background:#f59e0b;color:#111827;font-size:15px;font-weight:800;}
 
@@ -60,6 +64,15 @@ function createYouTubeBadge(){
   return wrap;
 }
 
+function createDonationBadge(platform){
+  const isSB=platform==='sociabuzz';
+  const wrap=document.createElement('span');
+  wrap.className='alert-plat '+(isSB?'is-sociabuzz':'is-saweria');
+  wrap.setAttribute('aria-hidden','true');
+  wrap.textContent=isSB?'SB':'SW';
+  return wrap;
+}
+
 function showAlert(type, icon, title, text, sub, extra){
   clearTimeout(hideTimer);
   el.replaceChildren();
@@ -75,6 +88,8 @@ function showAlert(type, icon, title, text, sub, extra){
   headEl.className='alert-head';
   if(extra&&extra.platform==='youtube'){
     headEl.appendChild(createYouTubeBadge());
+  }else if(extra&&(extra.platform==='saweria'||extra.platform==='sociabuzz')){
+    headEl.appendChild(createDonationBadge(extra.platform));
   }
   const titleEl=document.createElement('div');
   titleEl.className='alert-title';
@@ -103,10 +118,13 @@ function showAlert(type, icon, title, text, sub, extra){
 
   el.appendChild(box);
 
+  const dur=extra&&Number.isFinite(Number(extra.durationMs))
+    ? Math.max(2000,Math.min(15000,Math.round(Number(extra.durationMs))))
+    : 5000;
   hideTimer=setTimeout(()=>{
     box.style.animation='alertOut .4s ease forwards';
     setTimeout(()=>{el.replaceChildren();},450);
-  },5000);
+  },dur);
 }
 
 socket.on('tiktok-follow-alert',d=>{
@@ -119,7 +137,13 @@ socket.on('tiktok-gift',d=>{
 });
 
 socket.on('live-alert',d=>{
-  if(!d||d.platform!=='youtube') return;
+  if(!d) return;
+  if(d.type==='donation'&&(d.platform==='saweria'||d.platform==='sociabuzz')){
+    const isSB=d.platform==='sociabuzz';
+    showAlert(isSB?'donation-sociabuzz':'donation-saweria', isSB?'\uD83D\uDC9A':'\uD83E\uDE99', isSB?'SociaBuzz':'Saweria', d.user||'Anonim', d.message||'', {platform:d.platform, amount:d.amountFormatted||'', durationMs:d.durationMs});
+    return;
+  }
+  if(d.platform!=='youtube') return;
   if(d.type==='superchat'){
     showAlert('superchat','\uD83D\uDCB8','Super Chat', d.user||'Anonymous', d.message||'', {platform:'youtube', amount:d.amount||''});
   }else if(d.type==='membership'){
