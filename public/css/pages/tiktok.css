@@ -1312,6 +1312,39 @@
   background: color-mix(in srgb, var(--success) 18%, transparent);
 }
 
+.alert-audio-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  flex-wrap: wrap;
+}
+
+.alert-snd-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.alert-snd-row .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.alert-vol-field {
+  margin-top: var(--s-1);
+}
+
+.alert-preview-btn {
+  flex-shrink: 0;
+}
+
+.alert-preview-btn.is-playing {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
 @media (max-width: 768px) {
   .don-grid {
     grid-template-columns: 1fr;

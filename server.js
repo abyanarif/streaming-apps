@@ -1293,6 +1293,40 @@ function normalizeChatTiming(raw, fallback) {
   return { autoHide, staySeconds, fadeDurationMs };
 }
 
+function clampVolume(raw, fallback = 80) {
+  const n = Number(raw);
+  if (Number.isFinite(n)) return Math.max(0, Math.min(100, Math.round(n)));
+  const fb = Number(fallback);
+  return Number.isFinite(fb) ? Math.max(0, Math.min(100, Math.round(fb))) : 80;
+}
+
+function normalizeAlertAudio(raw, fallback) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const fb = fallback && typeof fallback === 'object' ? fallback : { masterVolume: 100, muted: false, localMonitor: false };
+  return {
+    masterVolume: clampVolume(src.masterVolume, fb.masterVolume ?? 100),
+    muted: src.muted !== undefined ? !!src.muted : !!fb.muted,
+    localMonitor: src.localMonitor !== undefined ? !!src.localMonitor : !!fb.localMonitor
+  };
+}
+
+function computeAlertVolume(alertVol, alertAudio) {
+  if (alertAudio && alertAudio.muted === true) return 0;
+  const master = clampVolume(alertAudio?.masterVolume, 100);
+  const vol = clampVolume(alertVol, 80);
+  return Math.max(0, Math.min(100, Math.round((vol * master) / 100)));
+}
+
+function emitAlertSound(soundFile, alertVolume) {
+  if (!soundFile || typeof soundFile !== 'string') return 0;
+  const alertAudio = loadTTSettings().alertAudio;
+  const vol = computeAlertVolume(alertVolume, alertAudio);
+  if (vol <= 0) return 0;
+  const meta = loadMeta();
+  io.emit('show-media', { filename: soundFile, ...(meta[soundFile] || {}), volume: vol, _isAlertSound: true });
+  return vol;
+}
+
 function loadTTSettings() {
   const defaults = {
     username: '',
@@ -1301,7 +1335,8 @@ function loadTTSettings() {
     likesOverlay: { ...DEFAULT_LIKES_OVERLAY },
     commands: {},
     gifts: {},
-    followAlert: { enabled: true, sound: '', animation: 'pop', message: 'Terima kasih {user}!' },
+    followAlert: { enabled: true, sound: '', volume: 80, animation: 'pop', message: 'Terima kasih {user}!' },
+    alertAudio: { masterVolume: 100, muted: false, localMonitor: false },
     spamGuard: { enabled: true, cooldownMs: 5000, maxPerMinute: 10 },
     inGameOverlay: { enabled: false, showMemberJoin: false, showAvatar: false, autoHide: false, staySeconds: 15, fadeDurationMs: 500, opacity: 0.7, fontSize: 14, x: 30, y: 30, width: 380, height: 450 },
     activityLog: { showAvatar: false }
@@ -1313,9 +1348,16 @@ function loadTTSettings() {
     const parsedChat = parsed?.chatOverlay && typeof parsed.chatOverlay === 'object' ? parsed.chatOverlay : {};
     const parsedIg = parsed?.inGameOverlay && typeof parsed.inGameOverlay === 'object' ? parsed.inGameOverlay : {};
     const parsedLog = parsed?.activityLog && typeof parsed.activityLog === 'object' ? parsed.activityLog : {};
+    const parsedFollow = parsed?.followAlert && typeof parsed.followAlert === 'object' ? parsed.followAlert : {};
     return {
       ...defaults,
       ...parsed,
+      followAlert: {
+        ...defaults.followAlert,
+        ...parsedFollow,
+        volume: clampVolume(parsedFollow.volume, defaults.followAlert.volume)
+      },
+      alertAudio: normalizeAlertAudio(parsed?.alertAudio, defaults.alertAudio),
       chatOverlay: {
         ...defaults.chatOverlay,
         ...parsedChat,
@@ -1598,8 +1640,7 @@ async function connectTikTok(username) {
         const settings = loadTTSettings();
         if (settings.followAlert && settings.followAlert.enabled) {
           if (settings.followAlert.sound) {
-            const meta = loadMeta();
-            io.emit('show-media', { filename:settings.followAlert.sound, ...(meta[settings.followAlert.sound]||{}) });
+            emitAlertSound(settings.followAlert.sound, settings.followAlert.volume);
           }
           const message = (settings.followAlert.message||'Terima kasih {user}!').replace('{user}', u.nickname);
           const animation = settings.followAlert.animation||'pop';
@@ -1704,7 +1745,14 @@ app.post('/api/tiktok/settings', (req, res) => {
       minLikes: Number.isFinite(rawMin) && rawMin >= 1 ? Math.floor(rawMin) : (current.likesOverlay?.minLikes || DEFAULT_LIKES_OVERLAY.minLikes)
     };
   }
-  if (req.body.followAlert) merged.followAlert = { ...current.followAlert, ...req.body.followAlert };
+  if (req.body.followAlert && typeof req.body.followAlert === 'object') {
+    const nextFollow = { ...current.followAlert, ...req.body.followAlert };
+    nextFollow.volume = clampVolume(req.body.followAlert.volume, current.followAlert?.volume ?? 80);
+    merged.followAlert = nextFollow;
+  }
+  if (req.body.alertAudio && typeof req.body.alertAudio === 'object') {
+    merged.alertAudio = normalizeAlertAudio(req.body.alertAudio, current.alertAudio);
+  }
   if (req.body.spamGuard) merged.spamGuard = { ...current.spamGuard, ...req.body.spamGuard };
   if (req.body.inGameOverlay && typeof req.body.inGameOverlay === 'object') {
     const nextIg = { ...current.inGameOverlay, ...req.body.inGameOverlay };
@@ -1799,9 +1847,13 @@ app.post('/api/tiktok/test-gift', (req, res) => {
 });
 
 app.post('/api/tiktok/test-follow', (req, res) => {
+  const settings = loadTTSettings();
   const names = ['NewFollower', 'JustJoined', 'FreshFan', 'CuriousViewer', 'StreamNewbie'];
   const user = names[Math.floor(Math.random()*names.length)];
   const message = user + ' joined the stream!';
+  if (settings.followAlert?.sound) {
+    emitAlertSound(settings.followAlert.sound, settings.followAlert.volume);
+  }
   io.emit('tiktok-follow-alert', { user, message });
   io.emit('live-alert', {
     id: `tt-test-follow-${Date.now()}`,
@@ -2735,12 +2787,14 @@ const YT_SETTINGS_DEFAULTS = {
   superChatAlert: {
     enabled: true,
     sound: '',
+    volume: 80,
     animation: 'pop',
     message: 'Super Chat {amount} dari {user}!',
   },
   membershipAlert: {
     enabled: true,
     sound: '',
+    volume: 80,
     animation: 'pop',
     message: 'Selamat bergabung jadi member, {user}!',
   },
@@ -2768,9 +2822,15 @@ function normalizeAlertConfig(raw, defaults) {
     ? src.message.slice(0, 200)
     : defaults.message;
   const sound = typeof src.sound === 'string' ? src.sound.trim().slice(0, 255) : defaults.sound;
+  const volRaw = Number(src.volume);
+  const fbVol = Number(defaults.volume);
+  const volume = Number.isFinite(volRaw)
+    ? Math.max(0, Math.min(100, Math.round(volRaw)))
+    : (Number.isFinite(fbVol) ? Math.max(0, Math.min(100, Math.round(fbVol))) : 80);
   return {
     enabled: src.enabled !== undefined ? src.enabled === true : defaults.enabled,
     sound,
+    volume,
     animation: anim,
     message,
   };
@@ -2946,10 +3006,8 @@ async function teardownYouTube(reason = 'manual') {
   emitLiveViewers();
 }
 
-function playYouTubeAlertSound(soundFile) {
-  if (!soundFile || typeof soundFile !== 'string') return;
-  const meta = loadMeta();
-  io.emit('show-media', { filename: soundFile, ...(meta[soundFile] || {}) });
+function playYouTubeAlertSound(soundFile, alertVolume = 80) {
+  emitAlertSound(soundFile, alertVolume);
 }
 
 async function connectYouTube(rawTarget, loader) {
@@ -3028,7 +3086,7 @@ async function connectYouTube(rawTarget, loader) {
       if (ytClient !== client || mySeq !== ytConnectSeq) return;
       const ytCfg = loadYouTubeSettings();
       if (!ytCfg.superChatAlert.enabled) return;
-      playYouTubeAlertSound(ytCfg.superChatAlert.sound);
+      playYouTubeAlertSound(ytCfg.superChatAlert.sound, ytCfg.superChatAlert.volume);
       const message = (ytCfg.superChatAlert.message || 'Super Chat {amount} dari {user}!')
         .replace('{user}', item.user || 'Anonymous')
         .replace('{amount}', item.amount || '');
@@ -3048,7 +3106,7 @@ async function connectYouTube(rawTarget, loader) {
       if (ytClient !== client || mySeq !== ytConnectSeq) return;
       const ytCfg = loadYouTubeSettings();
       if (!ytCfg.membershipAlert.enabled) return;
-      playYouTubeAlertSound(ytCfg.membershipAlert.sound);
+      playYouTubeAlertSound(ytCfg.membershipAlert.sound, ytCfg.membershipAlert.volume);
       const message = (ytCfg.membershipAlert.message || 'Selamat bergabung jadi member, {user}!')
         .replace('{user}', item.user || 'Anonymous');
       io.emit('live-alert', {
@@ -3292,6 +3350,7 @@ app.post('/api/youtube/test-superchat', requireYouTubeEnabled, (req, res) => {
   };
   io.emit('live-chat', chatPayload);
   io.emit('live-alert', alertPayload);
+  playYouTubeAlertSound(ytCfg.superChatAlert.sound, ytCfg.superChatAlert.volume);
   res.json({ ok: true, chat: chatPayload, alert: alertPayload });
 });
 
@@ -3326,6 +3385,7 @@ app.post('/api/youtube/test-membership', requireYouTubeEnabled, (req, res) => {
   };
   io.emit('live-chat', chatPayload);
   io.emit('live-alert', alertPayload);
+  playYouTubeAlertSound(ytCfg.membershipAlert.sound, ytCfg.membershipAlert.volume);
   res.json({ ok: true, chat: chatPayload, alert: alertPayload });
 });
 
@@ -3687,10 +3747,7 @@ async function runDonationTriggers(event, settings) {
 }
 
 function playDonationAlertSound(settings) {
-  const sound = settings?.alertStyle?.sound;
-  if (!sound || typeof sound !== 'string') return;
-  const meta = loadMeta();
-  io.emit('show-media', { filename: sound, ...(meta[sound] || {}) });
+  emitAlertSound(settings?.alertStyle?.sound, settings?.alertStyle?.volume);
 }
 
 async function handleIncomingDonationEvent(rawPayload) {
@@ -3880,6 +3937,9 @@ app.post('/api/donations/test', requireDonationsEnabled, async (req, res) => {
   };
 
   io.emit('live-alert', alertPayload);
+  if (settings[platform].mode === 'local_bridge' || body.playSound === true) {
+    playDonationAlertSound(settings);
+  }
   let triggers = { executed: [], skipped: [] };
   const allowTriggers = body.runTriggers !== false && (settings[platform].mode === 'local_bridge' || body.forceTriggers === true);
   if (allowTriggers) {

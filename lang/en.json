@@ -437,5 +437,16 @@
   "don_status_degraded": "Degraded",
   "don_status_failed": "Failed",
   "don_test_sent": "Local test donation sent.",
-  "don_saved_toast": "Donation settings saved."
+  "don_saved_toast": "Donation settings saved.",
+  "alert_audio_title": "Alert Audio Settings",
+  "alert_audio_master": "Master alert volume",
+  "alert_audio_mute": "Mute all alerts",
+  "alert_audio_monitor": "Local PC monitor",
+  "alert_audio_stop": "Stop audio",
+  "alert_audio_hint": "Controls the volume of all alert sounds (Follow, Super Chat, Membership, Donations) played in OBS (/obs.html). Enable local monitor to hear them inside this app too.",
+  "alert_sound_volume": "Sound volume",
+  "alert_sound_preview": "Test",
+  "alert_sound_none_toast": "Select an alert sound file first.",
+  "alert_audio_muted_toast": "All alert sounds are currently muted.",
+  "alert_audio_stopped_toast": "Alert audio stopped."
 }

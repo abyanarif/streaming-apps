@@ -437,5 +437,16 @@
   "don_status_degraded": "Terdegradasi",
   "don_status_failed": "Gagal",
   "don_test_sent": "Tes donasi lokal terkirim.",
-  "don_saved_toast": "Pengaturan donasi tersimpan."
+  "don_saved_toast": "Pengaturan donasi tersimpan.",
+  "alert_audio_title": "Pengaturan Suara Alert",
+  "alert_audio_master": "Volume master alert",
+  "alert_audio_mute": "Mute semua alert",
+  "alert_audio_monitor": "Monitor lokal di PC",
+  "alert_audio_stop": "Hentikan suara",
+  "alert_audio_hint": "Mengatur volume semua suara alert (Follow, Super Chat, Membership, Donasi) yang diputar lewat OBS (/obs.html). Aktifkan monitor lokal agar kamu ikut mendengarnya di aplikasi ini.",
+  "alert_sound_volume": "Volume suara",
+  "alert_sound_preview": "Tes",
+  "alert_sound_none_toast": "Pilih file suara alert terlebih dahulu.",
+  "alert_audio_muted_toast": "Semua suara alert sedang di-mute.",
+  "alert_audio_stopped_toast": "Suara alert dihentikan."
 }
