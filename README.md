@@ -4,20 +4,31 @@
 
 > **Tidak perlu install Node.js atau buka terminal.** Download installer `.exe`, klik dua kali, install, langsung pakai.
 
-[![Download v0.0.5](https://img.shields.io/badge/Download-v0.0.5%20(.exe)-2563eb?style=for-the-badge)](https://github.com/abyanarif/streaming-apps/releases/latest)
+[![Download v0.0.6](https://img.shields.io/badge/Download-v0.0.6%20(.exe)-2563eb?style=for-the-badge)](https://github.com/abyanarif/streaming-apps/releases/latest)
 
 ---
 
 ## Download & Install (Untuk Pemula)
 
 1. Buka halaman [**Releases Terbaru**](https://github.com/abyanarif/streaming-apps/releases/latest).
-2. Di bagian **Assets**, klik file installer berakhiran **`.exe`** (contoh: `Stream.Kit.AIO.Setup.0.0.5.exe` atau `Stream-Kit-AIO-Setup-0.0.5.exe`).
+2. Di bagian **Assets**, klik file installer berakhiran **`.exe`** (contoh: `Stream.Kit.AIO.Setup.0.0.6.exe` atau `Stream-Kit-AIO-Setup-0.0.6.exe`).
 3. Klik dua kali file yang sudah diunduh.
    - Jika muncul peringatan **Windows SmartScreen** (*"Windows protected your PC"*), ini normal untuk aplikasi open-source yang belum memakai sertifikat code-signing berbayar. Klik **More info** lalu **Run anyway**.
 4. Ikuti wizard instalasi (**Next → Next → Install**).
 5. Buka **Stream Kit AIO** dari shortcut **Desktop** atau **Start Menu**.
 
-> **Catatan upgrade dari v0.0.2 / v0.0.3 / v0.0.4:** Tutup aplikasi lama terlebih dahulu (klik kanan ikon di **system tray** pojok kanan bawah → **Keluar**) sebelum menjalankan installer v0.0.5. Seluruh data media dan pengaturanmu di `%APPDATA%\Stream Kit AIO` tetap aman.
+> **Catatan upgrade dari v0.0.2 / v0.0.3 / v0.0.4 / v0.0.5:** Tutup aplikasi lama terlebih dahulu (klik kanan ikon di **system tray** pojok kanan bawah → **Keluar**) sebelum menjalankan installer v0.0.6. Seluruh data media dan pengaturanmu di `%APPDATA%\Stream Kit AIO` tetap aman.
+
+---
+
+## Yang Baru di v0.0.6
+
+- **Live Stream Terpadu (TikTok Live + YouTube Live)** — Menu & halaman **TikTok Live** diperbarui menjadi **Live Stream** (`/live`, tetap kompatibel dengan `/tiktok` dan `/tiktok.html`) dengan 1 tampilan terpadu berdampingan: cukup hubungkan TikTok saja, YouTube saja, atau keduanya sekaligus tanpa perlu ganti mode manual.
+- **Koneksi YouTube Live Tanpa API Key (`lib/youtube-live.js`)** — Pure-JS tanpa dependency npm tambahan; cukup masukkan `@handle`, URL `/live`, atau `watch?v=...` untuk membaca chat, Super Chat, Membership, dan jumlah penonton secara real-time.
+- **Unified Chat Overlay & Badge Platform Otomatis** — Chat TikTok + YouTube otomatis tergabung ke `/obs-chat.html`, `/overlay-chat.html`, dan `/obs-alerts.html` tanpa perlu menambah Browser Source OBS baru. Badge ikon TikTok/YouTube aktif otomatis saat kedua platform tersambung (atau bisa diatur manual).
+- **Dukungan Penuh Emoji Chat YouTube** — Emoji Unicode standar (`😊`, `❤️`, dll.) dan emoji custom/bawaan YouTube (seperti `:hand-pink-waving:`) tampil rapi di panel Aktivitas, OBS Chat Overlay, maupun In-Game Overlay dengan allowlist CDN & CSP ketat.
+- **Hemat Memori (Zero-Overhead Performance Mode)** — Engine YouTube (`youtube: false`) **default mati** di Performance Mode (0 MB & 0 ms saat startup) dengan tombol aktifkan 1-klik langsung di kartu YouTube dan teardown penuh saat dimatikan.
+- **Shared Commands, Per-Platform Anti-Spam & Privasi Avatar** — `!command` dan anti-spam berjalan lintas TikTok & YouTube (terisolasi per `${platform}:${userId}`), foto profil YouTube default mati dengan allowlist CDN resmi YouTube (`yt3.ggpht.com`, `yt3.googleusercontent.com`), serta test otomatis baru `test/multistream.test.js`.
 
 ---
 
@@ -62,7 +73,7 @@
 | **OBS WebSocket (v5)** | Pindah scene OBS, opsi transisi, toggle mute input, toggle source, simpan replay buffer, dan Active Tally real-time dua arah (default mati di Performance Mode) |
 | **Focus Stream Deck Mode** | Tampilan khusus HP layar penuh (otomatis di LAN atau `?focus=1`): Tally Header, Quick Scene Strip, grid 3/5–6 kolom, Bottom Tab Bar, Wake Lock, dan Fullscreen |
 | **Soundboard** | Papan efek suara (SFX) dengan pengelompokan tab dan monitor lokal |
-| **TikTok Live** | Chat overlay (6 tema), gift trigger, follow alert, chat commands (`!command`), panel Likes & Top 10 liker, baris bergabung, dan anti-spam |
+| **Live Stream (TikTok + YouTube)** | Multistream TikTok & YouTube tanpa API key, unified chat overlay (6 tema) dengan dukungan emoji, badge platform otomatis, gift/Super Chat/Membership/follow alert, chat commands (`!command`), panel Likes & Top 10 liker, baris bergabung, dan anti-spam per platform |
 | **Foto Profil Chat (Opsional)** | Toggle terpisah untuk OBS, in-game, dan panel Aktivitas — default mati, hemat RAM |
 | **OBS Overlays** | Browser Source terpisah: Meme/Media, Chat, Likes, dan Alert (latar transparan) |
 | **In-Game Chat Overlay** | Chat TikTok transparan di atas game tanpa monitor kedua (`Ctrl+Shift+O` tampil/sembunyi, `Ctrl+Shift+P` geser & ubah ukuran) |
