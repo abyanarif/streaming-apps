@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <title>OBS Alerts Overlay</title>
+<link rel="icon" type="image/png" href="/icons/logo.png">
 <style>
 *{margin:0;padding:0;box-sizing:border-box;}
 html,body{width:100%;height:100%;background:transparent;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;}
@@ -18,6 +19,13 @@ html,body{width:100%;height:100%;background:transparent;overflow:hidden;font-fam
 }
 .alert-box.gift{border-color:#f59e0b;box-shadow:0 0 40px rgba(245,158,11,.3);}
 .alert-box.follow{border-color:#22c55e;box-shadow:0 0 40px rgba(34,197,94,.3);}
+.alert-box.superchat{border-color:#f59e0b;box-shadow:0 0 40px rgba(245,158,11,.35);}
+.alert-box.membership{border-color:#10b981;box-shadow:0 0 40px rgba(16,185,129,.35);}
+
+.alert-head{display:inline-flex;align-items:center;gap:8px;}
+.alert-plat{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:#dc2626;color:#fff;}
+.alert-plat svg{width:14px;height:14px;}
+.alert-amount{display:inline-block;padding:4px 12px;border-radius:999px;background:#f59e0b;color:#111827;font-size:15px;font-weight:800;}
 
 .alert-icon{font-size:40px;}
 .alert-title{font-size:14px;font-weight:700;color:rgba(255,255,255,.6);text-transform:uppercase;letter-spacing:2px;}
@@ -36,25 +44,70 @@ const socket=io();
 const el=document.getElementById('alerts');
 let hideTimer=null;
 
-function showAlert(type, icon, title, text, sub){
+const YT_SVG_PATH='M23.5 6.2a3.02 3.02 0 0 0-2.12-2.14C19.5 3.5 12 3.5 12 3.5s-7.5 0-9.38.56A3.02 3.02 0 0 0 .5 6.2 31.6 31.6 0 0 0 0 12a31.6 31.6 0 0 0 .5 5.8 3.02 3.02 0 0 0 2.12 2.14c1.88.56 9.38.56 9.38.56s7.5 0 9.38-.56a3.02 3.02 0 0 0 2.12-2.14A31.6 31.6 0 0 0 24 12a31.6 31.6 0 0 0-.5-5.8ZM9.6 15.6V8.4l6.3 3.6-6.3 3.6Z';
+
+function createYouTubeBadge(){
+  const wrap=document.createElement('span');
+  wrap.className='alert-plat';
+  wrap.setAttribute('aria-hidden','true');
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 24 24');
+  svg.setAttribute('fill','currentColor');
+  const p=document.createElementNS('http://www.w3.org/2000/svg','path');
+  p.setAttribute('d',YT_SVG_PATH);
+  svg.appendChild(p);
+  wrap.appendChild(svg);
+  return wrap;
+}
+
+function showAlert(type, icon, title, text, sub, extra){
   clearTimeout(hideTimer);
-  el.innerHTML='';
+  el.replaceChildren();
   const box=document.createElement('div');
   box.className='alert-box '+type;
-  box.innerHTML=
-    '<div class="alert-icon">'+icon+'</div>'+
-    '<div class="alert-title">'+esc(title)+'</div>'+
-    '<div class="alert-text">'+esc(text)+'</div>'+
-    (sub?'<div class="alert-sub">'+esc(sub)+'</div>':'');
+
+  const iconEl=document.createElement('div');
+  iconEl.className='alert-icon';
+  iconEl.textContent=String(icon||'');
+  box.appendChild(iconEl);
+
+  const headEl=document.createElement('div');
+  headEl.className='alert-head';
+  if(extra&&extra.platform==='youtube'){
+    headEl.appendChild(createYouTubeBadge());
+  }
+  const titleEl=document.createElement('div');
+  titleEl.className='alert-title';
+  titleEl.textContent=String(title||'');
+  headEl.appendChild(titleEl);
+  box.appendChild(headEl);
+
+  if(extra&&extra.amount){
+    const amtEl=document.createElement('div');
+    amtEl.className='alert-amount';
+    amtEl.textContent=String(extra.amount);
+    box.appendChild(amtEl);
+  }
+
+  const textEl=document.createElement('div');
+  textEl.className='alert-text';
+  textEl.textContent=String(text||'');
+  box.appendChild(textEl);
+
+  if(sub){
+    const subEl=document.createElement('div');
+    subEl.className='alert-sub';
+    subEl.textContent=String(sub);
+    box.appendChild(subEl);
+  }
+
   el.appendChild(box);
 
   hideTimer=setTimeout(()=>{
     box.style.animation='alertOut .4s ease forwards';
-    setTimeout(()=>{el.innerHTML='';},450);
+    setTimeout(()=>{el.replaceChildren();},450);
   },5000);
 }
-
-function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 
 socket.on('tiktok-follow-alert',d=>{
   showAlert('follow','\u2B50','New Follower', d.user||'Someone', d.message||'joined the stream!');
@@ -62,7 +115,16 @@ socket.on('tiktok-follow-alert',d=>{
 
 socket.on('tiktok-gift',d=>{
   if(d.repeatCount>1&&!d.repeatEnd) return;
-  showAlert('gift','\uD83C\uDF81','Gift Received', d.user+' sent '+d.giftName, 'x'+d.repeatCount);
+  showAlert('gift','\uD83C\uDF81','Gift Received', (d.user||'Someone')+' sent '+(d.giftName||'Gift'), 'x'+(d.repeatCount||1));
+});
+
+socket.on('live-alert',d=>{
+  if(!d||d.platform!=='youtube') return;
+  if(d.type==='superchat'){
+    showAlert('superchat','\uD83D\uDCB8','Super Chat', d.user||'Anonymous', d.message||'', {platform:'youtube', amount:d.amount||''});
+  }else if(d.type==='membership'){
+    showAlert('membership','\uD83C\uDF1F','New Member', d.user||'Anonymous', d.message||'', {platform:'youtube'});
+  }
 });
 </script>
 </body>

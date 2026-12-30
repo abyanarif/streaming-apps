@@ -12,6 +12,9 @@
 
   const TIKTOK_AVATAR_ALLOWED_SUFFIXES = ['.tiktokcdn.com', '.tiktokcdn-us.com'];
   const TIKTOK_AVATAR_CSP_SOURCES = ['https://*.tiktokcdn.com', 'https://*.tiktokcdn-us.com'];
+  const YOUTUBE_AVATAR_ALLOWED_HOSTS = ['yt3.ggpht.com', 'yt3.googleusercontent.com'];
+  const YOUTUBE_AVATAR_CSP_SOURCES = ['https://yt3.ggpht.com', 'https://yt3.googleusercontent.com'];
+  const AVATAR_CSP_SOURCES = [...TIKTOK_AVATAR_CSP_SOURCES, ...YOUTUBE_AVATAR_CSP_SOURCES];
   const TEST_CHAT_AVATAR_PATH = '/icons/logo.png';
   const MAX_AVATAR_URL_LEN = 2048;
   const HOST_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -26,6 +29,11 @@
     return TIKTOK_AVATAR_ALLOWED_SUFFIXES.some(sfx =>
       hostname.length > sfx.length && hostname.endsWith(sfx)
     );
+  }
+
+  function isAllowedYouTubeAvatarHost(hostname) {
+    if (!hostname) return false;
+    return YOUTUBE_AVATAR_ALLOWED_HOSTS.includes(hostname);
   }
 
   function isAllowedAvatarUrl(rawUrl, options) {
@@ -46,7 +54,7 @@
     if (parsed.username || parsed.password) return '';
     if (parsed.port && parsed.port !== '443') return '';
     const hostname = String(parsed.hostname || '').toLowerCase();
-    if (!isValidSubdomainHostname(hostname)) return '';
+    if (!isValidSubdomainHostname(hostname) && !isAllowedYouTubeAvatarHost(hostname)) return '';
     return parsed.href;
   }
 
@@ -204,6 +212,9 @@
   return {
     TIKTOK_AVATAR_ALLOWED_SUFFIXES,
     TIKTOK_AVATAR_CSP_SOURCES,
+    YOUTUBE_AVATAR_ALLOWED_HOSTS,
+    YOUTUBE_AVATAR_CSP_SOURCES,
+    AVATAR_CSP_SOURCES,
     TEST_CHAT_AVATAR_PATH,
     isAllowedAvatarUrl,
     extractSafeAvatarUrl,

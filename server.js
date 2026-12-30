@@ -130,12 +130,13 @@ const TT_SETTINGS_FILE  = path.join(BASE_DIR, 'tiktok_settings.json');
 const STATS_FILE        = path.join(BASE_DIR, 'stats.json');
 const PERF_FILE         = path.join(BASE_DIR, 'perf_settings.json');
 const OBS_WS_SETTINGS_FILE = path.join(BASE_DIR, 'obs_ws_settings.json');
+const YT_SETTINGS_FILE  = path.join(BASE_DIR, 'youtube_settings.json');
 
 const MEDIA_EXTS = new Set(['.jpg','.jpeg','.png','.gif','.webp','.mp4','.webm','.mov','.mp3','.wav','.ogg']);
 const ASSETS_SERVE_EXTS = new Set([...MEDIA_EXTS, '.txt']);
 const RESTORE_ALLOWED_CONFIGS = new Set([
   'meta.json', 'counters.json', 'deck_settings.json',
-  'soundboard_settings.json', 'tiktok_settings.json', 'config.json'
+  'soundboard_settings.json', 'tiktok_settings.json', 'youtube_settings.json', 'config.json'
 ]);
 const RESTORE_ALLOWED_THUMB_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp']);
 const RESTORE_MAX_FILES = Number.isFinite(Number(process.env.RESTORE_MAX_FILES)) && Number(process.env.RESTORE_MAX_FILES) > 0
@@ -501,7 +502,7 @@ function isLanAllowedPath(method, urlPath) {
     if (p.startsWith('/css/') || p.startsWith('/js/') || p.startsWith('/fonts/') || p.startsWith('/icons/')) return true;
     if (p === '/api/media' || p === '/api/deck-settings' || p === '/api/soundboard-settings' ||
         p === '/api/tiktok/settings' || p === '/api/counters' || p === '/api/local-ip' ||
-        p === '/api/obs-ws/state') return true;
+        p === '/api/obs-ws/state' || p === '/api/live/overlay-config') return true;
     if (/^\/api\/thumb\/[^/]+$/.test(p)) return true;
     if (/^\/api\/counters\/[^/]+\/value$/.test(p)) return true;
     if (/^\/trigger\/[^/]+$/.test(p)) return true;
@@ -651,7 +652,7 @@ const CSP_POLICY = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: " + chatAvatar.TIKTOK_AVATAR_CSP_SOURCES.join(' '),
+  "img-src 'self' data: blob: " + chatAvatar.AVATAR_CSP_SOURCES.join(' '),
   "media-src 'self' data: blob:",
   "font-src 'self'",
   "connect-src 'self' ws: wss:",
@@ -685,6 +686,7 @@ app.get('/ksk-ui.js', (req, res) =>
 // Route shortcuts
 app.get('/customdeck', (req, res) => res.sendFile(path.join(APP_PATH, 'public', 'customdeck.html')));
 app.get('/soundboard', (req, res) => res.sendFile(path.join(APP_PATH, 'public', 'soundboard.html')));
+app.get('/live', (req, res) => res.sendFile(path.join(APP_PATH, 'public', 'tiktok.html')));
 app.get('/tiktok', (req, res) => res.sendFile(path.join(APP_PATH, 'public', 'tiktok.html')));
 app.get('/obs-likes', (req, res) => res.sendFile(path.join(APP_PATH, 'public', 'obs-likes.html')));
 
@@ -1447,22 +1449,23 @@ function isSpamBlocked(uniqueId, settings) {
   return false;
 }
 
-function processTTCommand(data, settings) {
-  const comment = (data.content || '').trim();
-  if (!comment.startsWith('!')) return;
-  const cmd = comment.split(/\s+/)[0].toLowerCase();
-  const mapping = settings.commands[cmd];
+function processLiveCommand({ platform, user, userId, comment }, settings) {
+  const trimmed = String(comment || '').trim();
+  if (!trimmed.startsWith('!')) return;
+  const cmd = trimmed.split(/\s+/)[0].toLowerCase();
+  const mapping = settings?.commands?.[cmd];
   if (!mapping) return;
-  const u = ttUser(data);
-  if (isSpamBlocked(u.uniqueId, settings)) {
-    io.emit('tiktok-spam-blocked', { user: u.uniqueId, command: cmd });
+  const spamKey = `${platform}:${String(userId || user || 'anon')}`;
+  if (isSpamBlocked(spamKey, settings)) {
+    io.emit('tiktok-spam-blocked', { user: String(userId || user || ''), command: cmd, platform });
     return;
   }
+  const safeUser = String(user || 'Anonymous');
   if (mapping.action === 'trigger' && mapping.target) {
     const meta = loadMeta();
     incrementTrigger();
-    io.emit('show-media', { filename: mapping.target, ...(meta[mapping.target] || {}), _ttUser: u.nickname });
-    io.emit('tiktok-cmd-triggered', { user: u.nickname, command: cmd, target: mapping.target });
+    io.emit('show-media', { filename: mapping.target, ...(meta[mapping.target] || {}), _ttUser: safeUser, _platform: platform });
+    io.emit('tiktok-cmd-triggered', { user: safeUser, command: cmd, target: mapping.target, platform });
   } else if (mapping.action === 'random_meme') {
     try {
       const files = fs.readdirSync(MEDIA_DIR).filter(f => !f.startsWith('_') && isAllowedMediaExt(f));
@@ -1470,24 +1473,44 @@ function processTTCommand(data, settings) {
         const pick = files[Math.floor(Math.random() * files.length)];
         const meta = loadMeta();
         incrementTrigger();
-        io.emit('show-media', { filename: pick, ...(meta[pick] || {}), _ttUser: u.nickname });
-        io.emit('tiktok-cmd-triggered', { user: u.nickname, command: cmd, target: pick });
+        io.emit('show-media', { filename: pick, ...(meta[pick] || {}), _ttUser: safeUser, _platform: platform });
+        io.emit('tiktok-cmd-triggered', { user: safeUser, command: cmd, target: pick, platform });
       }
     } catch {}
   }
 }
 
+function processTTCommand(data, settings) {
+  const u = ttUser(data);
+  processLiveCommand({
+    platform: 'tiktok',
+    user: u.nickname,
+    userId: u.uniqueId || u.id || u.nickname,
+    comment: data.content || '',
+  }, settings);
+}
+
 function processTTGift(data, settings) {
   const u = ttUser(data);
   const gName = ttGiftName(data);
+  const repeatCount = data.repeatCount || 1;
   io.emit('tiktok-gift', {
     user: u.nickname, userId: u.uniqueId, profilePic: u.profilePic,
     giftName: gName, giftId: data.giftId, diamonds: data.extendedGiftInfo?.diamondCount||0,
-    repeatCount: data.repeatCount||1, repeatEnd: !!data.repeatEnd
+    repeatCount, repeatEnd: !!data.repeatEnd
+  });
+  io.emit('live-alert', {
+    id: `tt-gift-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    platform: 'tiktok',
+    type: 'gift',
+    user: u.nickname,
+    message: `${gName} x${repeatCount}`,
+    amount: gName,
+    test: false,
   });
   const mapping = settings.gifts[gName];
   if (!mapping) return;
-  if (data.repeatCount > 1 && !data.repeatEnd) return;
+  if (repeatCount > 1 && !data.repeatEnd) return;
   if (mapping.action === 'trigger' && mapping.target) {
     const meta = loadMeta();
     incrementTrigger();
@@ -1524,11 +1547,25 @@ async function connectTikTok(username) {
       ttMemberSampleCount = 0;
       console.log(`[TikTok] Connected to ${clean} (room ${state.roomId})`);
       io.emit('tiktok-status', getTikTokStatusPayload());
+      emitLiveViewers();
 
       ttConnection.on('chat', d => {
         const settings = loadTTSettings();
         const u = ttUser(d);
-        io.emit('tiktok-chat', { user:u.nickname, userId:u.uniqueId, comment:d.content||'', profilePic:u.profilePic });
+        const comment = d.content || '';
+        io.emit('tiktok-chat', { user:u.nickname, userId:u.uniqueId, comment, profilePic:u.profilePic });
+        io.emit('live-chat', buildLiveChatPayload({
+          platform: 'tiktok',
+          user: u.nickname,
+          userId: u.uniqueId || u.id,
+          comment,
+          avatarUrl: u.profilePic,
+          badges: [],
+          isSuperChat: false,
+          amount: null,
+          isMembership: false,
+          test: false,
+        }));
         processTTCommand(d, settings);
       });
 
@@ -1546,10 +1583,21 @@ async function connectTikTok(username) {
             const meta = loadMeta();
             io.emit('show-media', { filename:settings.followAlert.sound, ...(meta[settings.followAlert.sound]||{}) });
           }
+          const message = (settings.followAlert.message||'Terima kasih {user}!').replace('{user}', u.nickname);
+          const animation = settings.followAlert.animation||'pop';
           io.emit('tiktok-follow-alert', {
             user:u.nickname,
-            message:(settings.followAlert.message||'Terima kasih {user}!').replace('{user}', u.nickname),
-            animation:settings.followAlert.animation||'pop'
+            message,
+            animation
+          });
+          io.emit('live-alert', {
+            id: `tt-follow-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            platform: 'tiktok',
+            type: 'follow',
+            user: u.nickname,
+            message,
+            animation,
+            test: false,
           });
         }
       });
@@ -1561,7 +1609,10 @@ async function connectTikTok(username) {
         }
       });
 
-      ttConnection.on('roomUser', handleRoomUserEvent);
+      ttConnection.on('roomUser', d => {
+        handleRoomUserEvent(d);
+        emitLiveViewers();
+      });
 
       ttConnection.on('member', d => {
         logMemberSample(d);
@@ -1574,6 +1625,7 @@ async function connectTikTok(username) {
         ttMemberThrottler.cancel();
         ttMemberSampleCount = 0;
         io.emit('tiktok-status', getTikTokStatusPayload({ reason:'stream_ended' }));
+        emitLiveViewers();
         console.log('[TikTok] Stream ended');
       });
 
@@ -1582,6 +1634,7 @@ async function connectTikTok(username) {
         ttMemberThrottler.cancel();
         ttMemberSampleCount = 0;
         io.emit('tiktok-status', getTikTokStatusPayload({ reason:'disconnected' }));
+        emitLiveViewers();
       });
 
       ttConnection.on('error', err => {
@@ -1605,6 +1658,7 @@ function disconnectTikTok() {
   ttMemberThrottler.cancel();
   ttMemberSampleCount = 0;
   io.emit('tiktok-status', getTikTokStatusPayload({ reason:'manual' }));
+  emitLiveViewers();
 }
 
 app.get('/api/tiktok/settings', (req, res) => res.json(loadTTSettings()));
@@ -1681,12 +1735,26 @@ app.post('/api/tiktok/disconnect', (req, res) => { disconnectTikTok(); res.json(
 app.post('/api/tiktok/test-chat', (req, res) => {
   const names = ['TestUser', 'Viewer123', 'GamerPro', 'StreamFan', 'CoolGuy99'];
   const msgs = ['Halo kak! 👋', 'Semangat streamnya!', 'Wkwkwk ngakak 😂', 'Mantap kak 🔥', 'Gg wp!'];
+  const user = names[Math.floor(Math.random()*names.length)];
+  const comment = msgs[Math.floor(Math.random()*msgs.length)];
   io.emit('tiktok-chat', {
-    user: names[Math.floor(Math.random()*names.length)],
-    comment: msgs[Math.floor(Math.random()*msgs.length)],
+    user,
+    comment,
     profilePic: chatAvatar.TEST_CHAT_AVATAR_PATH,
     test: true
   });
+  io.emit('live-chat', buildLiveChatPayload({
+    platform: 'tiktok',
+    user,
+    userId: 'test-tiktok-chat',
+    comment,
+    avatarUrl: chatAvatar.TEST_CHAT_AVATAR_PATH,
+    badges: [],
+    isSuperChat: false,
+    amount: null,
+    isMembership: false,
+    test: true,
+  }));
   res.json({ ok:true });
 });
 
@@ -1694,14 +1762,36 @@ app.post('/api/tiktok/test-gift', (req, res) => {
   const names = ['TestUser', 'BigSpender', 'Generous1', 'FanBoy'];
   const gifts = ['Rose', 'TikTok Universe', 'Lion', 'Drama Queen', 'Finger Heart'];
   const counts = [1, 5, 10, 50];
-  io.emit('tiktok-gift', { user: names[Math.floor(Math.random()*names.length)], giftName: gifts[Math.floor(Math.random()*gifts.length)], repeatCount: counts[Math.floor(Math.random()*counts.length)], repeatEnd: true });
+  const user = names[Math.floor(Math.random()*names.length)];
+  const giftName = gifts[Math.floor(Math.random()*gifts.length)];
+  const repeatCount = counts[Math.floor(Math.random()*counts.length)];
+  io.emit('tiktok-gift', { user, giftName, repeatCount, repeatEnd: true });
+  io.emit('live-alert', {
+    id: `tt-test-gift-${Date.now()}`,
+    platform: 'tiktok',
+    type: 'gift',
+    user,
+    message: `${giftName} x${repeatCount}`,
+    amount: giftName,
+    test: true,
+  });
   res.json({ ok:true });
 });
 
 app.post('/api/tiktok/test-follow', (req, res) => {
   const names = ['NewFollower', 'JustJoined', 'FreshFan', 'CuriousViewer', 'StreamNewbie'];
   const user = names[Math.floor(Math.random()*names.length)];
-  io.emit('tiktok-follow-alert', { user, message: user + ' joined the stream!' });
+  const message = user + ' joined the stream!';
+  io.emit('tiktok-follow-alert', { user, message });
+  io.emit('live-alert', {
+    id: `tt-test-follow-${Date.now()}`,
+    platform: 'tiktok',
+    type: 'follow',
+    user,
+    message,
+    animation: 'pop',
+    test: true,
+  });
   res.json({ ok:true });
 });
 
@@ -1824,6 +1914,7 @@ const PERF_DEFAULTS = {
   shortcuts: true,
   thumbs: true,
   obsWebsocket: false,
+  youtube: false,
 };
 
 function loadPerfSettings() {
@@ -1836,6 +1927,7 @@ function loadPerfSettings() {
       ...PERF_DEFAULTS,
       ...parsed,
       obsWebsocket: parsed.obsWebsocket === true,
+      youtube: parsed.youtube === true,
     };
   } catch {
     return { ...PERF_DEFAULTS };
@@ -1856,6 +1948,7 @@ app.post('/api/perf-settings', async (req, res) => {
     ...(typeof body.shortcuts === 'boolean' ? { shortcuts: body.shortcuts } : {}),
     ...(typeof body.thumbs === 'boolean' ? { thumbs: body.thumbs } : {}),
     ...(typeof body.obsWebsocket === 'boolean' ? { obsWebsocket: body.obsWebsocket } : {}),
+    ...(typeof body.youtube === 'boolean' ? { youtube: body.youtube } : {}),
   };
   savePerfSettingsFile(next);
   io.emit('perf-settings-updated', next);
@@ -1865,6 +1958,13 @@ app.post('/api/perf-settings', async (req, res) => {
     obsStatus = { ...obsStatus, enabled: true, reason: obsStatus.connected ? 'connected' : 'idle' };
     emitObsWsStatus();
     emitObsWsState();
+  }
+  if (!next.youtube && (prev.youtube || ytClient || ytConnecting)) {
+    await teardownYouTube('perf_disabled');
+  } else if (next.youtube && !prev.youtube) {
+    ytLastReason = ytConnected ? 'connected' : 'idle';
+    ytLastError = null;
+    emitYouTubeStatus();
   }
   res.json({ ok: true, settings: next });
 });
@@ -2590,6 +2690,678 @@ app.post('/api/obs-ws/action', requireObsWsEnabled, async (req, res) => {
   }
 });
 
+// ── YOUTUBE LIVE & UNIFIED MULTISTREAM ───────────────────
+__startupMarks.youtubeMs = 0;
+
+const YT_MODES = new Set(['tiktok', 'youtube', 'double']);
+const YT_ALERT_ANIMS = new Set(['pop', 'slide', 'bounce']);
+const YT_SETTINGS_DEFAULTS = {
+  mode: 'tiktok',
+  target: '',
+  autoConnect: false,
+  showPlatformBadge: false,
+  showAvatar: false,
+  superChatAlert: {
+    enabled: true,
+    sound: '',
+    animation: 'pop',
+    message: 'Super Chat {amount} dari {user}!',
+  },
+  membershipAlert: {
+    enabled: true,
+    sound: '',
+    animation: 'pop',
+    message: 'Selamat bergabung jadi member, {user}!',
+  },
+};
+
+let YouTubeLiveClientCtor = null;
+let _youtubeLoaderPromise = null;
+let ytClient = null;
+let ytConnectSeq = 0;
+let ytConnected = false;
+let ytConnecting = false;
+let ytTarget = '';
+let ytVideoId = null;
+let ytChannelTitle = '';
+let ytViewers = 0;
+let ytLastReason = 'disabled';
+let ytLastError = null;
+
+function normalizeAlertConfig(raw, defaults) {
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const anim = typeof src.animation === 'string' && YT_ALERT_ANIMS.has(src.animation)
+    ? src.animation
+    : defaults.animation;
+  const message = typeof src.message === 'string'
+    ? src.message.slice(0, 200)
+    : defaults.message;
+  const sound = typeof src.sound === 'string' ? src.sound.trim().slice(0, 255) : defaults.sound;
+  return {
+    enabled: src.enabled !== undefined ? src.enabled === true : defaults.enabled,
+    sound,
+    animation: anim,
+    message,
+  };
+}
+
+function normalizeYouTubeSettings(raw, fallback = YT_SETTINGS_DEFAULTS) {
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const mode = typeof src.mode === 'string' && YT_MODES.has(src.mode)
+    ? src.mode
+    : (YT_MODES.has(fallback.mode) ? fallback.mode : 'tiktok');
+  const target = typeof src.target === 'string'
+    ? src.target.trim().slice(0, 300)
+    : String(fallback.target || '');
+  return {
+    mode,
+    target,
+    autoConnect: src.autoConnect !== undefined ? src.autoConnect === true : fallback.autoConnect === true,
+    showPlatformBadge: src.showPlatformBadge !== undefined ? src.showPlatformBadge === true : fallback.showPlatformBadge === true,
+    showAvatar: src.showAvatar !== undefined ? src.showAvatar === true : fallback.showAvatar === true,
+    superChatAlert: normalizeAlertConfig(
+      src.superChatAlert !== undefined ? src.superChatAlert : fallback.superChatAlert,
+      YT_SETTINGS_DEFAULTS.superChatAlert
+    ),
+    membershipAlert: normalizeAlertConfig(
+      src.membershipAlert !== undefined ? src.membershipAlert : fallback.membershipAlert,
+      YT_SETTINGS_DEFAULTS.membershipAlert
+    ),
+  };
+}
+
+function loadYouTubeSettings() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(YT_SETTINGS_FILE, 'utf8'));
+    return normalizeYouTubeSettings(parsed, YT_SETTINGS_DEFAULTS);
+  } catch {
+    return normalizeYouTubeSettings({}, YT_SETTINGS_DEFAULTS);
+  }
+}
+
+function saveYouTubeSettings(data) {
+  const next = normalizeYouTubeSettings(data, YT_SETTINGS_DEFAULTS);
+  try {
+    fs.writeFileSync(YT_SETTINGS_FILE, JSON.stringify(next, null, 2));
+    return next;
+  } catch (e) {
+    console.error('[youtube] Failed to save settings:', e?.code || 'WRITE_ERROR');
+    return null;
+  }
+}
+
+function getLiveOverlayConfig() {
+  const s = loadYouTubeSettings();
+  return {
+    mode: s.mode,
+    showPlatformBadge: s.mode === 'double' ? true : s.showPlatformBadge === true,
+    youtubeShowAvatar: s.showAvatar === true,
+    superChatAlertEnabled: s.superChatAlert.enabled === true,
+    membershipAlertEnabled: s.membershipAlert.enabled === true,
+  };
+}
+
+function buildLiveChatPayload({
+  id,
+  platform,
+  user,
+  userId,
+  comment,
+  avatarUrl,
+  badges,
+  isSuperChat,
+  amount,
+  isMembership,
+  test,
+}) {
+  const safeAvatar = chatAvatar.isAllowedAvatarUrl(String(avatarUrl || ''), { allowTestLocal: !!test });
+  return {
+    id: id || `${platform}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    platform: platform === 'youtube' ? 'youtube' : 'tiktok',
+    user: String(user || 'Anonymous'),
+    userId: String(userId || ''),
+    comment: String(comment || ''),
+    avatarUrl: safeAvatar,
+    badges: Array.isArray(badges) ? badges.slice(0, 6).map(String) : [],
+    isSuperChat: isSuperChat === true,
+    amount: isSuperChat === true && amount ? String(amount) : null,
+    isMembership: isMembership === true,
+    test: test === true,
+  };
+}
+
+function getLiveViewersPayload() {
+  const tt = ttConnected ? Math.max(0, Number(ttViewers) || 0) : 0;
+  const yt = ytConnected ? Math.max(0, Number(ytViewers) || 0) : 0;
+  return { total: tt + yt, tiktok: tt, youtube: yt };
+}
+
+function emitLiveViewers() {
+  io.emit('live-viewers', getLiveViewersPayload());
+}
+
+function getYouTubeStatusPayload(extra = {}) {
+  const perfEnabled = loadPerfSettings().youtube === true;
+  return {
+    enabled: perfEnabled,
+    connected: perfEnabled && ytConnected === true,
+    connecting: perfEnabled && ytConnecting === true,
+    target: ytTarget || loadYouTubeSettings().target,
+    videoId: perfEnabled && ytConnected ? ytVideoId : null,
+    channelTitle: perfEnabled && ytConnected ? ytChannelTitle : '',
+    viewers: perfEnabled && ytConnected ? Math.max(0, Number(ytViewers) || 0) : 0,
+    reason: perfEnabled ? ytLastReason : 'disabled',
+    error: perfEnabled ? ytLastError : null,
+    ...extra,
+  };
+}
+
+function emitYouTubeStatus(extra = {}) {
+  io.emit('youtube-status', getYouTubeStatusPayload(extra));
+}
+
+function clearYouTubeSpamEntries() {
+  for (const key of Array.from(ttSpamMap.keys())) {
+    if (key.startsWith('youtube:')) ttSpamMap.delete(key);
+  }
+}
+
+// Lazy CJS loader so resources/app.asar resolves cleanly in Electron 28 with 0ms startup cost.
+function loadYouTubeConnector(loader = () => require(path.join(APP_PATH, 'lib', 'youtube-live.js'))) {
+  if (YouTubeLiveClientCtor) return Promise.resolve(YouTubeLiveClientCtor);
+  if (_youtubeLoaderPromise) return _youtubeLoaderPromise;
+  const p = Promise.resolve()
+    .then(() => loader())
+    .then(mod => {
+      const Ctor = mod && (mod.YouTubeLiveClient || mod.default?.YouTubeLiveClient);
+      if (typeof Ctor !== 'function') {
+        throw new Error('Modul youtube-live tidak valid.');
+      }
+      YouTubeLiveClientCtor = Ctor;
+      return Ctor;
+    })
+    .catch(err => {
+      if (_youtubeLoaderPromise === p) _youtubeLoaderPromise = null;
+      const msg = err && err.message ? err.message : String(err);
+      throw new Error(`Gagal memuat modul YouTube Live: ${msg}`);
+    });
+  _youtubeLoaderPromise = p;
+  return p;
+}
+
+async function teardownYouTube(reason = 'manual') {
+  ytConnectSeq++;
+  const client = ytClient;
+  ytClient = null;
+  if (client) {
+    try { if (typeof client.removeAllListeners === 'function') client.removeAllListeners(); } catch {}
+    try { await client.disconnect(); } catch {}
+  }
+  ytConnected = false;
+  ytConnecting = false;
+  ytViewers = 0;
+  ytVideoId = null;
+  ytChannelTitle = '';
+  ytLastReason = reason;
+  ytLastError = null;
+  clearYouTubeSpamEntries();
+  emitYouTubeStatus({ reason });
+  emitLiveViewers();
+}
+
+function playYouTubeAlertSound(soundFile) {
+  if (!soundFile || typeof soundFile !== 'string') return;
+  const meta = loadMeta();
+  io.emit('show-media', { filename: soundFile, ...(meta[soundFile] || {}) });
+}
+
+async function connectYouTube(rawTarget, loader) {
+  if (loadPerfSettings().youtube !== true) {
+    const err = new Error('YouTube Live dimatikan di Performance Mode.');
+    err.status = 503;
+    err.code = 'YOUTUBE_DISABLED';
+    throw err;
+  }
+
+  const target = String(rawTarget || loadYouTubeSettings().target || '').trim();
+  if (!target) {
+    const err = new Error('Masukkan @handle atau URL Live YouTube terlebih dahulu.');
+    err.status = 400;
+    err.code = 'TARGET_REQUIRED';
+    throw err;
+  }
+
+  const mySeq = ++ytConnectSeq;
+  if (ytClient) {
+    const prev = ytClient;
+    ytClient = null;
+    try { if (typeof prev.removeAllListeners === 'function') prev.removeAllListeners(); } catch {}
+    try { prev.disconnect(); } catch {}
+  }
+
+  ytConnected = false;
+  ytConnecting = true;
+  ytViewers = 0;
+  ytVideoId = null;
+  ytChannelTitle = '';
+  ytTarget = target;
+  ytLastReason = 'connecting';
+  ytLastError = null;
+  emitYouTubeStatus();
+  emitLiveViewers();
+
+  let client = null;
+  try {
+    const ClientCtor = await loadYouTubeConnector(loader);
+    if (mySeq !== ytConnectSeq || loadPerfSettings().youtube !== true) {
+      const err = new Error('Permintaan koneksi YouTube dibatalkan.');
+      err.code = 'ABORTED';
+      throw err;
+    }
+
+    client = new ClientCtor();
+    ytClient = client;
+
+    client.on('chat', (item) => {
+      if (ytClient !== client || mySeq !== ytConnectSeq) return;
+      const ttSettings = loadTTSettings();
+      io.emit('live-chat', buildLiveChatPayload({
+        id: item.id,
+        platform: 'youtube',
+        user: item.user,
+        userId: item.userId,
+        comment: item.comment,
+        avatarUrl: item.avatarUrl,
+        badges: item.badges,
+        isSuperChat: item.isSuperChat,
+        amount: item.amount,
+        isMembership: item.isMembership,
+        test: false,
+      }));
+      processLiveCommand({
+        platform: 'youtube',
+        user: item.user,
+        userId: item.userId,
+        comment: item.comment,
+      }, ttSettings);
+    });
+
+    client.on('superchat', (item) => {
+      if (ytClient !== client || mySeq !== ytConnectSeq) return;
+      const ytCfg = loadYouTubeSettings();
+      if (!ytCfg.superChatAlert.enabled) return;
+      playYouTubeAlertSound(ytCfg.superChatAlert.sound);
+      const message = (ytCfg.superChatAlert.message || 'Super Chat {amount} dari {user}!')
+        .replace('{user}', item.user || 'Anonymous')
+        .replace('{amount}', item.amount || '');
+      io.emit('live-alert', {
+        id: `yt-sc-${item.id || Date.now()}`,
+        platform: 'youtube',
+        type: 'superchat',
+        user: item.user || 'Anonymous',
+        message,
+        amount: item.amount || '',
+        animation: ytCfg.superChatAlert.animation || 'pop',
+        test: false,
+      });
+    });
+
+    client.on('membership', (item) => {
+      if (ytClient !== client || mySeq !== ytConnectSeq) return;
+      const ytCfg = loadYouTubeSettings();
+      if (!ytCfg.membershipAlert.enabled) return;
+      playYouTubeAlertSound(ytCfg.membershipAlert.sound);
+      const message = (ytCfg.membershipAlert.message || 'Selamat bergabung jadi member, {user}!')
+        .replace('{user}', item.user || 'Anonymous');
+      io.emit('live-alert', {
+        id: `yt-mem-${item.id || Date.now()}`,
+        platform: 'youtube',
+        type: 'membership',
+        user: item.user || 'Anonymous',
+        message,
+        animation: ytCfg.membershipAlert.animation || 'pop',
+        test: false,
+      });
+    });
+
+    client.on('viewers', (data) => {
+      if (ytClient !== client || mySeq !== ytConnectSeq) return;
+      const count = Number(data && data.viewers);
+      if (Number.isFinite(count) && count >= 0) {
+        ytViewers = Math.floor(count);
+        emitYouTubeStatus();
+        emitLiveViewers();
+      }
+    });
+
+    client.on('streamEnd', () => {
+      if (ytClient !== client || mySeq !== ytConnectSeq) return;
+      ytClient = null;
+      try { if (typeof client.removeAllListeners === 'function') client.removeAllListeners(); } catch {}
+      ytConnected = false;
+      ytConnecting = false;
+      ytViewers = 0;
+      ytVideoId = null;
+      ytChannelTitle = '';
+      ytLastReason = 'stream_ended';
+      emitYouTubeStatus({ reason: 'stream_ended' });
+      emitLiveViewers();
+    });
+
+    client.on('disconnected', (info) => {
+      if (ytClient !== client || mySeq !== ytConnectSeq) return;
+      ytClient = null;
+      try { if (typeof client.removeAllListeners === 'function') client.removeAllListeners(); } catch {}
+      ytConnected = false;
+      ytConnecting = false;
+      ytViewers = 0;
+      ytVideoId = null;
+      ytChannelTitle = '';
+      ytLastReason = info?.reason || 'disconnected';
+      ytLastError = info?.error || null;
+      emitYouTubeStatus();
+      emitLiveViewers();
+    });
+
+    client.on('error', (info) => {
+      if (ytClient !== client || mySeq !== ytConnectSeq) return;
+      ytLastError = info?.message || 'Error polling YouTube Live.';
+      console.error('[youtube] Poll error:', ytLastError);
+      emitYouTubeStatus();
+    });
+
+    const state = await client.connect(target);
+    if (mySeq !== ytConnectSeq || ytClient !== client || loadPerfSettings().youtube !== true) {
+      try { if (typeof client.removeAllListeners === 'function') client.removeAllListeners(); } catch {}
+      try { client.disconnect(); } catch {}
+      const err = new Error('Permintaan koneksi YouTube dibatalkan.');
+      err.code = 'ABORTED';
+      throw err;
+    }
+
+    ytConnected = true;
+    ytConnecting = false;
+    ytVideoId = state.videoId || null;
+    ytChannelTitle = state.channelTitle || '';
+    ytViewers = Math.max(0, Number(state.viewers) || 0);
+    ytTarget = state.target || target;
+    ytLastReason = 'connected';
+    ytLastError = null;
+    emitYouTubeStatus();
+    emitLiveViewers();
+    console.log(`[youtube] Connected to ${ytTarget} (video ${ytVideoId || 'unknown'})`);
+    return getYouTubeStatusPayload();
+  } catch (err) {
+    if (client && ytClient === client) {
+      ytClient = null;
+      try { if (typeof client.removeAllListeners === 'function') client.removeAllListeners(); } catch {}
+      try { client.disconnect(); } catch {}
+    } else if (client) {
+      try { if (typeof client.removeAllListeners === 'function') client.removeAllListeners(); } catch {}
+      try { client.disconnect(); } catch {}
+    }
+    if (mySeq === ytConnectSeq) {
+      ytConnected = false;
+      ytConnecting = false;
+      ytViewers = 0;
+      ytVideoId = null;
+      ytChannelTitle = '';
+      ytLastReason = err?.code || 'error';
+      ytLastError = err?.message || 'Gagal terhubung ke YouTube Live.';
+      emitYouTubeStatus();
+      emitLiveViewers();
+    }
+    throw err;
+  }
+}
+
+function maybeAutoConnectYouTube() {
+  if (loadPerfSettings().youtube !== true) return;
+  const cfg = loadYouTubeSettings();
+  if (cfg.mode === 'tiktok' || !cfg.autoConnect || !cfg.target) return;
+  connectYouTube(cfg.target).catch(err => {
+    console.error('[youtube] Auto-connect failed:', err?.message || 'ERROR');
+  });
+}
+
+function requireYouTubeEnabled(req, res, next) {
+  if (loadPerfSettings().youtube !== true) {
+    return res.status(503).json({
+      ok: false,
+      code: 'YOUTUBE_DISABLED',
+      error: 'YouTube Live dimatikan di Performance Mode.',
+    });
+  }
+  next();
+}
+
+app.get('/api/live/overlay-config', (req, res) => {
+  res.json(getLiveOverlayConfig());
+});
+
+app.get('/api/youtube/settings', (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  res.json(loadYouTubeSettings());
+});
+
+app.post('/api/youtube/settings', async (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+  const current = loadYouTubeSettings();
+  const mergedRaw = {
+    ...current,
+    ...body,
+    superChatAlert: body.superChatAlert && typeof body.superChatAlert === 'object'
+      ? { ...current.superChatAlert, ...body.superChatAlert }
+      : current.superChatAlert,
+    membershipAlert: body.membershipAlert && typeof body.membershipAlert === 'object'
+      ? { ...current.membershipAlert, ...body.membershipAlert }
+      : current.membershipAlert,
+  };
+  const next = saveYouTubeSettings(mergedRaw);
+  if (!next) return res.status(500).json({ ok: false, error: 'Gagal menyimpan pengaturan YouTube Live.' });
+  if (next.mode === 'tiktok' && (current.mode !== 'tiktok' || ytClient || ytConnected || ytConnecting)) {
+    await teardownYouTube('mode_changed');
+  }
+  io.emit('youtube-settings-updated', next);
+  res.json({ ok: true, settings: next });
+});
+
+app.get('/api/youtube/status', (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  res.json(getYouTubeStatusPayload());
+});
+
+app.post('/api/youtube/connect', requireYouTubeEnabled, async (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const rawTarget = typeof req.body?.target === 'string' ? req.body.target.trim() : '';
+  if (!rawTarget) return res.status(400).json({ ok: false, code: 'TARGET_REQUIRED', error: 'Target YouTube wajib diisi.' });
+  try {
+    const status = await connectYouTube(rawTarget);
+    const current = loadYouTubeSettings();
+    saveYouTubeSettings({ ...current, target: rawTarget });
+    res.json({ ok: true, ...status });
+  } catch (err) {
+    const httpStatus = err && err.status ? err.status : 400;
+    res.status(httpStatus).json({
+      ok: false,
+      code: err?.code || 'YOUTUBE_CONNECT_FAILED',
+      error: err?.message || 'Gagal terhubung ke YouTube Live.',
+    });
+  }
+});
+
+app.post('/api/youtube/disconnect', requireYouTubeEnabled, async (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  await teardownYouTube('manual');
+  res.json({ ok: true, status: getYouTubeStatusPayload() });
+});
+
+app.post('/api/youtube/test-chat', requireYouTubeEnabled, (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const names = ['BudiYT', 'SariLive', 'RakaPlay', 'NadiaStream'];
+  const msgs = ['Halo dari YouTube!', 'Mantap banget streamnya!', 'Gaskeun terus!'];
+  const user = names[Math.floor(Math.random() * names.length)];
+  const comment = msgs[Math.floor(Math.random() * msgs.length)];
+  const payload = buildLiveChatPayload({
+    id: `yt-test-chat-${Date.now()}`,
+    platform: 'youtube',
+    user,
+    userId: 'test-youtube-chat',
+    comment,
+    avatarUrl: chatAvatar.TEST_CHAT_AVATAR_PATH,
+    badges: ['member'],
+    isSuperChat: false,
+    amount: null,
+    isMembership: false,
+    test: true,
+  });
+  io.emit('live-chat', payload);
+  res.json({ ok: true, payload });
+});
+
+app.post('/api/youtube/test-superchat', requireYouTubeEnabled, (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const ytCfg = loadYouTubeSettings();
+  const user = (typeof req.body?.user === 'string' && req.body.user.trim().slice(0, 80)) || 'SultanYT';
+  const amount = (typeof req.body?.amount === 'string' && req.body.amount.trim().slice(0, 40)) || 'Rp50.000';
+  const comment = (typeof req.body?.comment === 'string' && req.body.comment.trim().slice(0, 200)) || 'Semangat terus live-nya!';
+  const chatPayload = buildLiveChatPayload({
+    id: `yt-test-sc-${Date.now()}`,
+    platform: 'youtube',
+    user,
+    userId: 'test-youtube-sc',
+    comment,
+    avatarUrl: chatAvatar.TEST_CHAT_AVATAR_PATH,
+    badges: [],
+    isSuperChat: true,
+    amount,
+    isMembership: false,
+    test: true,
+  });
+  const message = (ytCfg.superChatAlert.message || 'Super Chat {amount} dari {user}!')
+    .replace('{user}', user)
+    .replace('{amount}', amount);
+  const alertPayload = {
+    id: `yt-test-sc-alert-${Date.now()}`,
+    platform: 'youtube',
+    type: 'superchat',
+    user,
+    message,
+    amount,
+    animation: ytCfg.superChatAlert.animation || 'pop',
+    test: true,
+  };
+  io.emit('live-chat', chatPayload);
+  io.emit('live-alert', alertPayload);
+  res.json({ ok: true, chat: chatPayload, alert: alertPayload });
+});
+
+app.post('/api/youtube/test-membership', requireYouTubeEnabled, (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const ytCfg = loadYouTubeSettings();
+  const user = (typeof req.body?.user === 'string' && req.body.user.trim().slice(0, 80)) || 'MemberBaru';
+  const comment = 'Baru saja bergabung menjadi member!';
+  const chatPayload = buildLiveChatPayload({
+    id: `yt-test-mem-${Date.now()}`,
+    platform: 'youtube',
+    user,
+    userId: 'test-youtube-mem',
+    comment,
+    avatarUrl: chatAvatar.TEST_CHAT_AVATAR_PATH,
+    badges: ['member'],
+    isSuperChat: false,
+    amount: null,
+    isMembership: true,
+    test: true,
+  });
+  const message = (ytCfg.membershipAlert.message || 'Selamat bergabung jadi member, {user}!')
+    .replace('{user}', user);
+  const alertPayload = {
+    id: `yt-test-mem-alert-${Date.now()}`,
+    platform: 'youtube',
+    type: 'membership',
+    user,
+    message,
+    animation: ytCfg.membershipAlert.animation || 'pop',
+    test: true,
+  };
+  io.emit('live-chat', chatPayload);
+  io.emit('live-alert', alertPayload);
+  res.json({ ok: true, chat: chatPayload, alert: alertPayload });
+});
+
+app.get('/api/live/status', (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const ytCfg = loadYouTubeSettings();
+  res.json({
+    mode: ytCfg.mode,
+    tiktok: getTikTokStatusPayload(),
+    youtube: getYouTubeStatusPayload(),
+    viewers: getLiveViewersPayload(),
+  });
+});
+
+app.post('/api/live/connect-all', async (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const ytCfg = loadYouTubeSettings();
+  const ttCfg = loadTTSettings();
+  const perf = loadPerfSettings();
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const ttUserInp = String(body.tiktokUsername || ttCfg.username || '').trim();
+  const ytTargetInp = String(body.youtubeTarget || ytCfg.target || '').trim();
+  const results = { tiktok: null, youtube: null };
+  const tasks = [];
+
+  if (ytCfg.mode === 'tiktok' || ytCfg.mode === 'double') {
+    if (!perf.tiktok) {
+      results.tiktok = { ok: false, code: 'TIKTOK_DISABLED', error: 'TikTok Live dimatikan di Performance Settings' };
+    } else if (!ttUserInp) {
+      results.tiktok = { ok: false, code: 'USERNAME_REQUIRED', error: 'Username TikTok belum diisi.' };
+    } else {
+      tasks.push(
+        connectTikTok(ttUserInp)
+          .then(st => {
+            saveTTSettings({ ...loadTTSettings(), username: ttUserInp });
+            results.tiktok = { ok: true, roomId: st.roomId, viewers: ttViewers };
+          })
+          .catch(err => {
+            results.tiktok = { ok: false, error: err?.message || 'Gagal terhubung ke TikTok Live.' };
+          })
+      );
+    }
+  }
+
+  if (ytCfg.mode === 'youtube' || ytCfg.mode === 'double') {
+    if (!perf.youtube) {
+      results.youtube = { ok: false, code: 'YOUTUBE_DISABLED', error: 'YouTube Live dimatikan di Performance Mode.' };
+    } else if (!ytTargetInp) {
+      results.youtube = { ok: false, code: 'TARGET_REQUIRED', error: 'Target YouTube belum diisi.' };
+    } else {
+      tasks.push(
+        connectYouTube(ytTargetInp)
+          .then(st => {
+            saveYouTubeSettings({ ...loadYouTubeSettings(), target: ytTargetInp });
+            results.youtube = { ok: true, ...st };
+          })
+          .catch(err => {
+            results.youtube = { ok: false, code: err?.code || 'YOUTUBE_CONNECT_FAILED', error: err?.message || 'Gagal terhubung ke YouTube Live.' };
+          })
+      );
+    }
+  }
+
+  await Promise.allSettled(tasks);
+  res.json({ ok: true, mode: ytCfg.mode, results, viewers: getLiveViewersPayload() });
+});
+
+app.post('/api/live/disconnect-all', async (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  disconnectTikTok();
+  await teardownYouTube('manual');
+  res.json({ ok: true, viewers: getLiveViewersPayload() });
+});
+
 // Choose folder — hanya works di Electron (via dialog)
 app.post('/api/choose-folder', async (req, res) => {
   if (!IS_ELECTRON) return res.json({ ok: false, error: 'Only available in Electron' });
@@ -2997,7 +3769,7 @@ app.get('/api/backup', async (req, res) => {
   archive.pipe(res);
 
   // Config files
-  const configFiles = ['meta.json', 'counters.json', 'deck_settings.json', 'soundboard_settings.json', 'tiktok_settings.json', 'config.json'];
+  const configFiles = ['meta.json', 'counters.json', 'deck_settings.json', 'soundboard_settings.json', 'tiktok_settings.json', 'youtube_settings.json', 'config.json'];
   for (const f of configFiles) {
     const fp = path.join(BASE_DIR, f);
     if (fs.existsSync(fp)) archive.file(fp, { name: 'config/' + f });
@@ -3248,6 +4020,8 @@ io.on('connection', s => {
   console.log('Client connected:', s.id);
   s.emit('obs-ws-status', getObsWsStatusPayload());
   s.emit('obs-ws-state', getObsWsPublicState());
+  s.emit('youtube-status', getYouTubeStatusPayload());
+  s.emit('live-viewers', getLiveViewersPayload());
 });
 
 // ── REBIND HELPERS ──────────────────────────────────────
@@ -3323,10 +4097,13 @@ const LISTEN_ADDR = _lanInit.enabled ? '0.0.0.0' : '127.0.0.1';
 server.listen(PORT, LISTEN_ADDR, () => {
   __startupMarks.entryToListenMs = Date.now() - __T_ENTRY;
   __startupMarks.forkToListenMs = Date.now() - __T_FORK;
-  __startupMarks.lazyModules = ['tiktok-live-connector', 'archiver', 'unzipper', 'obs-websocket-js'];
+  __startupMarks.lazyModules = ['tiktok-live-connector', 'archiver', 'unzipper', 'obs-websocket-js', 'youtube-live'];
   console.log('[startup] ' + JSON.stringify(__startupMarks));
   console.log(`KSK Server | port:${PORT} | listen:${LISTEN_ADDR} | media:${MEDIA_DIR} | ffmpeg:${hasFfmpeg}`);
-  setImmediate(() => { maybeAutoConnectObsWs(); });
+  setImmediate(() => {
+    maybeAutoConnectObsWs();
+    maybeAutoConnectYouTube();
+  });
 });
 
 function cleanupObsOnExit() {
@@ -3339,4 +4116,15 @@ function cleanupObsOnExit() {
     obsClient = null;
   }
 }
-process.on('exit', cleanupObsOnExit);
+function cleanupYouTubeOnExit() {
+  ytConnectSeq++;
+  if (ytClient) {
+    try { if (typeof ytClient.removeAllListeners === 'function') ytClient.removeAllListeners(); } catch {}
+    try { ytClient.disconnect(); } catch {}
+    ytClient = null;
+  }
+}
+process.on('exit', () => {
+  cleanupObsOnExit();
+  cleanupYouTubeOnExit();
+});

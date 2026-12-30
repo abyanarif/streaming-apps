@@ -72,29 +72,29 @@
         <div class="nav-card-desc">Audio SFX board untuk trigger suara cepat saat live.</div>
         <div class="nav-card-action"><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#arrow-right"/></svg> OPEN</div>
       </a>
-      <a href="/tiktok.html" class="nav-card">
-        <svg class="icon nav-card-icon" aria-hidden="true"><use href="/icons/sprite.svg#monitor"/></svg>
-        <div class="nav-card-title">TikTok Live</div>
-        <div class="nav-card-desc">Koneksi TikTok Live &mdash; chat overlay, gift trigger, follow alert.</div>
+      <a href="/live" class="nav-card" id="dash-live-card">
+        <svg class="icon nav-card-icon" aria-hidden="true"><use href="/icons/sprite.svg#radio"/></svg>
+        <div class="nav-card-title" data-i18n="nav_tiktok_live">Live Stream</div>
+        <div class="nav-card-desc" data-i18n="live_dash_desc">TikTok &amp; YouTube Live dalam satu panel: chat overlay, alert, dan command.</div>
         <div class="nav-card-action"><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#arrow-right"/></svg> OPEN</div>
       </a>
     </div>
 
-    <!-- TikTok Quick Status -->
+    <!-- Live Stream Quick Status -->
     <div id="tt-quick-panel" class="tt-quick">
       <div class="tt-quick-info">
         <div class="tt-quick-header">
-          <svg class="icon" width="20" height="20" aria-hidden="true"><use href="/icons/sprite.svg#monitor"/></svg>
-          <div class="tt-quick-title">TikTok Live</div>
+          <svg class="icon" width="20" height="20" aria-hidden="true"><use href="/icons/sprite.svg#radio"/></svg>
+          <div class="tt-quick-title" data-i18n="nav_tiktok_live">Live Stream</div>
           <div id="tt-quick-status" class="status status-offline"><span class="status-dot"></span>Offline</div>
           <div id="tt-quick-viewers" class="tt-quick-viewers">
             <svg class="icon" width="14" height="14" aria-hidden="true"><use href="/icons/sprite.svg#eye"/></svg> <span>0</span> viewers
           </div>
         </div>
-        <div id="tt-quick-account" class="tt-quick-sub">Memuat status TikTok Live...</div>
+        <div id="tt-quick-account" class="tt-quick-sub">Memuat status Live Stream...</div>
       </div>
       <div class="tt-quick-actions">
-        <a href="/tiktok.html" id="tt-quick-panel-link" class="btn btn-compact btn-secondary">Control Panel</a>
+        <a href="/live" id="tt-quick-panel-link" class="btn btn-compact btn-secondary">Control Panel</a>
         <button type="button" onclick="quickTTConnect()" id="tt-quick-connect" class="btn btn-compact btn-primary"><span class="btn-label">Quick Connect</span></button>
         <button type="button" onclick="quickTTDisconnect()" id="tt-quick-disconnect" class="btn btn-compact btn-danger hidden"><span class="btn-label">Disconnect</span></button>
       </div>
@@ -243,6 +243,13 @@
             <div class="perf-hint" data-i18n="perf_obs_ws_hint">Sinkronisasi scene &amp; tally OBS (~15MB saat aktif)</div>
           </div>
           <label class="toggle"><input type="checkbox" id="perf-obs-ws"><span class="toggle-track"></span></label>
+        </div>
+        <div class="perf-row">
+          <div>
+            <div class="perf-label" data-i18n="perf_youtube_label">YouTube Live</div>
+            <div class="perf-hint" data-i18n="perf_youtube_hint">Polling chat YouTube tanpa API key (~10MB saat aktif)</div>
+          </div>
+          <label class="toggle"><input type="checkbox" id="perf-youtube"><span class="toggle-track"></span></label>
         </div>
       </div>
       <div class="perf-estimate">

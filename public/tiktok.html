@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>TikTok Live - Stream Kit AIO</title>
+<title>Live Stream - Stream Kit AIO</title>
 <link rel="icon" type="image/png" href="/icons/logo.png">
 <link rel="stylesheet" href="/css/tokens.css">
 <link rel="stylesheet" href="/css/base.css">
@@ -22,14 +22,29 @@
     <div class="tt-layout">
       <!-- LEFT: Tabbed Settings -->
       <div class="tt-left">
-        <div class="tt-tabs" role="tablist" aria-label="Pengaturan TikTok Live">
+        <div class="live-mode-bar" id="live-mode-switcher" role="radiogroup" aria-label="Mode Streaming">
+          <button type="button" class="live-mode-btn active" role="radio" id="mode-btn-tiktok" data-mode="tiktok" aria-checked="true" tabindex="0">
+            <svg class="icon icon-sm live-mode-icon is-tiktok" aria-hidden="true"><use href="/icons/sprite.svg#platform-tiktok"/></svg>
+            <span data-i18n="live_mode_tiktok">TikTok</span>
+          </button>
+          <button type="button" class="live-mode-btn" role="radio" id="mode-btn-youtube" data-mode="youtube" aria-checked="false" tabindex="-1">
+            <svg class="icon icon-sm live-mode-icon is-youtube" aria-hidden="true"><use href="/icons/sprite.svg#platform-youtube"/></svg>
+            <span data-i18n="live_mode_youtube">YouTube</span>
+          </button>
+          <button type="button" class="live-mode-btn" role="radio" id="mode-btn-double" data-mode="double" aria-checked="false" tabindex="-1">
+            <svg class="icon icon-sm live-mode-icon" aria-hidden="true"><use href="/icons/sprite.svg#radio"/></svg>
+            <span data-i18n="live_mode_double">Double Stream</span>
+          </button>
+        </div>
+
+        <div class="tt-tabs" role="tablist" aria-label="Pengaturan Live Stream">
           <button type="button" class="tt-tab active" role="tab" id="tab-btn-connect" data-tab="connect" aria-selected="true" aria-controls="panel-connect" tabindex="0">
             <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#wifi"/></svg>
             <span data-i18n="tt_tab_connect">Koneksi</span>
           </button>
           <button type="button" class="tt-tab" role="tab" id="tab-btn-gifts" data-tab="gifts" aria-selected="false" aria-controls="panel-gifts" tabindex="-1">
             <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#gift"/></svg>
-            <span data-i18n="tt_tab_gifts">Trigger gift</span>
+            <span data-i18n="live_tab_gifts_alerts">Gift &amp; Alert</span>
           </button>
           <button type="button" class="tt-tab" role="tab" id="tab-btn-commands" data-tab="commands" aria-selected="false" aria-controls="panel-commands" tabindex="-1">
             <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#message-circle"/></svg>
@@ -47,29 +62,77 @@
 
         <!-- TAB: CONNECT -->
         <section class="tt-panel" id="panel-connect" role="tabpanel" aria-labelledby="tab-btn-connect">
-          <div class="tt-card tt-connect" id="cc">
-            <h2 class="tt-section-title" data-i18n="tt_connect_title">Koneksi TikTok Live</h2>
-            <label class="tt-lbl" for="tt-user" data-i18n="tt_username_label">Username TikTok</label>
-            <div class="tt-connect-row">
-              <div class="tt-user-wrap">
-                <span class="tt-user-at" aria-hidden="true">@</span>
-                <input type="text" id="tt-user" class="input tt-user-input" data-i18n-placeholder="tt_username_placeholder" placeholder="username" autocomplete="off">
-              </div>
-              <button type="button" class="btn btn-primary" id="btn-con">
-                <span class="btn-label" data-i18n="tt_connect_btn">Hubungkan</span>
-              </button>
-              <button type="button" class="btn btn-danger hidden" id="btn-dis">
-                <span data-i18n="tt_disconnect_btn">Putuskan</span>
-              </button>
+          <div class="yt-perf-banner hidden" id="yt-perf-banner" role="status">
+            <div class="yt-perf-banner-copy">
+              <div class="yt-perf-banner-title" data-i18n="live_yt_perf_title">Engine YouTube Live belum aktif</div>
+              <p class="tt-hint" data-i18n="live_yt_perf_desc">Aktifkan untuk menghubungkan chat YouTube kamu. Tidak perlu API key dan tidak menambah beban RAM saat dimatikan.</p>
             </div>
-            <div id="tt-err" class="tt-err" role="alert"></div>
-            <div id="tt-info" class="tt-info" aria-live="polite"></div>
+            <button type="button" class="btn btn-compact btn-primary" id="btn-enable-yt-perf">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#zap"/></svg>
+              <span data-i18n="live_yt_perf_enable">Aktifkan YouTube Engine</span>
+            </button>
+          </div>
+
+          <div class="live-double-bar hidden" id="live-double-bar">
+            <button type="button" class="btn btn-compact btn-primary" id="btn-connect-all">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#radio"/></svg>
+              <span class="btn-label" data-i18n="live_connect_all">Sambungkan Semua</span>
+            </button>
+            <button type="button" class="btn btn-compact btn-danger" id="btn-disconnect-all">
+              <span data-i18n="live_disconnect_all">Putuskan Semua</span>
+            </button>
+          </div>
+
+          <div class="live-connect-grid" id="live-connect-grid">
+            <div class="tt-card tt-connect" id="cc" data-platform-section="tiktok">
+              <h2 class="tt-section-title live-card-title">
+                <svg class="icon icon-sm live-plat-icon is-tiktok" aria-hidden="true"><use href="/icons/sprite.svg#platform-tiktok"/></svg>
+                <span data-i18n="tt_connect_title">Koneksi TikTok Live</span>
+              </h2>
+              <label class="tt-lbl" for="tt-user" data-i18n="tt_username_label">Username TikTok</label>
+              <div class="tt-connect-row">
+                <div class="tt-user-wrap">
+                  <span class="tt-user-at" aria-hidden="true">@</span>
+                  <input type="text" id="tt-user" class="input tt-user-input" data-i18n-placeholder="tt_username_placeholder" placeholder="username" autocomplete="off">
+                </div>
+                <button type="button" class="btn btn-primary" id="btn-con">
+                  <span class="btn-label" data-i18n="tt_connect_btn">Hubungkan</span>
+                </button>
+                <button type="button" class="btn btn-danger hidden" id="btn-dis">
+                  <span data-i18n="tt_disconnect_btn">Putuskan</span>
+                </button>
+              </div>
+              <div id="tt-err" class="tt-err" role="alert"></div>
+              <div id="tt-info" class="tt-info" aria-live="polite"></div>
+            </div>
+
+            <div class="tt-card tt-connect" id="yt-cc" data-platform-section="youtube" hidden>
+              <h2 class="tt-section-title live-card-title">
+                <svg class="icon icon-sm live-plat-icon is-youtube" aria-hidden="true"><use href="/icons/sprite.svg#platform-youtube"/></svg>
+                <span data-i18n="live_yt_title">YouTube Live</span>
+              </h2>
+              <label class="tt-lbl" for="yt-target" data-i18n="live_yt_input_ph">@handle atau URL Live YouTube</label>
+              <div class="tt-connect-row">
+                <div class="tt-user-wrap">
+                  <input type="text" id="yt-target" class="input tt-field-input" data-i18n-placeholder="live_yt_input_ph" placeholder="@handle atau URL Live YouTube" autocomplete="off">
+                </div>
+                <button type="button" class="btn btn-primary" id="btn-yt-con">
+                  <span class="btn-label" data-i18n="tt_connect_btn">Hubungkan</span>
+                </button>
+                <button type="button" class="btn btn-danger hidden" id="btn-yt-dis">
+                  <span data-i18n="tt_disconnect_btn">Putuskan</span>
+                </button>
+              </div>
+              <p class="tt-hint" data-i18n="live_yt_hint">Masukkan @channel, URL /live, atau watch?v=... tanpa API key.</p>
+              <div id="yt-err" class="tt-err" role="alert"></div>
+              <div id="yt-info" class="tt-info" aria-live="polite"></div>
+            </div>
           </div>
         </section>
 
-        <!-- TAB: GIFT TRIGGERS & FOLLOW ALERT -->
+        <!-- TAB: GIFT TRIGGERS & FOLLOW / YOUTUBE ALERTS -->
         <section class="tt-panel" id="panel-gifts" role="tabpanel" aria-labelledby="tab-btn-gifts" hidden>
-          <div class="tt-card">
+          <div class="tt-card" data-platform-section="tiktok">
             <div class="tt-card-body">
               <h2 class="tt-section-title" data-i18n="tt_gifts_title">Trigger gift</h2>
               <p class="tt-hint" data-i18n="tt_gifts_hint">Atur meme atau suara yang otomatis diputar saat penonton mengirim gift tertentu.</p>
@@ -91,7 +154,7 @@
             </div>
           </div>
 
-          <div class="tt-card">
+          <div class="tt-card" data-platform-section="tiktok">
             <div class="tt-card-body">
               <div class="tt-card-title-row">
                 <h2 class="tt-section-title" data-i18n="tt_follow_title">Alert follow</h2>
@@ -112,6 +175,86 @@
                 <button type="button" class="btn btn-compact btn-ghost tt-btn-ok" id="btn-test-follow">
                   <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#play"/></svg>
                   <span data-i18n="tt_follow_test">Tes alert follow</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="tt-card" id="yt-alerts-card" data-platform-section="youtube" hidden>
+            <div class="tt-card-body">
+              <h2 class="tt-section-title live-card-title">
+                <svg class="icon icon-sm live-plat-icon is-youtube" aria-hidden="true"><use href="/icons/sprite.svg#platform-youtube"/></svg>
+                <span data-i18n="live_yt_alerts_title">Alert YouTube</span>
+              </h2>
+
+              <div class="yt-alert-group">
+                <div class="tt-card-title-row">
+                  <h3 class="tt-lbl" data-i18n="live_yt_sc_title">Super Chat</h3>
+                  <label class="tt-toggle-wrap">
+                    <span class="tt-toggle-lbl" data-i18n="live_yt_alert_enable">Aktifkan alert</span>
+                    <span class="toggle"><input type="checkbox" id="tgl-yt-sc" checked><span class="toggle-track"></span></span>
+                  </label>
+                </div>
+                <div class="tt-grid-2">
+                  <div class="tt-field">
+                    <label class="tt-lbl" for="yt-sc-snd" data-i18n="tt_follow_sound">Suara alert</label>
+                    <select class="input tt-field-input" id="yt-sc-snd"></select>
+                  </div>
+                  <div class="tt-field">
+                    <label class="tt-lbl" for="yt-sc-anim">Animasi</label>
+                    <select class="input tt-field-input" id="yt-sc-anim">
+                      <option value="pop">Pop</option>
+                      <option value="slide">Slide</option>
+                      <option value="bounce">Bounce</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="tt-field">
+                  <label class="tt-lbl" for="yt-sc-msg">Pesan alert (gunakan {user} &amp; {amount})</label>
+                  <input type="text" class="input tt-field-input" id="yt-sc-msg" value="Super Chat {amount} dari {user}!">
+                </div>
+              </div>
+
+              <div class="yt-alert-group">
+                <div class="tt-card-title-row">
+                  <h3 class="tt-lbl" data-i18n="live_yt_mem_title">Membership</h3>
+                  <label class="tt-toggle-wrap">
+                    <span class="tt-toggle-lbl" data-i18n="live_yt_alert_enable">Aktifkan alert</span>
+                    <span class="toggle"><input type="checkbox" id="tgl-yt-mem" checked><span class="toggle-track"></span></span>
+                  </label>
+                </div>
+                <div class="tt-grid-2">
+                  <div class="tt-field">
+                    <label class="tt-lbl" for="yt-mem-snd" data-i18n="tt_follow_sound">Suara alert</label>
+                    <select class="input tt-field-input" id="yt-mem-snd"></select>
+                  </div>
+                  <div class="tt-field">
+                    <label class="tt-lbl" for="yt-mem-anim">Animasi</label>
+                    <select class="input tt-field-input" id="yt-mem-anim">
+                      <option value="pop">Pop</option>
+                      <option value="slide">Slide</option>
+                      <option value="bounce">Bounce</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="tt-field">
+                  <label class="tt-lbl" for="yt-mem-msg">Pesan alert (gunakan {user})</label>
+                  <input type="text" class="input tt-field-input" id="yt-mem-msg" value="Selamat bergabung jadi member, {user}!">
+                </div>
+              </div>
+
+              <div class="tt-actions">
+                <button type="button" class="btn btn-compact btn-ghost tt-btn-accent" id="btn-yt-test-chat">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#play"/></svg>
+                  <span data-i18n="live_yt_test_chat">Test Chat YouTube</span>
+                </button>
+                <button type="button" class="btn btn-compact btn-ghost tt-btn-warn" id="btn-yt-test-sc">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#play"/></svg>
+                  <span data-i18n="live_yt_test_sc">Test Super Chat</span>
+                </button>
+                <button type="button" class="btn btn-compact btn-ghost tt-btn-ok" id="btn-yt-test-mem">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#play"/></svg>
+                  <span data-i18n="live_yt_test_mem">Test Membership</span>
                 </button>
               </div>
             </div>
@@ -206,6 +349,20 @@
                 </label>
                 <p class="tt-hint" data-i18n="tt_overlay_avatar_hint">Default mati agar hemat kuota &amp; RAM. Hanya memuat foto dari CDN TikTok lewat HTTPS; jika gagal, huruf inisial tetap tampil.</p>
               </div>
+              <div class="tt-overlay-member-opt">
+                <label class="tt-toggle-wrap">
+                  <span class="tt-toggle-lbl" data-i18n="live_badge_toggle">Tampilkan Badge Platform</span>
+                  <span class="toggle"><input type="checkbox" id="tgl-platform-badge"><span class="toggle-track"></span></span>
+                </label>
+                <p class="tt-hint" id="platform-badge-hint" data-i18n="live_badge_hint">Tampilkan ikon TikTok atau YouTube di samping nama penonton. Otomatis aktif saat Double Stream.</p>
+              </div>
+              <div class="tt-overlay-member-opt">
+                <label class="tt-toggle-wrap">
+                  <span class="tt-toggle-lbl" data-i18n="live_yt_avatar_toggle">Tampilkan Avatar YouTube</span>
+                  <span class="toggle"><input type="checkbox" id="tgl-yt-avatar"><span class="toggle-track"></span></span>
+                </label>
+                <p class="tt-hint" data-i18n="live_yt_avatar_hint">Muat foto profil dari CDN resmi YouTube (yt3.ggpht.com / yt3.googleusercontent.com). Default mati.</p>
+              </div>
               <div class="tt-actions">
                 <button type="button" class="btn btn-compact btn-ghost tt-btn-accent" id="btn-test-chat">
                   <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#play"/></svg>
@@ -219,7 +376,7 @@
             </div>
           </div>
 
-          <div class="tt-card">
+          <div class="tt-card" data-platform-section="tiktok">
             <div class="tt-card-body">
               <div class="tt-card-title-row">
                 <h2 class="tt-section-title" data-i18n="tt_likes_ov_title">Likes overlay (OBS)</h2>
@@ -345,11 +502,12 @@
         <div class="rp-body" id="rp-activity" role="tabpanel" aria-labelledby="rp-btn-activity">
           <div class="log-toolbar">
             <div class="log-tabs">
-              <button type="button" class="log-tab active" data-filter="all" data-i18n="tt_log_filter_all">Semua</button>
-              <button type="button" class="log-tab" data-filter="gift">
-                <span data-i18n="tt_log_filter_gift">Gift</span><span class="tab-dot"></span>
+              <button type="button" class="log-tab active" data-filter="all" data-i18n="live_log_filter_all">Semua</button>
+              <button type="button" class="log-tab" data-filter="tiktok" data-i18n="live_log_filter_tiktok">TikTok</button>
+              <button type="button" class="log-tab" data-filter="youtube" data-i18n="live_log_filter_youtube">YouTube</button>
+              <button type="button" class="log-tab" data-filter="alert">
+                <span data-i18n="live_log_filter_alert">Gift &amp; Alert</span><span class="tab-dot"></span>
               </button>
-              <button type="button" class="log-tab" data-filter="follow" data-i18n="tt_log_filter_follow">Follow</button>
             </div>
             <button type="button" class="btn btn-compact btn-ghost" id="btn-log-clear" data-i18n="tt_log_clear">Bersihkan</button>
           </div>
@@ -396,7 +554,7 @@
 
         <div class="log-status">
           <span class="log-sdot" id="log-sdot"></span>
-          <span>TikTok</span>
+          <span id="log-platform-lbl">TikTok</span>
           <span id="log-vc" class="tabnum log-vc">0 penonton</span>
         </div>
       </aside>
