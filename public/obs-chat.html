@@ -23,6 +23,8 @@ body{display:flex;flex-direction:column;}
 .msg.follow{background:rgba(8,36,18,max(0.8,var(--ov-alpha,0.88)))!important;border-left-color:#22c55e;}
 .msg.is-superchat{background:rgba(66,32,6,max(0.84,var(--ov-alpha,0.88)))!important;border-left-color:#f59e0b;}
 .msg.is-membership{background:rgba(20,38,28,max(0.84,var(--ov-alpha,0.88)))!important;border-left-color:#10b981;}
+.msg.is-donation{background:rgba(66,38,6,max(0.86,var(--ov-alpha,0.9)))!important;border-left-color:#f59e0b;}
+.msg.is-donation.is-sociabuzz{background:rgba(12,46,24,max(0.86,var(--ov-alpha,0.9)))!important;border-left-color:#22c55e;}
 
 .msg-time{font-size:.72em;color:rgba(255,255,255,.72);flex-shrink:0;font-variant-numeric:tabular-nums;min-width:34px;text-shadow:0 1px 2px rgba(0,0,0,.9);}
 
@@ -34,6 +36,8 @@ body{display:flex;flex-direction:column;}
 .msg-avatar.has-photo .avatar-initial{opacity:0;}
 .msg-platform{position:absolute;bottom:-2px;right:-4px;width:12px;height:12px;border-radius:2px;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.78);}
 .msg-platform.is-youtube{background:#dc2626;}
+.msg-platform.is-saweria{background:#f59e0b;color:#111827;font-size:7px;font-weight:900;}
+.msg-platform.is-sociabuzz{background:#22c55e;color:#052e16;font-size:7px;font-weight:900;}
 .msg-platform svg{width:9px;height:9px;}
 body:not(.show-platform-badge) .msg-platform{display:none;}
 
@@ -49,6 +53,9 @@ body:not(.show-platform-badge) .msg-platform{display:none;}
 .msg-pill{display:inline-block;padding:1px 6px;margin-right:4px;border-radius:4px;font-size:.78em;font-weight:800;vertical-align:baseline;}
 .msg.is-superchat .msg-pill{background:#f59e0b;color:#111827;text-shadow:none;}
 .msg.is-membership .msg-pill{background:#10b981;color:#052e16;text-shadow:none;}
+.msg.is-donation .msg-pill{background:#f59e0b;color:#111827;text-shadow:none;}
+.msg.is-donation.is-sociabuzz .msg-pill{background:#22c55e;color:#052e16;text-shadow:none;}
+.msg.is-fading{opacity:0;transition:opacity var(--fade-ms,500ms) ease;pointer-events:none;}
 
 @keyframes msgIn{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:translateX(0)}}
 
@@ -145,6 +152,22 @@ body:not(.show-platform-badge) .msg-platform{display:none;}
 [data-theme="cozy"] .msg.is-superchat .msg-name{color:#b45309;}
 [data-theme="cozy"] .msg.is-membership{background:rgba(209,250,229,0.95)!important;border-color:rgba(16,185,129,.5)!important;}
 [data-theme="cozy"] .msg.is-membership .msg-name{color:#047857;}
+[data-theme="gelembung"] .msg.is-donation{background:rgba(66,38,6,max(0.86,var(--ov-alpha,0.9)))!important;border-color:#f59e0b!important;}
+[data-theme="gelembung"] .msg.is-donation.is-sociabuzz{background:rgba(12,46,24,max(0.86,var(--ov-alpha,0.9)))!important;border-color:#22c55e!important;}
+[data-theme="bubble"] .msg.is-donation{background:rgba(255,243,210,0.97)!important;border:1px solid rgba(217,119,6,.48);}
+[data-theme="bubble"] .msg.is-donation .msg-name{color:#b45309;}
+[data-theme="bubble"] .msg.is-donation.is-sociabuzz{background:rgba(220,255,235,0.97)!important;border:1px solid rgba(22,163,74,.48);}
+[data-theme="bubble"] .msg.is-donation.is-sociabuzz .msg-name{color:#15803d;}
+[data-theme="anime"] .msg.is-donation{background:rgba(255,230,180,0.97)!important;border-color:#d97706;}
+[data-theme="anime"] .msg.is-donation.is-sociabuzz{background:rgba(200,255,220,0.95)!important;border-color:#15803d;}
+[data-theme="pixel"] .msg.is-donation{background:rgba(48,28,0,0.94)!important;}
+[data-theme="pixel"] .msg.is-donation .msg-name{color:#fbbf24;}
+[data-theme="pixel"] .msg.is-donation.is-sociabuzz{background:rgba(4,40,22,0.94)!important;}
+[data-theme="pixel"] .msg.is-donation.is-sociabuzz .msg-name{color:#4ade80;}
+[data-theme="cozy"] .msg.is-donation{background:rgba(255,243,205,0.97)!important;border-color:rgba(217,119,6,.5)!important;}
+[data-theme="cozy"] .msg.is-donation .msg-name{color:#b45309;}
+[data-theme="cozy"] .msg.is-donation.is-sociabuzz{background:rgba(209,250,229,0.96)!important;border-color:rgba(16,185,129,.5)!important;}
+[data-theme="cozy"] .msg.is-donation.is-sociabuzz .msg-name{color:#047857;}
 </style>
 </head>
 <body data-theme="bersih">
@@ -156,7 +179,7 @@ body:not(.show-platform-badge) .msg-platform{display:none;}
 <script>
 const socket=io();
 let cfg={chatOverlay:{enabled:true,showMemberJoin:false,showAvatar:false,maxMessages:15,fontSize:14,opacity:0.85,theme:'bersih'}};
-let liveCfg={mode:'tiktok',bothConnected:false,showPlatformBadge:false,youtubeShowAvatar:false,superChatAlertEnabled:true,membershipAlertEnabled:true};
+let liveCfg={mode:'tiktok',bothConnected:false,showPlatformBadge:false,youtubeShowAvatar:false,superChatAlertEnabled:true,membershipAlertEnabled:true,donationInChatOverlay:false};
 let ttLive=false, ytLive=false;
 const memberBarEl=document.getElementById('member-bar');
 const memberBarTextEl=document.getElementById('member-bar-text');
@@ -175,6 +198,14 @@ const TT_SVG_PATH='M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 
 const YT_SVG_PATH='M23.5 6.2a3.02 3.02 0 0 0-2.12-2.14C19.5 3.5 12 3.5 12 3.5s-7.5 0-9.38.56A3.02 3.02 0 0 0 .5 6.2 31.6 31.6 0 0 0 0 12a31.6 31.6 0 0 0 .5 5.8 3.02 3.02 0 0 0 2.12 2.14c1.88.56 9.38.56 9.38.56s7.5 0 9.38-.56a3.02 3.02 0 0 0 2.12-2.14A31.6 31.6 0 0 0 24 12a31.6 31.6 0 0 0-.5-5.8ZM9.6 15.6V8.4l6.3 3.6-6.3 3.6Z';
 
 function createPlatformBadge(platform){
+  if(platform==='saweria'||platform==='sociabuzz'){
+    const isSB=platform==='sociabuzz';
+    const badge=document.createElement('div');
+    badge.className='msg-platform '+(isSB?'is-sociabuzz':'is-saweria');
+    badge.setAttribute('aria-hidden','true');
+    badge.textContent=isSB?'S':'W';
+    return badge;
+  }
   const isYt=platform==='youtube';
   const badge=document.createElement('div');
   badge.className='msg-platform '+(isYt?'is-youtube':'is-tiktok');
@@ -200,14 +231,20 @@ function applyLiveSettings(s){
   const bothConnected=s.bothConnected!==undefined?s.bothConnected===true:liveCfg.bothConnected;
   const rawBadge=s.showPlatformBadge!==undefined?!!s.showPlatformBadge:liveCfg.showPlatformBadge;
   const rawYtAv=s.youtubeShowAvatar!==undefined?!!s.youtubeShowAvatar:(s.showAvatar!==undefined?!!s.showAvatar:liveCfg.youtubeShowAvatar);
+  const rawDonChat=s.donationInChatOverlay!==undefined?s.donationInChatOverlay===true:liveCfg.donationInChatOverlay;
   liveCfg={
     ...liveCfg,
     mode,
     bothConnected,
     showPlatformBadge:rawBadge,
-    youtubeShowAvatar:rawYtAv
+    youtubeShowAvatar:rawYtAv,
+    donationInChatOverlay:rawDonChat
   };
   syncPlatformBadgeVisibility();
+}
+
+async function refreshLiveOverlayConfig(){
+  try{const lr=await fetch('/api/live/overlay-config');if(lr.ok) applyLiveSettings(await lr.json());}catch{}
 }
 
 function hashColor(s){
@@ -218,7 +255,7 @@ function timeStr(){return new Date().toLocaleTimeString('id-ID',{hour:'2-digit',
 
 (async()=>{
   try{const r=await fetch('/api/tiktok/settings');cfg=await r.json();}catch{}
-  try{const lr=await fetch('/api/live/overlay-config');if(lr.ok) applyLiveSettings(await lr.json());}catch{}
+  await refreshLiveOverlayConfig();
   try{const tr=await fetch('/api/tiktok/status');if(tr.ok){const td=await tr.json();ttLive=!!td.connected;}}catch{}
   try{const yr=await fetch('/api/youtube/status');if(yr.ok){const yd=await yr.json();ytLive=!!yd.connected;}}catch{}
   applyStyle();
@@ -236,9 +273,53 @@ function applyStyle(){
   memberCtrl.syncEnabled();
 }
 
+function cancelMsgTimers(el){
+  if(!el) return;
+  if(el._stayTimer){clearTimeout(el._stayTimer);el._stayTimer=null;}
+  if(el._removeTimer){clearTimeout(el._removeTimer);el._removeTimer=null;}
+}
+
+function getChatTiming(){
+  const co=cfg.chatOverlay||{};
+  const autoHide=!!co.autoHide;
+  const stayRaw=Number(co.staySeconds);
+  const staySeconds=Number.isFinite(stayRaw)?Math.max(1,Math.min(300,Math.round(stayRaw))):15;
+  const fadeRaw=Number(co.fadeDurationMs);
+  const fadeDurationMs=Number.isFinite(fadeRaw)?Math.max(100,Math.min(5000,Math.round(fadeRaw))):500;
+  return {autoHide,staySeconds,fadeDurationMs};
+}
+
+function scheduleMsgFade(el){
+  cancelMsgTimers(el);
+  el.classList.remove('is-fading');
+  const timing=getChatTiming();
+  if(!timing.autoHide) return;
+  el.style.setProperty('--fade-ms', timing.fadeDurationMs+'ms');
+  el._stayTimer=setTimeout(()=>{
+    el._stayTimer=null;
+    if(!el.parentNode) return;
+    el.classList.add('is-fading');
+    el._removeTimer=setTimeout(()=>{
+      el._removeTimer=null;
+      if(window.KSKChatAvatar&&window.KSKChatAvatar.releaseRowAvatars){
+        window.KSKChatAvatar.releaseRowAvatars(el);
+      }
+      if(el.parentNode) el.parentNode.removeChild(el);
+    }, timing.fadeDurationMs+50);
+  }, timing.staySeconds*1000);
+}
+
+function resyncExistingMessageTimers(){
+  const chat=document.getElementById('chat');
+  if(!chat) return;
+  Array.from(chat.children).forEach(el=>scheduleMsgFade(el));
+}
+
 function addMsg(type, user, text, extra){
   if(!cfg.chatOverlay||!cfg.chatOverlay.enabled) return;
-  const platform=extra&&extra.platform==='youtube'?'youtube':'tiktok';
+  const platform=extra&&typeof extra.platform==='string'
+    ? (['youtube','saweria','sociabuzz'].includes(extra.platform)?extra.platform:'tiktok')
+    : 'tiktok';
   const safeUser=String(user||'Anonymous');
   const safeText=String(text||'');
   const chat=document.getElementById('chat');
@@ -251,6 +332,7 @@ function addMsg(type, user, text, extra){
   if(type==='gift'||type==='follow') cls+=' '+type;
   else if(type==='superchat') cls+=' is-superchat';
   else if(type==='membership') cls+=' is-membership';
+  else if(type==='donation') cls+=' is-donation'+(platform==='sociabuzz'?' is-sociabuzz':'');
   m.className=cls;
   m.setAttribute('data-platform',platform);
 
@@ -300,6 +382,12 @@ function addMsg(type, user, text, extra){
     pill.className='msg-pill';
     pill.textContent='Member';
     content.appendChild(pill);
+  }else if(type==='donation'){
+    const pill=document.createElement('span');
+    pill.className='msg-pill';
+    const pLbl=platform==='sociabuzz'?'SociaBuzz':'Saweria';
+    pill.textContent=(extra&&extra.amount)?(pLbl+' '+String(extra.amount)):pLbl;
+    content.appendChild(pill);
   }
   const nameEl=document.createElement('span');
   nameEl.className='msg-name';
@@ -316,8 +404,10 @@ function addMsg(type, user, text, extra){
 
   m.append(timeEl, aviWrap, content);
   chat.appendChild(m);
+  scheduleMsgFade(m);
   while(chat.children.length>mx){
     const old=chat.firstChild;
+    cancelMsgTimers(old);
     if(window.KSKChatAvatar&&window.KSKChatAvatar.releaseRowAvatars){
       window.KSKChatAvatar.releaseRowAvatars(old);
     }
@@ -325,8 +415,24 @@ function addMsg(type, user, text, extra){
   }
 }
 
-socket.on('tiktok-settings-updated',c=>{cfg=c;applyStyle();});
+socket.on('connect', refreshLiveOverlayConfig);
+socket.on('tiktok-settings-updated',c=>{cfg=c;applyStyle();resyncExistingMessageTimers();});
 socket.on('youtube-settings-updated',c=>{applyLiveSettings(c);});
+socket.on('donation-settings-updated',c=>{
+  if(c&&typeof c==='object'&&c.donationInChatOverlay!==undefined){
+    liveCfg.donationInChatOverlay=c.donationInChatOverlay===true;
+  }
+});
+socket.on('live-alert',d=>{
+  if(!(liveCfg.donationInChatOverlay||(d&&d.inChatOverlay===true))) return;
+  if(!d||d.type!=='donation') return;
+  if(d.platform!=='saweria'&&d.platform!=='sociabuzz') return;
+  addMsg('donation', d.user||'Anonim', d.message||'', {
+    platform: d.platform,
+    amount: d.amountFormatted||'',
+    test: !!d.test
+  });
+});
 socket.on('tiktok-status',d=>{ttLive=!!(d&&d.connected);syncPlatformBadgeVisibility();});
 socket.on('youtube-status',d=>{ytLive=!!(d&&d.connected);syncPlatformBadgeVisibility();});
 socket.on('live-chat',d=>{

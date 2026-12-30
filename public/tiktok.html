@@ -325,6 +325,23 @@
               </div>
               <div class="tt-overlay-member-opt">
                 <label class="tt-toggle-wrap">
+                  <span class="tt-toggle-lbl" data-i18n="tt_overlay_autohide">Hilangkan pesan otomatis</span>
+                  <span class="toggle"><input type="checkbox" id="tgl-chat-autohide"><span class="toggle-track"></span></span>
+                </label>
+                <div class="tt-grid-2" id="ch-fade-opts">
+                  <div class="tt-field">
+                    <label class="tt-lbl" for="ch-stay" data-i18n="tt_overlay_stay_sec">Bertahan (detik)</label>
+                    <input type="number" class="input tt-field-input" id="ch-stay" value="15" min="1" max="300" step="1">
+                  </div>
+                  <div class="tt-field">
+                    <label class="tt-lbl" for="ch-fade" data-i18n="tt_overlay_fade_sec">Durasi fade (detik)</label>
+                    <input type="number" class="input tt-field-input" id="ch-fade" value="0.5" min="0.1" max="5" step="0.1">
+                  </div>
+                </div>
+                <p class="tt-hint" data-i18n="tt_overlay_autohide_hint">Saat mati, pesan tidak pernah hilang dan hanya tergeser oleh batas maks pesan.</p>
+              </div>
+              <div class="tt-overlay-member-opt">
+                <label class="tt-toggle-wrap">
                   <span class="tt-toggle-lbl" data-i18n="tt_overlay_show_member">Tampilkan penonton baru bergabung di overlay OBS</span>
                   <span class="toggle"><input type="checkbox" id="tgl-chat-member"><span class="toggle-track"></span></span>
                 </label>
@@ -402,10 +419,12 @@
                 <span><kbd class="tt-kbd">Ctrl+Shift+O</kbd> <span data-i18n="tt_ingame_toggle">Toggle overlay</span></span>
                 <span><kbd class="tt-kbd">Ctrl+Shift+P</kbd> <span data-i18n="tt_ingame_edit">Mode edit</span></span>
               </div>
-              <div class="tt-actions">
-                <button type="button" class="btn btn-compact btn-primary" id="btn-ig-toggle">
-                  <span data-i18n="tt_ingame_toggle">Toggle overlay</span>
-                </button>
+              <div class="tt-actions overlay-switch-row">
+                <label class="overlay-switch-pill" for="tgl-ig-overlay" data-on="false">
+                  <span class="overlay-switch-label" data-i18n="tt_ingame_toggle">Toggle overlay</span>
+                  <span class="overlay-switch-state" id="ig-overlay-state" data-state="off">OFF</span>
+                  <span class="toggle"><input type="checkbox" id="tgl-ig-overlay"><span class="toggle-track"></span></span>
+                </label>
                 <button type="button" class="btn btn-compact btn-secondary tt-btn-warn" id="btn-ig-edit">
                   <span data-i18n="tt_ingame_edit">Mode edit</span>
                 </button>
@@ -419,6 +438,23 @@
                   <label class="tt-lbl" for="ig-fs" data-i18n="tt_overlay_font_size">Ukuran teks</label>
                   <input type="number" class="input tt-field-input" id="ig-fs" value="14" min="10" max="28">
                 </div>
+              </div>
+              <div class="tt-overlay-member-opt">
+                <label class="tt-toggle-wrap">
+                  <span class="tt-toggle-lbl" data-i18n="tt_overlay_autohide">Hilangkan pesan otomatis</span>
+                  <span class="toggle"><input type="checkbox" id="tgl-ig-autohide"><span class="toggle-track"></span></span>
+                </label>
+                <div class="tt-grid-2" id="ig-fade-opts">
+                  <div class="tt-field">
+                    <label class="tt-lbl" for="ig-stay" data-i18n="tt_overlay_stay_sec">Bertahan (detik)</label>
+                    <input type="number" class="input tt-field-input" id="ig-stay" value="15" min="1" max="300" step="1">
+                  </div>
+                  <div class="tt-field">
+                    <label class="tt-lbl" for="ig-fade" data-i18n="tt_overlay_fade_sec">Durasi fade (detik)</label>
+                    <input type="number" class="input tt-field-input" id="ig-fade" value="0.5" min="0.1" max="5" step="0.1">
+                  </div>
+                </div>
+                <p class="tt-hint" data-i18n="tt_overlay_autohide_hint">Saat mati, pesan tidak pernah hilang dan hanya tergeser oleh batas maks pesan.</p>
               </div>
               <div class="tt-overlay-member-opt">
                 <label class="tt-toggle-wrap">
@@ -506,6 +542,22 @@
                   </div>
                   <p class="tt-hint" data-i18n="don_url_hint">URL disimpan terpisah di donation_settings.json, disamarkan saat ditampilkan, dan tidak ikut backup/LAN.</p>
                 </div>
+                <div class="don-embed-controls hidden" id="don-embed-ctrl-saweria">
+                  <div class="tt-grid-2">
+                    <div class="tt-field">
+                      <label class="tt-lbl" for="don-w-saweria" data-i18n="don_embed_width">Lebar (px)</label>
+                      <input type="number" class="input tt-field-input" id="don-w-saweria" min="300" max="1920" step="20" value="640">
+                    </div>
+                    <div class="tt-field">
+                      <label class="tt-lbl" for="don-h-saweria" data-i18n="don_embed_height">Tinggi (px)</label>
+                      <input type="number" class="input tt-field-input" id="don-h-saweria" min="200" max="1200" step="20" value="500">
+                    </div>
+                  </div>
+                  <div class="tt-actions">
+                    <button type="button" class="btn btn-compact btn-secondary" id="btn-don-embed-edit-saweria" data-i18n="don_embed_edit_pos">Mode edit posisi (Ctrl+Shift+J)</button>
+                  </div>
+                  <p class="tt-hint" data-i18n="don_embed_size_hint">Perbesar ukuran bila alert/gambar donasi terpotong, lalu klik Simpan pengaturan.</p>
+                </div>
                 <div class="don-autofb-wrap hidden" id="don-autofb-wrap-saweria">
                   <label class="tt-toggle-wrap">
                     <span class="tt-toggle-lbl" data-i18n="don_auto_fallback">Otomatis pindah ke Overlay Resmi jika bridge gagal</span>
@@ -557,6 +609,22 @@
                   </div>
                   <p class="tt-hint" data-i18n="don_url_hint">URL disimpan terpisah di donation_settings.json, disamarkan saat ditampilkan, dan tidak ikut backup/LAN.</p>
                 </div>
+                <div class="don-embed-controls hidden" id="don-embed-ctrl-sociabuzz">
+                  <div class="tt-grid-2">
+                    <div class="tt-field">
+                      <label class="tt-lbl" for="don-w-sociabuzz" data-i18n="don_embed_width">Lebar (px)</label>
+                      <input type="number" class="input tt-field-input" id="don-w-sociabuzz" min="300" max="1920" step="20" value="640">
+                    </div>
+                    <div class="tt-field">
+                      <label class="tt-lbl" for="don-h-sociabuzz" data-i18n="don_embed_height">Tinggi (px)</label>
+                      <input type="number" class="input tt-field-input" id="don-h-sociabuzz" min="200" max="1200" step="20" value="500">
+                    </div>
+                  </div>
+                  <div class="tt-actions">
+                    <button type="button" class="btn btn-compact btn-secondary" id="btn-don-embed-edit-sociabuzz" data-i18n="don_embed_edit_pos">Mode edit posisi (Ctrl+Shift+J)</button>
+                  </div>
+                  <p class="tt-hint" data-i18n="don_embed_size_hint">Perbesar ukuran bila alert/gambar donasi terpotong, lalu klik Simpan pengaturan.</p>
+                </div>
                 <div class="don-autofb-wrap hidden" id="don-autofb-wrap-sociabuzz">
                   <label class="tt-toggle-wrap">
                     <span class="tt-toggle-lbl" data-i18n="don_auto_fallback">Otomatis pindah ke Overlay Resmi jika bridge gagal</span>
@@ -603,8 +671,12 @@
                   <span><kbd class="tt-kbd">Ctrl+Shift+D</kbd> <span data-i18n="don_ingame_toggle">Toggle popup donasi</span></span>
                   <span><kbd class="tt-kbd">Ctrl+Shift+J</kbd> <span data-i18n="don_ingame_edit">Mode edit posisi</span></span>
                 </div>
-                <div class="tt-actions">
-                  <button type="button" class="btn btn-compact btn-primary" id="btn-don-ig-toggle" data-i18n="don_ingame_toggle">Toggle popup donasi</button>
+                <div class="tt-actions overlay-switch-row">
+                  <label class="overlay-switch-pill" for="tgl-don-overlay" data-on="false">
+                    <span class="overlay-switch-label" data-i18n="don_ingame_toggle">Toggle popup donasi</span>
+                    <span class="overlay-switch-state" id="don-overlay-state" data-state="off">OFF</span>
+                    <span class="toggle"><input type="checkbox" id="tgl-don-overlay"><span class="toggle-track"></span></span>
+                  </label>
                   <button type="button" class="btn btn-compact btn-secondary tt-btn-warn" id="btn-don-ig-edit" data-i18n="don_ingame_edit">Mode edit posisi</button>
                 </div>
               </div>
