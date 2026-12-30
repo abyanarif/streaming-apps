@@ -191,14 +191,18 @@ socket.on('live-chat', d => {
   const platform = d.platform === 'youtube' ? 'youtube' : 'tiktok';
   const rowType = d.isSuperChat ? 'superchat' : (d.isMembership ? 'membership' : 'chat');
   let msg = String(d.comment || '');
+  let parts = Array.isArray(d.messageParts) && d.messageParts.length ? d.messageParts : null;
   if (d.isSuperChat && d.amount) {
     msg = `[${d.amount}] ${msg}`.trim();
+    if (parts) parts = [{ t: 'text', v: `[${d.amount}] ` }, ...parts];
   } else if (d.isMembership && !msg) {
     msg = 'Bergabung menjadi member!';
+    parts = null;
   }
   addLog(rowType, d.user, msg, {
     platform,
     profilePic: d.avatarUrl || '',
+    messageParts: parts,
     test: !!d.test
   });
 });
@@ -352,61 +356,25 @@ function hideYTErr() {
 }
 
 function applyLiveModeUI() {
-  const mode = ['tiktok', 'youtube', 'double'].includes(YT.mode) ? YT.mode : 'tiktok';
-  const showTT = mode === 'tiktok' || mode === 'double';
-  const showYT = mode === 'youtube' || mode === 'double';
-
-  document.querySelectorAll('.live-mode-btn').forEach(btn => {
-    const active = btn.dataset.mode === mode;
-    btn.classList.toggle('active', active);
-    btn.setAttribute('aria-checked', active ? 'true' : 'false');
-    btn.setAttribute('tabindex', active ? '0' : '-1');
-  });
-
-  document.querySelectorAll('[data-platform-section="tiktok"]').forEach(el => {
-    el.hidden = !showTT;
-  });
-  document.querySelectorAll('[data-platform-section="youtube"]').forEach(el => {
-    el.hidden = !showYT;
-  });
-
-  const grid = document.getElementById('live-connect-grid');
-  if (grid) grid.classList.toggle('is-double', mode === 'double');
-
-  const doubleBar = document.getElementById('live-double-bar');
-  if (doubleBar) doubleBar.classList.toggle('hidden', mode !== 'double');
-
-  const banner = document.getElementById('yt-perf-banner');
-  if (banner) banner.classList.toggle('hidden', !(showYT && perfState.youtube !== true));
+  const ytEnabled = perfState.youtube === true;
+  const inlineBanner = document.getElementById('yt-perf-inline');
+  if (inlineBanner) inlineBanner.classList.toggle('hidden', ytEnabled);
 
   const ytTargetEl = document.getElementById('yt-target');
   const ytConBtn = document.getElementById('btn-yt-con');
-  if (ytTargetEl) ytTargetEl.disabled = perfState.youtube !== true;
-  if (ytConBtn) ytConBtn.disabled = perfState.youtube !== true || ytState.connecting;
+  if (ytTargetEl) ytTargetEl.disabled = !ytEnabled;
+  if (ytConBtn) ytConBtn.disabled = !ytEnabled || ytState.connecting;
 
   const badgeEl = document.getElementById('tgl-platform-badge');
   const badgeHint = document.getElementById('platform-badge-hint');
   if (badgeEl) {
-    if (mode === 'double') {
-      badgeEl.checked = true;
-      badgeEl.disabled = true;
-    } else {
-      badgeEl.disabled = false;
-      badgeEl.checked = !!YT.showPlatformBadge;
-    }
+    badgeEl.disabled = false;
+    badgeEl.checked = (ttState.connected && ytState.connected) ? true : !!YT.showPlatformBadge;
   }
   if (badgeHint) {
-    badgeHint.textContent = mode === 'double'
-      ? trFallback('live_badge_auto_double', 'Otomatis aktif di mode Double Stream')
-      : trFallback('live_badge_hint', 'Tampilkan ikon TikTok atau YouTube di samping nama penonton. Otomatis aktif saat Double Stream.');
-  }
-
-  const likesBtn = document.getElementById('rp-btn-likes');
-  if (likesBtn) {
-    likesBtn.hidden = !showTT;
-    if (!showTT && likesBtn.classList.contains('active')) {
-      switchRightPanel('activity');
-    }
+    badgeHint.textContent = (ttState.connected && ytState.connected)
+      ? trFallback('live_badge_auto_double', 'Otomatis aktif saat keduanya terhubung')
+      : trFallback('live_badge_hint', 'Tampilkan ikon TikTok atau YouTube di samping nama penonton. Otomatis aktif saat keduanya terhubung.');
   }
 
   syncCombinedStatusFooter();
@@ -476,13 +444,12 @@ async function enableYouTubePerf() {
 }
 
 function collectYouTubeSettings() {
-  const mode = ['tiktok', 'youtube', 'double'].includes(YT.mode) ? YT.mode : 'tiktok';
   const badgeEl = document.getElementById('tgl-platform-badge');
   return {
-    mode,
+    mode: YT.mode || 'double',
     target: (document.getElementById('yt-target')?.value || '').trim(),
     autoConnect: !!YT.autoConnect,
-    showPlatformBadge: mode === 'double' ? !!YT.showPlatformBadge : !!(badgeEl && badgeEl.checked),
+    showPlatformBadge: badgeEl ? !!badgeEl.checked : !!YT.showPlatformBadge,
     showAvatar: isTgl('tgl-yt-avatar'),
     superChatAlert: {
       enabled: document.getElementById('tgl-yt-sc') ? isTgl('tgl-yt-sc') : (YT.superChatAlert?.enabled !== false),
@@ -1118,9 +1085,7 @@ function syncCombinedStatusFooter() {
     if (ttOn && ytOn) lbl.textContent = 'TikTok + YouTube';
     else if (ytOn) lbl.textContent = 'YouTube';
     else if (ttOn) lbl.textContent = 'TikTok';
-    else if (YT.mode === 'youtube') lbl.textContent = 'YouTube';
-    else if (YT.mode === 'double') lbl.textContent = 'Live Stream';
-    else lbl.textContent = 'TikTok';
+    else lbl.textContent = 'Live Stream';
   }
   const totalViewers = (ttOn ? (Number(ttState.viewers) || 0) : 0) + (ytOn ? (Number(ytState.viewers) || 0) : 0);
   if (logVc) {
@@ -1284,7 +1249,11 @@ function addLog(type, user, text, extra) {
 
   const msgEl = document.createElement('span');
   msgEl.className = 'log-msg';
-  msgEl.textContent = safeText;
+  if (extra && Array.isArray(extra.messageParts) && extra.messageParts.length && typeof window !== 'undefined' && window.KSKChatAvatar && typeof window.KSKChatAvatar.renderMessageContent === 'function') {
+    window.KSKChatAvatar.renderMessageContent(msgEl, safeText, extra.messageParts);
+  } else {
+    msgEl.textContent = safeText;
+  }
 
   content.append(userEl, sep, msgEl);
   item.append(timeEl, avatar, content);
@@ -1522,11 +1491,6 @@ function toggleIGEditMode() {
 /* ── EVENT BINDING ────────────────────────────────────── */
 
 function bindEvents() {
-  document.querySelectorAll('.live-mode-btn').forEach(btn => {
-    btn.addEventListener('click', () => setLiveMode(btn.dataset.mode));
-  });
-  bindTablistKeyboard(document.getElementById('live-mode-switcher'), '.live-mode-btn', btn => setLiveMode(btn.dataset.mode));
-
   document.getElementById('btn-enable-yt-perf')?.addEventListener('click', enableYouTubePerf);
   document.getElementById('btn-connect-all')?.addEventListener('click', doConnectAll);
   document.getElementById('btn-disconnect-all')?.addEventListener('click', doDisconnectAll);

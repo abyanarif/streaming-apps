@@ -259,7 +259,9 @@ globalThis.__yt = {
     for (const p of ['/live', '/tiktok', '/tiktok.html']) {
       const r = await httpReq('127.0.0.1', port, 'GET', p);
       assert.equal(r.status, 200, `Expected 200 for ${p}`);
-      assert.ok(r.text.includes('id="live-mode-switcher"'));
+      assert.ok(r.text.includes('id="live-connect-grid"'));
+      assert.ok(r.text.includes('id="yt-cc"'));
+      assert.equal(r.text.includes('id="live-mode-switcher"'), false, '3-mode switcher should be removed');
     }
 
     if (!lanIP) return;
@@ -364,10 +366,167 @@ globalThis.__yt = {
     ]);
     assert.equal(actions.length, 3);
     assert.equal(actions[0].comment, 'Halo :gg:');
+    assert.equal(actions[0].messageParts, null);
     assert.deepEqual(actions[0].badges, ['moderator']);
     assert.equal(actions[1].isSuperChat, true);
     assert.equal(actions[1].amount, 'Rp50.000');
     assert.equal(actions[2].isMembership, true);
+
+    // YouTube emoji parsing: standard Unicode emojiId vs custom emoji thumbnails & security fallback
+    const emojiActions = ytLib.parseLiveChatActions([
+      {
+        addChatItemAction: {
+          item: {
+            liveChatTextMessageRenderer: {
+              id: 'em-uni',
+              authorName: { simpleText: 'Uci' },
+              authorExternalChannelId: 'UCu',
+              message: {
+                runs: [
+                  { text: 'Mantap ' },
+                  { emoji: { emojiId: '😊', shortcuts: [':smiling_face_with_smiling_eyes:'] } },
+                  { emoji: { emojiId: '❤️', isCustomEmoji: false, shortcuts: [':red_heart:'] } },
+                ],
+              },
+            },
+          },
+        },
+      },
+      {
+        addChatItemAction: {
+          item: {
+            liveChatTextMessageRenderer: {
+              id: 'em-custom',
+              authorName: { simpleText: 'Dina' },
+              authorExternalChannelId: 'UCd',
+              message: {
+                runs: [
+                  { text: 'Halo ' },
+                  {
+                    emoji: {
+                      emojiId: 'UCabc/1',
+                      isCustomEmoji: true,
+                      shortcuts: [':hand-pink-waving:'],
+                      image: { thumbnails: [{ url: 'https://yt3.ggpht.com/hand=w48-h48', width: 48 }] },
+                    },
+                  },
+                  {
+                    emoji: {
+                      emojiId: 'UCabc/2',
+                      isCustomEmoji: true,
+                      shortcuts: [':gaming-gg:'],
+                      image: { thumbnails: [{ url: 'https://www.youtube.com/s/gaming/emoji/7ff574f2/emoji.png', width: 48 }] },
+                    },
+                  },
+                  {
+                    emoji: {
+                      emojiId: 'UCabc/bad1',
+                      isCustomEmoji: true,
+                      shortcuts: [':bad-watch:'],
+                      image: { thumbnails: [{ url: 'https://www.youtube.com/watch?v=abc', width: 48 }] },
+                    },
+                  },
+                  {
+                    emoji: {
+                      emojiId: 'UCabc/bad2',
+                      isCustomEmoji: true,
+                      shortcuts: [':bad-http:'],
+                      image: { thumbnails: [{ url: 'http://yt3.ggpht.com/a.png', width: 48 }] },
+                    },
+                  },
+                  {
+                    emoji: {
+                      emojiId: 'UCabc/bad3',
+                      isCustomEmoji: true,
+                      shortcuts: [':bad-evil:'],
+                      image: { thumbnails: [{ url: 'https://evil.example/e.png', width: 48 }] },
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+    ]);
+    assert.equal(emojiActions[0].comment, 'Mantap 😊❤️');
+    assert.equal(emojiActions[0].messageParts, null);
+    assert.equal(emojiActions[1].comment, 'Halo :hand-pink-waving::gaming-gg::bad-watch::bad-http::bad-evil:');
+    assert.deepEqual(emojiActions[1].messageParts, [
+      { t: 'text', v: 'Halo ' },
+      { t: 'emoji', url: 'https://yt3.ggpht.com/hand=w48-h48', alt: ':hand-pink-waving:' },
+      { t: 'emoji', url: 'https://www.youtube.com/s/gaming/emoji/7ff574f2/emoji.png', alt: ':gaming-gg:' },
+      { t: 'text', v: ':bad-watch::bad-http::bad-evil:' },
+    ]);
+
+    // Safe DOM rendering for custom emoji + error fallback to alt text
+    const makeNode = (tagName) => {
+      const attrs = new Map();
+      const listeners = new Map();
+      const node = {
+        tagName: String(tagName).toUpperCase(),
+        className: '',
+        textContent: '',
+        alt: '',
+        title: '',
+        src: '',
+        children: [],
+        parentNode: null,
+        setAttribute(k, v) { attrs.set(k.toLowerCase(), String(v)); },
+        getAttribute(k) { return attrs.has(k.toLowerCase()) ? attrs.get(k.toLowerCase()) : null; },
+        hasAttribute(k) { return attrs.has(k.toLowerCase()); },
+        removeAttribute(k) {
+          attrs.delete(k.toLowerCase());
+          if (k === 'src') node.src = '';
+        },
+        appendChild(ch) {
+          ch.parentNode = node;
+          node.children.push(ch);
+          return ch;
+        },
+        replaceChild(next, old) {
+          const idx = node.children.indexOf(old);
+          if (idx >= 0) {
+            old.parentNode = null;
+            next.parentNode = node;
+            node.children[idx] = next;
+          }
+          return old;
+        },
+        addEventListener(type, fn) {
+          if (!listeners.has(type)) listeners.set(type, []);
+          listeners.get(type).push(fn);
+        },
+        removeEventListener(type, fn) {
+          const arr = listeners.get(type);
+          if (!arr) return;
+          const idx = arr.indexOf(fn);
+          if (idx >= 0) arr.splice(idx, 1);
+        },
+        dispatchError() {
+          for (const fn of [...(listeners.get('error') || [])]) fn();
+        },
+      };
+      return node;
+    };
+    const fakeDoc = {
+      createElement: (t) => makeNode(t),
+      createTextNode: (txt) => ({ nodeType: 3, textContent: String(txt), parentNode: null }),
+    };
+    const msgHost = makeNode('span');
+    chatAvatar.renderMessageContent(msgHost, emojiActions[1].comment, emojiActions[1].messageParts, fakeDoc);
+    assert.equal(msgHost.children.length, 4);
+    const waveImg = msgHost.children[1];
+    assert.equal(waveImg.tagName, 'IMG');
+    assert.equal(waveImg.className, 'chat-emoji');
+    assert.equal(waveImg.decoding, 'async');
+    assert.equal(waveImg.referrerPolicy, 'no-referrer');
+    assert.equal(waveImg.hasAttribute('onerror'), false);
+    assert.equal(waveImg.src, 'https://yt3.ggpht.com/hand=w48-h48');
+    assert.equal(waveImg.alt, ':hand-pink-waving:');
+    waveImg.dispatchError();
+    assert.equal(msgHost.children[1].nodeType, 3);
+    assert.equal(msgHost.children[1].textContent, ':hand-pink-waving:');
     assert.equal(ytLib.parseViewersFromMetadata({
       actions: [{ updateViewershipAction: { viewCount: { videoViewCountRenderer: { viewCount: { runs: [{ text: '1.234' }] } } } } }],
     }), 1234);
@@ -475,7 +634,7 @@ globalThis.__yt = {
     const imgSrc = csp.match(/img-src\s+([^;]+)/i);
     assert.ok(imgSrc, 'Missing CSP img-src');
     const tokens = imgSrc[1].trim().split(/\s+/);
-    for (const reqTok of ["'self'", 'https://*.tiktokcdn.com', 'https://*.tiktokcdn-us.com', 'https://yt3.ggpht.com', 'https://yt3.googleusercontent.com']) {
+    for (const reqTok of ["'self'", 'https://*.tiktokcdn.com', 'https://*.tiktokcdn-us.com', 'https://yt3.ggpht.com', 'https://yt3.googleusercontent.com', 'https://lh3.googleusercontent.com', 'https://www.youtube.com/s/gaming/emoji/', 'https://www.youtube.com/s/emoji/']) {
       assert.ok(tokens.includes(reqTok), `Missing CSP token ${reqTok}`);
     }
     assert.equal(tokens.includes('https:'), false);

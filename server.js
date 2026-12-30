@@ -652,7 +652,7 @@ const CSP_POLICY = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: " + chatAvatar.AVATAR_CSP_SOURCES.join(' '),
+  "img-src 'self' data: blob: " + chatAvatar.CHAT_IMG_CSP_SOURCES.join(' '),
   "media-src 'self' data: blob:",
   "font-src 'self'",
   "connect-src 'self' ws: wss:",
@@ -2792,9 +2792,11 @@ function saveYouTubeSettings(data) {
 
 function getLiveOverlayConfig() {
   const s = loadYouTubeSettings();
+  const bothConnected = Boolean(ttConnected && ytConnected);
   return {
     mode: s.mode,
-    showPlatformBadge: s.mode === 'double' ? true : s.showPlatformBadge === true,
+    bothConnected,
+    showPlatformBadge: bothConnected ? true : s.showPlatformBadge === true,
     youtubeShowAvatar: s.showAvatar === true,
     superChatAlertEnabled: s.superChatAlert.enabled === true,
     membershipAlertEnabled: s.membershipAlert.enabled === true,
@@ -2807,6 +2809,7 @@ function buildLiveChatPayload({
   user,
   userId,
   comment,
+  messageParts,
   avatarUrl,
   badges,
   isSuperChat,
@@ -2815,12 +2818,14 @@ function buildLiveChatPayload({
   test,
 }) {
   const safeAvatar = chatAvatar.isAllowedAvatarUrl(String(avatarUrl || ''), { allowTestLocal: !!test });
+  const safeParts = chatAvatar.sanitizeMessageParts(messageParts);
   return {
     id: id || `${platform}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     platform: platform === 'youtube' ? 'youtube' : 'tiktok',
     user: String(user || 'Anonymous'),
     userId: String(userId || ''),
     comment: String(comment || ''),
+    ...(safeParts ? { messageParts: safeParts } : {}),
     avatarUrl: safeAvatar,
     badges: Array.isArray(badges) ? badges.slice(0, 6).map(String) : [],
     isSuperChat: isSuperChat === true,
@@ -2971,6 +2976,7 @@ async function connectYouTube(rawTarget, loader) {
         user: item.user,
         userId: item.userId,
         comment: item.comment,
+        messageParts: item.messageParts,
         avatarUrl: item.avatarUrl,
         badges: item.badges,
         isSuperChat: item.isSuperChat,
@@ -3118,7 +3124,7 @@ async function connectYouTube(rawTarget, loader) {
 function maybeAutoConnectYouTube() {
   if (loadPerfSettings().youtube !== true) return;
   const cfg = loadYouTubeSettings();
-  if (cfg.mode === 'tiktok' || !cfg.autoConnect || !cfg.target) return;
+  if (!cfg.autoConnect || !cfg.target) return;
   connectYouTube(cfg.target).catch(err => {
     console.error('[youtube] Auto-connect failed:', err?.message || 'ERROR');
   });
@@ -3308,16 +3314,22 @@ app.post('/api/live/connect-all', async (req, res) => {
   const ttCfg = loadTTSettings();
   const perf = loadPerfSettings();
   const body = req.body && typeof req.body === 'object' ? req.body : {};
-  const ttUserInp = String(body.tiktokUsername || ttCfg.username || '').trim();
-  const ytTargetInp = String(body.youtubeTarget || ytCfg.target || '').trim();
+  const ttUserInp = String(body.tiktokUsername ?? ttCfg.username ?? '').trim();
+  const ytTargetInp = String(body.youtubeTarget ?? ytCfg.target ?? '').trim();
+
+  if (!ttUserInp && !ytTargetInp) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Isi minimal satu akun TikTok atau YouTube terlebih dahulu.',
+    });
+  }
+
   const results = { tiktok: null, youtube: null };
   const tasks = [];
 
-  if (ytCfg.mode === 'tiktok' || ytCfg.mode === 'double') {
+  if (ttUserInp) {
     if (!perf.tiktok) {
       results.tiktok = { ok: false, code: 'TIKTOK_DISABLED', error: 'TikTok Live dimatikan di Performance Settings' };
-    } else if (!ttUserInp) {
-      results.tiktok = { ok: false, code: 'USERNAME_REQUIRED', error: 'Username TikTok belum diisi.' };
     } else {
       tasks.push(
         connectTikTok(ttUserInp)
@@ -3332,11 +3344,9 @@ app.post('/api/live/connect-all', async (req, res) => {
     }
   }
 
-  if (ytCfg.mode === 'youtube' || ytCfg.mode === 'double') {
+  if (ytTargetInp) {
     if (!perf.youtube) {
       results.youtube = { ok: false, code: 'YOUTUBE_DISABLED', error: 'YouTube Live dimatikan di Performance Mode.' };
-    } else if (!ytTargetInp) {
-      results.youtube = { ok: false, code: 'TARGET_REQUIRED', error: 'Target YouTube belum diisi.' };
     } else {
       tasks.push(
         connectYouTube(ytTargetInp)
