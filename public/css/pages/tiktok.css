@@ -1060,3 +1060,203 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ── LOCAL DONATIONS (PHASE 3 — 100% TOKENS) ──────────── */
+
+.don-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--s-3);
+}
+
+.don-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+
+.don-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.don-status-badge[data-state="ready"] {
+  color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 45%, transparent);
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+}
+
+.don-status-badge[data-state="connecting"],
+.don-status-badge[data-state="degraded"] {
+  color: var(--warning);
+  border-color: color-mix(in srgb, var(--warning) 45%, transparent);
+  background: color-mix(in srgb, var(--warning) 12%, transparent);
+}
+
+.don-status-badge[data-state="failed"] {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+
+.don-mode-group {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-1);
+}
+
+.don-mode-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: var(--s-2) var(--s-1);
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+}
+
+.don-mode-btn:hover {
+  border-color: var(--accent-text);
+  color: var(--text);
+}
+
+.don-mode-btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+.don-ram-pill {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  opacity: 0.85;
+}
+
+.don-url-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.don-url-row .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.don-autofb-wrap {
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.don-fallback-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--warning) 10%, var(--surface-2));
+  border: 1px solid color-mix(in srgb, var(--warning) 40%, transparent);
+}
+
+.don-fallback-box .btn {
+  align-self: flex-start;
+}
+
+.don-ingame-opts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.don-radio-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.don-popup-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-sm);
+  border: 1px dashed var(--line);
+}
+
+.don-trigger-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+
+.don-trigger-lbl {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.don-trigger-plat {
+  min-width: 110px;
+}
+
+.don-trigger-min {
+  width: 112px;
+  min-width: 96px;
+}
+
+.don-trigger-cd {
+  width: 72px;
+  min-width: 64px;
+}
+
+.log-plat-badge.is-saweria {
+  color: var(--warning);
+}
+
+.log-plat-badge.is-sociabuzz {
+  color: var(--success);
+}
+
+.log-item[data-type="donation"] {
+  background: color-mix(in srgb, var(--warning) 10%, transparent);
+}
+
+.log-item[data-type="donation"] .log-user {
+  color: var(--warning);
+}
+
+@media (max-width: 768px) {
+  .don-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .don-mode-group {
+    grid-template-columns: 1fr;
+  }
+}

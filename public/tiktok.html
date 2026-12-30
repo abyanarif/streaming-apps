@@ -43,6 +43,10 @@
             <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#shield-check"/></svg>
             <span data-i18n="tt_tab_spam">Anti-spam</span>
           </button>
+          <button type="button" class="tt-tab" role="tab" id="tab-btn-donations" data-tab="donations" aria-selected="false" aria-controls="panel-donations" tabindex="-1">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#coins"/></svg>
+            <span data-i18n="don_tab_title">Donasi</span>
+          </button>
         </div>
 
         <!-- TAB: CONNECT -->
@@ -455,6 +459,191 @@
                   <label class="tt-lbl" for="sp-mx" data-i18n="tt_spam_max_per_min">Maks trigger / menit</label>
                   <input type="number" class="input tt-field-input" id="sp-mx" value="10" min="1" max="100">
                 </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB: DONATIONS (SAWERIA & SOCIABUZZ) -->
+        <section class="tt-panel" id="panel-donations" role="tabpanel" aria-labelledby="tab-btn-donations" hidden>
+          <div class="yt-perf-inline hidden" id="don-perf-inline" role="status">
+            <div class="yt-perf-inline-copy">
+              <span class="yt-perf-inline-title" data-i18n="don_perf_title">Engine Donasi belum aktif</span>
+              <span class="tt-hint" data-i18n="don_perf_desc">Default mati (0MB RAM). Aktifkan agar kamu bisa memilih mode Overlay Resmi atau Integrasi Lokal Saweria &amp; SociaBuzz.</span>
+            </div>
+            <button type="button" class="btn btn-compact btn-primary" id="btn-enable-don-perf">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#zap"/></svg>
+              <span data-i18n="don_perf_enable">Aktifkan Engine Donasi</span>
+            </button>
+          </div>
+
+          <div class="don-grid" id="don-platform-grid">
+            <div class="tt-card don-card" id="don-card-saweria">
+              <div class="tt-card-body">
+                <div class="don-card-head">
+                  <h2 class="tt-section-title" data-i18n="don_saweria_title">Saweria</h2>
+                  <span class="don-status-badge" id="don-status-saweria" data-state="disabled">Dimatikan</span>
+                </div>
+                <div class="don-mode-group" role="radiogroup" aria-label="Mode Saweria">
+                  <button type="button" class="don-mode-btn active" role="radio" aria-checked="true" data-don-platform="saweria" data-don-mode="off">
+                    <span data-i18n="don_mode_off">Mati</span>
+                    <span class="don-ram-pill" data-i18n="don_ram_badge_off">0 MB</span>
+                  </button>
+                  <button type="button" class="don-mode-btn" role="radio" aria-checked="false" data-don-platform="saweria" data-don-mode="official_embed">
+                    <span data-i18n="don_mode_embed">Overlay Resmi</span>
+                    <span class="don-ram-pill" data-i18n="don_ram_badge_embed">~60–90 MB</span>
+                  </button>
+                  <button type="button" class="don-mode-btn" role="radio" aria-checked="false" data-don-platform="saweria" data-don-mode="local_bridge">
+                    <span data-i18n="don_mode_bridge">Integrasi Lokal</span>
+                    <span class="don-ram-pill" data-i18n="don_ram_badge_bridge">~45–65 MB</span>
+                  </button>
+                </div>
+                <div class="tt-field">
+                  <label class="tt-lbl" for="don-url-saweria" data-i18n="don_url_label">URL Alert Overlay (HTTPS)</label>
+                  <div class="don-url-row">
+                    <input type="text" class="input tt-field-input font-mono" id="don-url-saweria" data-i18n-placeholder="don_url_placeholder_saweria" placeholder="https://saweria.co/widgets/alert?..." autocomplete="off" spellcheck="false">
+                    <button type="button" class="btn btn-compact btn-ghost" id="don-url-clear-saweria" data-i18n="don_url_clear">Hapus</button>
+                  </div>
+                  <p class="tt-hint" data-i18n="don_url_hint">URL disimpan terpisah di donation_settings.json, disamarkan saat ditampilkan, dan tidak ikut backup/LAN.</p>
+                </div>
+                <div class="don-autofb-wrap hidden" id="don-autofb-wrap-saweria">
+                  <label class="tt-toggle-wrap">
+                    <span class="tt-toggle-lbl" data-i18n="don_auto_fallback">Otomatis pindah ke Overlay Resmi jika bridge gagal</span>
+                    <span class="toggle"><input type="checkbox" id="tgl-don-autofb-saweria" checked><span class="toggle-track"></span></span>
+                  </label>
+                </div>
+                <div class="don-fallback-box hidden" id="don-fallback-saweria" role="alert">
+                  <p class="tt-hint" data-i18n="don_fallback_notice">Bridge lokal mengalami kendala. Kamu bisa beralih ke Overlay Resmi dalam 1 klik.</p>
+                  <button type="button" class="btn btn-compact btn-secondary" id="btn-don-fallback-saweria" data-i18n="don_fallback_btn">Beralih ke Overlay Resmi</button>
+                </div>
+                <div class="tt-actions">
+                  <button type="button" class="btn btn-compact btn-ghost tt-btn-warn" id="btn-don-test-saweria">
+                    <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#play"/></svg>
+                    <span data-i18n="don_test_btn">Tes Donasi Lokal</span>
+                  </button>
+                  <button type="button" class="btn btn-compact btn-ghost" id="btn-don-reconn-saweria">
+                    <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#refresh-cw"/></svg>
+                    <span data-i18n="don_reconnect_btn">Muat Ulang</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="tt-card don-card" id="don-card-sociabuzz">
+              <div class="tt-card-body">
+                <div class="don-card-head">
+                  <h2 class="tt-section-title" data-i18n="don_sociabuzz_title">SociaBuzz</h2>
+                  <span class="don-status-badge" id="don-status-sociabuzz" data-state="disabled">Dimatikan</span>
+                </div>
+                <div class="don-mode-group" role="radiogroup" aria-label="Mode SociaBuzz">
+                  <button type="button" class="don-mode-btn active" role="radio" aria-checked="true" data-don-platform="sociabuzz" data-don-mode="off">
+                    <span data-i18n="don_mode_off">Mati</span>
+                    <span class="don-ram-pill" data-i18n="don_ram_badge_off">0 MB</span>
+                  </button>
+                  <button type="button" class="don-mode-btn" role="radio" aria-checked="false" data-don-platform="sociabuzz" data-don-mode="official_embed">
+                    <span data-i18n="don_mode_embed">Overlay Resmi</span>
+                    <span class="don-ram-pill" data-i18n="don_ram_badge_embed">~60–90 MB</span>
+                  </button>
+                  <button type="button" class="don-mode-btn" role="radio" aria-checked="false" data-don-platform="sociabuzz" data-don-mode="local_bridge">
+                    <span data-i18n="don_mode_bridge">Integrasi Lokal</span>
+                    <span class="don-ram-pill" data-i18n="don_ram_badge_bridge">~45–65 MB</span>
+                  </button>
+                </div>
+                <div class="tt-field">
+                  <label class="tt-lbl" for="don-url-sociabuzz" data-i18n="don_url_label">URL Alert Overlay (HTTPS)</label>
+                  <div class="don-url-row">
+                    <input type="text" class="input tt-field-input font-mono" id="don-url-sociabuzz" data-i18n-placeholder="don_url_placeholder_sociabuzz" placeholder="https://sociabuzz.com/proaccount/tribe/overlay/..." autocomplete="off" spellcheck="false">
+                    <button type="button" class="btn btn-compact btn-ghost" id="don-url-clear-sociabuzz" data-i18n="don_url_clear">Hapus</button>
+                  </div>
+                  <p class="tt-hint" data-i18n="don_url_hint">URL disimpan terpisah di donation_settings.json, disamarkan saat ditampilkan, dan tidak ikut backup/LAN.</p>
+                </div>
+                <div class="don-autofb-wrap hidden" id="don-autofb-wrap-sociabuzz">
+                  <label class="tt-toggle-wrap">
+                    <span class="tt-toggle-lbl" data-i18n="don_auto_fallback">Otomatis pindah ke Overlay Resmi jika bridge gagal</span>
+                    <span class="toggle"><input type="checkbox" id="tgl-don-autofb-sociabuzz" checked><span class="toggle-track"></span></span>
+                  </label>
+                </div>
+                <div class="don-fallback-box hidden" id="don-fallback-sociabuzz" role="alert">
+                  <p class="tt-hint" data-i18n="don_fallback_notice">Bridge lokal mengalami kendala. Kamu bisa beralih ke Overlay Resmi dalam 1 klik.</p>
+                  <button type="button" class="btn btn-compact btn-secondary" id="btn-don-fallback-sociabuzz" data-i18n="don_fallback_btn">Beralih ke Overlay Resmi</button>
+                </div>
+                <div class="tt-actions">
+                  <button type="button" class="btn btn-compact btn-ghost tt-btn-ok" id="btn-don-test-sociabuzz">
+                    <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#play"/></svg>
+                    <span data-i18n="don_test_btn">Tes Donasi Lokal</span>
+                  </button>
+                  <button type="button" class="btn btn-compact btn-ghost" id="btn-don-reconn-sociabuzz">
+                    <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#refresh-cw"/></svg>
+                    <span data-i18n="don_reconnect_btn">Muat Ulang</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="tt-card hidden" id="don-ingame-card">
+            <div class="tt-card-body">
+              <h2 class="tt-section-title" data-i18n="don_ingame_title">Tampilan Popup In-Game &amp; Alert Lokal</h2>
+              <div class="don-ingame-opts" role="radiogroup" aria-label="Tampilan Popup In-Game">
+                <label class="don-radio-row">
+                  <input type="radio" name="don-ingame-display" value="piggyback_chat" checked>
+                  <span data-i18n="don_ingame_piggyback">Hemat RAM — Menumpang Chat Overlay (+0 MB)</span>
+                </label>
+                <label class="don-radio-row">
+                  <input type="radio" name="don-ingame-display" value="separate_window">
+                  <span data-i18n="don_ingame_separate">Window Popup Terpisah (+35–50 MB)</span>
+                </label>
+                <label class="don-radio-row">
+                  <input type="radio" name="don-ingame-display" value="none">
+                  <span data-i18n="don_ingame_none">OBS &amp; Trigger Saja (+0 MB)</span>
+                </label>
+              </div>
+              <div class="don-popup-controls hidden" id="don-popup-controls">
+                <div class="tt-shortcuts">
+                  <span><kbd class="tt-kbd">Ctrl+Shift+D</kbd> <span data-i18n="don_ingame_toggle">Toggle popup donasi</span></span>
+                  <span><kbd class="tt-kbd">Ctrl+Shift+J</kbd> <span data-i18n="don_ingame_edit">Mode edit posisi</span></span>
+                </div>
+                <div class="tt-actions">
+                  <button type="button" class="btn btn-compact btn-primary" id="btn-don-ig-toggle" data-i18n="don_ingame_toggle">Toggle popup donasi</button>
+                  <button type="button" class="btn btn-compact btn-secondary tt-btn-warn" id="btn-don-ig-edit" data-i18n="don_ingame_edit">Mode edit posisi</button>
+                </div>
+              </div>
+              <div class="tt-grid-3">
+                <div class="tt-field">
+                  <label class="tt-lbl" for="don-alert-sound" data-i18n="tt_follow_sound">Suara alert</label>
+                  <select class="input tt-field-input" id="don-alert-sound"></select>
+                </div>
+                <div class="tt-field">
+                  <label class="tt-lbl" for="don-alert-anim">Animasi</label>
+                  <select class="input tt-field-input" id="don-alert-anim">
+                    <option value="pop">Pop</option>
+                    <option value="slide">Slide</option>
+                    <option value="bounce">Bounce</option>
+                  </select>
+                </div>
+                <div class="tt-field">
+                  <label class="tt-lbl" for="don-alert-dur">Durasi (ms)</label>
+                  <input type="number" class="input tt-field-input" id="don-alert-dur" value="5500" min="2000" max="15000" step="500">
+                </div>
+              </div>
+              <p class="tt-hint" data-i18n="don_ingame_audio_note">Hidden bridge selalu di-mute otomatis. Untuk hasil paling bersih, matikan juga suara alert bawaan di dashboard Saweria/SociaBuzz saat memakai Integrasi Lokal.</p>
+            </div>
+          </div>
+
+          <div class="tt-card hidden" id="don-triggers-card">
+            <div class="tt-card-body">
+              <h2 class="tt-section-title" data-i18n="don_triggers_title">Aturan Trigger Nominal</h2>
+              <p class="tt-hint" data-i18n="don_triggers_hint">Jika satu donasi memenuhi beberapa aturan sejenis, hanya aturan dengan minimal nominal tertinggi yang tidak sedang cooldown yang dijalankan.</p>
+              <div class="trigger-list" id="don-trigger-rows"></div>
+              <div class="tt-empty" id="don-trigger-empty">
+                <svg class="icon icon-lg" aria-hidden="true"><use href="/icons/sprite.svg#coins"/></svg>
+                <p data-i18n="don_triggers_empty">Belum ada aturan trigger donasi. Tambahkan aturan untuk memicu soundboard atau aksi OBS otomatis.</p>
+              </div>
+              <div class="tt-actions">
+                <button type="button" class="btn btn-compact btn-secondary" id="btn-add-don-trigger">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#plus"/></svg>
+                  <span data-i18n="don_triggers_add">Tambah aturan</span>
+                </button>
               </div>
             </div>
           </div>

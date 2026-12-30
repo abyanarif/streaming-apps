@@ -13,7 +13,27 @@ let YT = {
   superChatAlert: { enabled: true, sound: '', animation: 'pop', message: 'Super Chat {amount} dari {user}!' },
   membershipAlert: { enabled: true, sound: '', animation: 'pop', message: 'Selamat bergabung jadi member, {user}!' }
 };
-let perfState = { tiktok: true, youtube: false };
+let perfState = { tiktok: true, youtube: false, donations: false };
+let DON = {
+  saweria: { mode: 'off', overlayUrl: '', hasUrl: false, autoFallbackToEmbed: true, bounds: { x: 40, y: 40, width: 460, height: 260 } },
+  sociabuzz: { mode: 'off', overlayUrl: '', hasUrl: false, autoFallbackToEmbed: true, bounds: { x: 40, y: 320, width: 460, height: 260 } },
+  inGameDisplay: 'piggyback_chat',
+  popupBounds: { x: 420, y: 32, width: 440, height: 180 },
+  alertStyle: { durationMs: 5500, sound: '', animation: 'pop' },
+  triggers: []
+};
+let donStatus = {
+  enabled: false,
+  electronRuntime: false,
+  inGameDisplay: 'piggyback_chat',
+  estimatedRamMb: { min: 0, max: 0, display: 0, activeWindows: 0 },
+  platforms: {
+    saweria: { mode: 'off', effectiveMode: 'off', hasUrl: false, state: 'disabled', health: 'ok', fallbackRecommended: false, fallbackActive: false, errorCode: null },
+    sociabuzz: { mode: 'off', effectiveMode: 'off', hasUrl: false, state: 'disabled', health: 'ok', fallbackRecommended: false, fallbackActive: false, errorCode: null }
+  }
+};
+let donTriggersRendered = false;
+let obsStateCache = { scenes: [], inputs: [] };
 let media = [];
 let cmdsRendered = false;
 let selectedTheme = 'bersih';
@@ -26,7 +46,7 @@ let logFilter = 'all';
 let logCleared = false;
 let isUserScrolledUp = false;
 
-const ALERT_LOG_TYPES = new Set(['gift', 'follow', 'superchat', 'membership']);
+const ALERT_LOG_TYPES = new Set(['gift', 'follow', 'superchat', 'membership', 'donation']);
 
 let likesState = { totalLikes: 0, topLikers: [] };
 let likesLastRender = 0;
@@ -235,7 +255,29 @@ socket.on('perf-settings-updated', s => {
     ytState.enabled = perfState.youtube === true;
     applyLiveModeUI();
     syncYTStatusUI();
+    applyDonationUI();
   }
+});
+socket.on('donation-status', d => {
+  if (d && typeof d === 'object') {
+    donStatus = { ...donStatus, ...d };
+    syncDonationStatusUI();
+  }
+});
+socket.on('donation-settings-updated', d => {
+  if (d && typeof d === 'object' && d.saweria && d.sociabuzz) {
+    DON = { ...DON, ...d };
+    applyDonationUI();
+  }
+});
+socket.on('live-alert', d => {
+  if (!d || d.type !== 'donation') return;
+  if (d.platform !== 'saweria' && d.platform !== 'sociabuzz') return;
+  const amt = d.amountFormatted ? `[${d.amountFormatted}] ` : '';
+  addLog('donation', d.user || 'Anonim', `${amt}${d.message || ''}`.trim(), {
+    platform: d.platform,
+    test: !!d.test
+  });
 });
 
 /* ── DATA LOADING ─────────────────────────────────────── */
@@ -338,6 +380,388 @@ function populateFollowSound() {
   const memSel = document.getElementById('yt-mem-snd');
   if (memSel) {
     fillMediaSelect(memSel, memSel.value || YT.membershipAlert?.sound || '', tr('tt_none_opt'));
+  }
+  const donSel = document.getElementById('don-alert-sound');
+  if (donSel) {
+    fillMediaSelect(donSel, donSel.value || DON.alertStyle?.sound || '', tr('tt_none_opt'));
+  }
+}
+
+/* ── LOCAL DONATIONS UI (SAWERIA & SOCIABUZZ) ─────────── */
+
+async function loadDonationData() {
+  try {
+    const [setRes, stRes, obsRes] = await Promise.all([
+      fetch('/api/donations/settings').catch(() => null),
+      fetch('/api/donations/status').catch(() => null),
+      fetch('/api/obs-ws/state').catch(() => null),
+    ]);
+    if (setRes && setRes.ok) {
+      const ds = await setRes.json().catch(() => null);
+      if (ds && typeof ds === 'object' && ds.saweria && ds.sociabuzz) {
+        DON = { ...DON, ...ds };
+        if (typeof ds.perfEnabled === 'boolean') perfState.donations = ds.perfEnabled;
+      }
+    }
+    if (stRes && stRes.ok) {
+      const dst = await stRes.json().catch(() => null);
+      if (dst && typeof dst === 'object') {
+        donStatus = { ...donStatus, ...dst };
+      }
+    }
+    if (obsRes && obsRes.ok) {
+      const os = await obsRes.json().catch(() => null);
+      if (os && typeof os === 'object') {
+        obsStateCache = {
+          scenes: Array.isArray(os.scenes) ? os.scenes : [],
+          inputs: Array.isArray(os.inputs) ? os.inputs : [],
+        };
+      }
+    }
+  } catch {}
+}
+
+function getDonationStatusLabel(state) {
+  if (state === 'ready') return tr('don_status_ready');
+  if (state === 'connecting') return tr('don_status_connecting');
+  if (state === 'degraded') return tr('don_status_degraded');
+  if (state === 'failed') return tr('don_status_failed');
+  if (state === 'idle') return tr('don_status_idle');
+  return tr('don_status_disabled');
+}
+
+function syncDonationStatusUI() {
+  const perfOn = perfState.donations === true;
+  for (const p of ['saweria', 'sociabuzz']) {
+    const badge = document.getElementById(`don-status-${p}`);
+    const fbBox = document.getElementById(`don-fallback-${p}`);
+    const pst = (donStatus && donStatus.platforms && donStatus.platforms[p]) || {};
+    const state = perfOn ? (pst.state || 'idle') : 'disabled';
+    if (badge) {
+      badge.setAttribute('data-state', state);
+      badge.textContent = getDonationStatusLabel(state);
+    }
+    if (fbBox) {
+      fbBox.classList.toggle('hidden', !(perfOn && pst.fallbackRecommended === true));
+    }
+  }
+}
+
+function hasAnyDonationBridge() {
+  return (DON.saweria && DON.saweria.mode === 'local_bridge') ||
+    (DON.sociabuzz && DON.sociabuzz.mode === 'local_bridge');
+}
+
+function syncDonationModeVisibility() {
+  for (const p of ['saweria', 'sociabuzz']) {
+    const mode = (DON[p] && DON[p].mode) || 'off';
+    document.querySelectorAll(`.don-mode-btn[data-don-platform="${p}"]`).forEach(btn => {
+      const active = btn.dataset.donMode === mode;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
+    const autofbWrap = document.getElementById(`don-autofb-wrap-${p}`);
+    if (autofbWrap) autofbWrap.classList.toggle('hidden', mode !== 'local_bridge');
+  }
+  const bridgeOn = hasAnyDonationBridge();
+  document.getElementById('don-ingame-card')?.classList.toggle('hidden', !bridgeOn);
+  document.getElementById('don-triggers-card')?.classList.toggle('hidden', !bridgeOn);
+  document.getElementById('don-popup-controls')?.classList.toggle('hidden', !(bridgeOn && DON.inGameDisplay === 'separate_window'));
+}
+
+function applyDonationUI() {
+  const perfOn = perfState.donations === true;
+  document.getElementById('don-perf-inline')?.classList.toggle('hidden', perfOn);
+
+  for (const p of ['saweria', 'sociabuzz']) {
+    const cfg = DON[p] || {};
+    const urlEl = document.getElementById(`don-url-${p}`);
+    if (urlEl) urlEl.value = cfg.overlayUrl || '';
+    const autoEl = document.getElementById(`tgl-don-autofb-${p}`);
+    if (autoEl) autoEl.checked = cfg.autoFallbackToEmbed !== false;
+  }
+
+  document.querySelectorAll('input[name="don-ingame-display"]').forEach(r => {
+    r.checked = r.value === (DON.inGameDisplay || 'piggyback_chat');
+  });
+
+  const durEl = document.getElementById('don-alert-dur');
+  const animEl = document.getElementById('don-alert-anim');
+  if (durEl) durEl.value = DON.alertStyle?.durationMs || 5500;
+  if (animEl) animEl.value = DON.alertStyle?.animation || 'pop';
+  populateFollowSound();
+
+  syncDonationModeVisibility();
+  renderDonationTriggers();
+  syncDonationStatusUI();
+}
+
+function syncDonationTriggerEmpty() {
+  const rows = document.getElementById('don-trigger-rows');
+  const empty = document.getElementById('don-trigger-empty');
+  if (rows && empty) empty.classList.toggle('hidden', rows.children.length > 0);
+}
+
+function buildDonationTriggerRow(rule) {
+  const r = rule && typeof rule === 'object' ? rule : {};
+  const row = document.createElement('div');
+  row.className = 'trigger-row don-trigger-row';
+  row.dataset.id = r.id || `trg-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+
+  const platSel = document.createElement('select');
+  platSel.className = 'input don-trigger-plat dt-plat';
+  platSel.name = 'don-platform';
+  [['any', 'Semua'], ['saweria', 'Saweria'], ['sociabuzz', 'SociaBuzz']].forEach(([val, lbl]) => {
+    const o = document.createElement('option');
+    o.value = val;
+    o.textContent = lbl;
+    platSel.appendChild(o);
+  });
+  platSel.value = r.platform || 'any';
+
+  const minWrap = document.createElement('label');
+  minWrap.className = 'don-trigger-field';
+  const minLbl = document.createElement('span');
+  minLbl.className = 'don-trigger-lbl';
+  minLbl.textContent = tr('don_trigger_min_lbl');
+  const minInp = document.createElement('input');
+  minInp.type = 'number';
+  minInp.name = 'don-min';
+  minInp.className = 'input don-trigger-min dt-min';
+  minInp.min = '0';
+  minInp.step = '1000';
+  minInp.value = String(Number.isFinite(Number(r.minAmount)) ? Number(r.minAmount) : 10000);
+  minInp.placeholder = '10000';
+  minWrap.append(minLbl, minInp);
+
+  const actionSel = document.createElement('select');
+  actionSel.className = 'input trigger-action dt-action';
+  actionSel.name = 'don-action';
+  [['media', 'Media/SFX'], ['obs-scene', 'OBS Scene'], ['obs-action', 'OBS Aksi']].forEach(([val, lbl]) => {
+    const o = document.createElement('option');
+    o.value = val;
+    o.textContent = lbl;
+    actionSel.appendChild(o);
+  });
+  actionSel.value = r.actionType || 'media';
+
+  const targetMedia = document.createElement('select');
+  targetMedia.className = 'input trigger-target dt-media';
+  targetMedia.name = 'don-media';
+  fillMediaSelect(targetMedia, r.target || '', tr('tt_pick_media_opt'));
+
+  const targetObs = document.createElement('input');
+  targetObs.type = 'text';
+  targetObs.name = 'don-obs-target';
+  targetObs.className = 'input trigger-target dt-obs';
+  targetObs.placeholder = 'Nama scene / input OBS';
+  if (r.obsPayload && r.obsPayload.sceneName) targetObs.value = r.obsPayload.sceneName;
+  else if (r.obsPayload && r.obsPayload.inputName) targetObs.value = r.obsPayload.inputName;
+
+  const obsActSel = document.createElement('select');
+  obsActSel.className = 'input trigger-action dt-obs-act';
+  obsActSel.name = 'don-obs-act';
+  [['toggle-mute', 'Toggle Mute'], ['save-replay', 'Save Replay']].forEach(([val, lbl]) => {
+    const o = document.createElement('option');
+    o.value = val;
+    o.textContent = lbl;
+    obsActSel.appendChild(o);
+  });
+  obsActSel.value = (r.obsPayload && r.obsPayload.type === 'save-replay') ? 'save-replay' : 'toggle-mute';
+
+  function syncRowInputs() {
+    const act = actionSel.value;
+    targetMedia.classList.toggle('hidden', act !== 'media');
+    targetObs.classList.toggle('hidden', act === 'media' || (act === 'obs-action' && obsActSel.value === 'save-replay'));
+    obsActSel.classList.toggle('hidden', act !== 'obs-action');
+  }
+  actionSel.addEventListener('change', syncRowInputs);
+  obsActSel.addEventListener('change', syncRowInputs);
+  syncRowInputs();
+
+  const cdWrap = document.createElement('label');
+  cdWrap.className = 'don-trigger-field';
+  const cdLbl = document.createElement('span');
+  cdLbl.className = 'don-trigger-lbl';
+  cdLbl.textContent = tr('don_trigger_cd_lbl');
+  const cdInp = document.createElement('input');
+  cdInp.type = 'number';
+  cdInp.name = 'don-cd';
+  cdInp.className = 'input don-trigger-cd dt-cd';
+  cdInp.min = '0';
+  cdInp.max = '60';
+  cdInp.title = tr('don_trigger_cd_lbl');
+  cdInp.value = String(Math.round((Number(r.cooldownMs) || 3000) / 1000));
+  cdWrap.append(cdLbl, cdInp);
+
+  const rmBtn = document.createElement('button');
+  rmBtn.type = 'button';
+  rmBtn.className = 'btn btn-compact btn-danger';
+  rmBtn.setAttribute('aria-label', tr('tt_remove_label'));
+  rmBtn.appendChild(createIcon('trash-2', 'icon-sm'));
+  rmBtn.addEventListener('click', () => {
+    row.remove();
+    syncDonationTriggerEmpty();
+  });
+
+  row.append(platSel, minWrap, actionSel, obsActSel, targetMedia, targetObs, cdWrap, rmBtn);
+  return row;
+}
+
+function renderDonationTriggers() {
+  const rows = document.getElementById('don-trigger-rows');
+  if (!rows) return;
+  rows.replaceChildren();
+  const list = Array.isArray(DON.triggers) ? DON.triggers : [];
+  list.forEach(item => rows.appendChild(buildDonationTriggerRow(item)));
+  donTriggersRendered = true;
+  syncDonationTriggerEmpty();
+}
+
+function addDonationTrigger() {
+  const rows = document.getElementById('don-trigger-rows');
+  if (!rows) return;
+  rows.appendChild(buildDonationTriggerRow({
+    platform: 'any',
+    minAmount: 10000,
+    actionType: 'media',
+    target: '',
+    cooldownMs: 3000
+  }));
+  syncDonationTriggerEmpty();
+}
+
+function collectDonationSettings() {
+  const triggers = donTriggersRendered ? [] : (Array.isArray(DON.triggers) ? DON.triggers : []);
+  if (donTriggersRendered) {
+    document.querySelectorAll('#don-trigger-rows .don-trigger-row').forEach(row => {
+      const actionType = row.querySelector('.dt-action')?.value || 'media';
+      const obsAct = row.querySelector('.dt-obs-act')?.value || 'toggle-mute';
+      const obsVal = (row.querySelector('.dt-obs')?.value || '').trim();
+      let obsPayload = null;
+      if (actionType === 'obs-scene' && obsVal) {
+        obsPayload = { type: 'switch-scene', sceneName: obsVal };
+      } else if (actionType === 'obs-action') {
+        obsPayload = obsAct === 'save-replay'
+          ? { type: 'save-replay' }
+          : (obsVal ? { type: 'toggle-mute', inputName: obsVal } : null);
+      }
+      triggers.push({
+        id: row.dataset.id || undefined,
+        enabled: true,
+        platform: row.querySelector('.dt-plat')?.value || 'any',
+        minAmount: Math.max(0, Math.floor(Number(row.querySelector('.dt-min')?.value) || 0)),
+        actionType,
+        target: row.querySelector('.dt-media')?.value || '',
+        obsPayload,
+        cooldownMs: Math.max(0, Math.min(60, Math.floor(Number(row.querySelector('.dt-cd')?.value) || 0))) * 1000
+      });
+    });
+  }
+  const checkedDisplay = document.querySelector('input[name="don-ingame-display"]:checked');
+  return {
+    saweria: {
+      mode: DON.saweria?.mode || 'off',
+      overlayUrl: (document.getElementById('don-url-saweria')?.value || '').trim(),
+      autoFallbackToEmbed: isTgl('tgl-don-autofb-saweria')
+    },
+    sociabuzz: {
+      mode: DON.sociabuzz?.mode || 'off',
+      overlayUrl: (document.getElementById('don-url-sociabuzz')?.value || '').trim(),
+      autoFallbackToEmbed: isTgl('tgl-don-autofb-sociabuzz')
+    },
+    inGameDisplay: checkedDisplay ? checkedDisplay.value : (DON.inGameDisplay || 'piggyback_chat'),
+    alertStyle: {
+      sound: document.getElementById('don-alert-sound')?.value || '',
+      animation: document.getElementById('don-alert-anim')?.value || 'pop',
+      durationMs: Math.max(2000, Math.min(15000, Math.round(Number(document.getElementById('don-alert-dur')?.value) || 5500)))
+    },
+    triggers
+  };
+}
+
+async function enableDonationPerf() {
+  const btn = document.getElementById('btn-enable-don-perf');
+  if (btn) btn.disabled = true;
+  try {
+    const r = await fetch('/api/perf-settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ donations: true })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok && d.settings) {
+      perfState = { ...perfState, ...d.settings };
+      applyDonationUI();
+      toast('Engine Donasi aktif.');
+    }
+  } catch (e) {
+    toast('Error: ' + e.message);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function testDonationLocal(platform) {
+  try {
+    const r = await fetch('/api/donations/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ platform, user: 'DonaturTes', amount: 25000, message: 'Semangat live-nya!' })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (r.status === 503) {
+      perfState.donations = false;
+      applyDonationUI();
+      toast(d.error || 'Aktifkan Engine Donasi terlebih dahulu.');
+      return;
+    }
+    if (!r.ok || d.ok === false) {
+      toast(d.error || 'Gagal mengirim tes donasi.');
+      return;
+    }
+    toast(tr('don_test_sent'));
+  } catch (e) {
+    toast('Error: ' + e.message);
+  }
+}
+
+async function reconnectDonation(platform) {
+  try {
+    const r = await fetch('/api/donations/reconnect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ platform })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.ok === false) {
+      toast(d.error || 'Gagal memuat ulang bridge donasi.');
+      return;
+    }
+    toast('Bridge donasi dimuat ulang.');
+  } catch (e) {
+    toast('Error: ' + e.message);
+  }
+}
+
+async function fallbackDonation(platform) {
+  try {
+    const r = await fetch('/api/donations/fallback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ platform })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.ok === false) {
+      toast(d.error || 'Gagal beralih ke Overlay Resmi.');
+      return;
+    }
+    if (d.settings) DON = { ...DON, ...d.settings };
+    if (d.status) donStatus = { ...donStatus, ...d.status };
+    applyDonationUI();
+    toast('Beralih ke Overlay Resmi.');
+  } catch (e) {
+    toast('Error: ' + e.message);
   }
 }
 
@@ -1005,8 +1429,9 @@ function collectAll() {
 async function saveAll() {
   const data = collectAll();
   const ytData = collectYouTubeSettings();
+  const donData = collectDonationSettings();
   try {
-    const [r, yr] = await Promise.all([
+    const [r, yr, dr] = await Promise.all([
       fetch('/api/tiktok/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1016,6 +1441,11 @@ async function saveAll() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(ytData)
+      }).catch(() => null),
+      fetch('/api/donations/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(donData)
       }).catch(() => null)
     ]);
     const d = await r.json();
@@ -1023,6 +1453,16 @@ async function saveAll() {
       const yd = await yr.json().catch(() => null);
       if (yd && yd.settings) YT = { ...YT, ...yd.settings };
       else YT = { ...YT, ...ytData };
+    }
+    if (dr) {
+      const dd = await dr.json().catch(() => null);
+      if (dr.ok && dd && dd.settings) {
+        DON = { ...DON, ...dd.settings };
+        applyDonationUI();
+      } else if (!dr.ok && dd && dd.error) {
+        toast(dd.error);
+        return;
+      }
     }
     if (d.ok) {
       toast(tr('tt_saved_toast'));
@@ -1185,7 +1625,7 @@ function addLog(type, user, text, extra) {
   const empty = document.getElementById('log-empty');
   if (!list) return;
 
-  const platform = (extra && (extra.platform === 'youtube' || extra.platform === 'tiktok'))
+  const platform = (extra && (extra.platform === 'youtube' || extra.platform === 'tiktok' || extra.platform === 'saweria' || extra.platform === 'sociabuzz'))
     ? extra.platform
     : 'system';
   const safeUser = String(user || '');
@@ -1238,6 +1678,12 @@ function addLog(type, user, text, extra) {
     platBadge.className = `log-plat-badge is-${platform}`;
     platBadge.setAttribute('title', platform === 'youtube' ? 'YouTube' : 'TikTok');
     platBadge.appendChild(createIcon(platform === 'youtube' ? 'platform-youtube' : 'platform-tiktok', 'icon-sm'));
+    content.appendChild(platBadge);
+  } else if (platform === 'saweria' || platform === 'sociabuzz') {
+    const platBadge = document.createElement('span');
+    platBadge.className = `log-plat-badge is-${platform}`;
+    platBadge.setAttribute('title', platform === 'sociabuzz' ? 'SociaBuzz' : 'Saweria');
+    platBadge.appendChild(createIcon('coins', 'icon-sm'));
     content.appendChild(platBadge);
   }
 
@@ -1492,6 +1938,52 @@ function toggleIGEditMode() {
 
 function bindEvents() {
   document.getElementById('btn-enable-yt-perf')?.addEventListener('click', enableYouTubePerf);
+  document.getElementById('btn-enable-don-perf')?.addEventListener('click', enableDonationPerf);
+  document.querySelectorAll('.don-mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const p = btn.dataset.donPlatform;
+      const m = btn.dataset.donMode;
+      if ((p === 'saweria' || p === 'sociabuzz') && m) {
+        DON[p] = { ...(DON[p] || {}), mode: m };
+        syncDonationModeVisibility();
+      }
+    });
+  });
+  document.querySelectorAll('input[name="don-ingame-display"]').forEach(r => {
+    r.addEventListener('change', () => {
+      DON.inGameDisplay = r.value;
+      syncDonationModeVisibility();
+    });
+  });
+  document.getElementById('don-url-clear-saweria')?.addEventListener('click', () => {
+    const el = document.getElementById('don-url-saweria');
+    if (el) el.value = '';
+  });
+  document.getElementById('don-url-clear-sociabuzz')?.addEventListener('click', () => {
+    const el = document.getElementById('don-url-sociabuzz');
+    if (el) el.value = '';
+  });
+  document.getElementById('btn-don-test-saweria')?.addEventListener('click', () => testDonationLocal('saweria'));
+  document.getElementById('btn-don-test-sociabuzz')?.addEventListener('click', () => testDonationLocal('sociabuzz'));
+  document.getElementById('btn-don-reconn-saweria')?.addEventListener('click', () => reconnectDonation('saweria'));
+  document.getElementById('btn-don-reconn-sociabuzz')?.addEventListener('click', () => reconnectDonation('sociabuzz'));
+  document.getElementById('btn-don-fallback-saweria')?.addEventListener('click', () => fallbackDonation('saweria'));
+  document.getElementById('btn-don-fallback-sociabuzz')?.addEventListener('click', () => fallbackDonation('sociabuzz'));
+  document.getElementById('btn-add-don-trigger')?.addEventListener('click', addDonationTrigger);
+  document.getElementById('btn-don-ig-toggle')?.addEventListener('click', () => {
+    if (window.kskElectron && window.kskElectron.toggleDonationOverlay) {
+      window.kskElectron.toggleDonationOverlay();
+    } else {
+      toast(tr('tt_ingame_electron_only'));
+    }
+  });
+  document.getElementById('btn-don-ig-edit')?.addEventListener('click', () => {
+    if (window.kskElectron && window.kskElectron.toggleDonationOverlayEdit) {
+      window.kskElectron.toggleDonationOverlayEdit();
+    } else {
+      toast(tr('tt_ingame_electron_only'));
+    }
+  });
   document.getElementById('btn-connect-all')?.addEventListener('click', doConnectAll);
   document.getElementById('btn-disconnect-all')?.addEventListener('click', doDisconnectAll);
 
@@ -1594,8 +2086,9 @@ function bindEvents() {
 (async () => {
   bindEvents();
   await KSK.init('tiktok');
-  await Promise.all([loadMedia(), loadSettings(), loadYouTubeData()]);
+  await Promise.all([loadMedia(), loadSettings(), loadYouTubeData(), loadDonationData()]);
   applyUI();
   applyYouTubeUI();
+  applyDonationUI();
   await loadStatus();
 })();
