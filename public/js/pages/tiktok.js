@@ -10,8 +10,8 @@ let YT = {
   autoConnect: false,
   showPlatformBadge: false,
   showAvatar: false,
-  superChatAlert: { enabled: true, sound: '', animation: 'pop', message: 'Super Chat {amount} dari {user}!' },
-  membershipAlert: { enabled: true, sound: '', animation: 'pop', message: 'Selamat bergabung jadi member, {user}!' }
+  superChatAlert: { enabled: true, sound: '', volume: 80, animation: 'pop', message: 'Super Chat {amount} dari {user}!' },
+  membershipAlert: { enabled: true, sound: '', volume: 80, animation: 'pop', message: 'Selamat bergabung jadi member, {user}!' }
 };
 let perfState = { tiktok: true, youtube: false, donations: false };
 let DON = {
@@ -19,7 +19,7 @@ let DON = {
   sociabuzz: { mode: 'off', overlayUrl: '', hasUrl: false, autoFallbackToEmbed: true, bounds: { x: 40, y: 320, width: 460, height: 260 } },
   inGameDisplay: 'piggyback_chat',
   popupBounds: { x: 420, y: 32, width: 440, height: 180 },
-  alertStyle: { durationMs: 5500, sound: '', animation: 'pop' },
+  alertStyle: { durationMs: 5500, sound: '', volume: 80, animation: 'pop' },
   triggers: []
 };
 let donStatus = {
@@ -280,6 +280,19 @@ socket.on('live-alert', d => {
     test: !!d.test
   });
 });
+socket.on('show-media', d => {
+  if (!d || d._isAlertSound !== true || !d.filename) return;
+  if (!isTgl('tgl-alert-monitor')) return;
+  const vol = Math.max(0, Math.min(1, (Number(d.volume) || 0) / 100));
+  if (vol <= 0) return;
+  const audioEl = document.getElementById('live-alert-audio');
+  if (!audioEl) return;
+  audioEl.pause();
+  audioEl.src = '/assets/' + encodeURIComponent(d.filename);
+  audioEl.volume = vol;
+  audioEl.play().catch(() => {});
+});
+socket.on('stop-audio', () => stopLocalAlertAudio());
 
 /* ── DATA LOADING ─────────────────────────────────────── */
 
@@ -472,6 +485,89 @@ function syncDonationModeVisibility() {
   document.getElementById('don-popup-controls')?.classList.toggle('hidden', !(bridgeOn && DON.inGameDisplay === 'separate_window'));
 }
 
+function formatVolPct(v) {
+  const n = Number(v);
+  const clamped = Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : 0;
+  return `${clamped}%`;
+}
+
+function setVolControl(inputId, valId, value) {
+  const n = Number(value);
+  const clamped = Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : 80;
+  const inp = document.getElementById(inputId);
+  const lbl = document.getElementById(valId);
+  if (inp) inp.value = String(clamped);
+  if (lbl) lbl.textContent = formatVolPct(clamped);
+}
+
+function collectAlertAudio() {
+  const masterEl = document.getElementById('alert-master-vol');
+  const raw = masterEl ? Number(masterEl.value) : 100;
+  return {
+    masterVolume: Number.isFinite(raw) ? Math.max(0, Math.min(100, Math.round(raw))) : 100,
+    muted: isTgl('tgl-alert-mute'),
+    localMonitor: isTgl('tgl-alert-monitor')
+  };
+}
+
+function stopLocalAlertAudio() {
+  const audioEl = document.getElementById('live-alert-audio');
+  if (audioEl) {
+    audioEl.pause();
+    audioEl.currentTime = 0;
+    audioEl.src = '';
+  }
+  document.querySelectorAll('.alert-preview-btn.is-playing').forEach(b => b.classList.remove('is-playing'));
+}
+
+function previewAlertSound(selectId, volInputId, btnId) {
+  const btn = document.getElementById(btnId);
+  if (btn && btn.classList.contains('is-playing')) {
+    stopLocalAlertAudio();
+    return;
+  }
+  const sel = document.getElementById(selectId);
+  const filename = sel ? sel.value : '';
+  if (!filename) {
+    toast(tr('alert_sound_none_toast'));
+    return;
+  }
+  if (isTgl('tgl-alert-mute')) {
+    toast(tr('alert_audio_muted_toast'));
+    return;
+  }
+  const masterRaw = Number(document.getElementById('alert-master-vol')?.value);
+  const master = Number.isFinite(masterRaw) ? Math.max(0, Math.min(100, Math.round(masterRaw))) : 100;
+  const itemRaw = Number(document.getElementById(volInputId)?.value);
+  const itemVol = Number.isFinite(itemRaw) ? Math.max(0, Math.min(100, Math.round(itemRaw))) : 80;
+  const eff = Math.max(0, Math.min(1, (itemVol * master) / 10000));
+  const audioEl = document.getElementById('live-alert-audio');
+  if (!audioEl) return;
+  stopLocalAlertAudio();
+  if (btn) btn.classList.add('is-playing');
+  audioEl.src = '/assets/' + encodeURIComponent(filename);
+  audioEl.volume = eff;
+  audioEl.onended = () => { if (btn) btn.classList.remove('is-playing'); };
+  audioEl.onerror = () => { if (btn) btn.classList.remove('is-playing'); };
+  audioEl.play().catch(() => { if (btn) btn.classList.remove('is-playing'); });
+}
+
+function stopAllAlertAudio() {
+  stopLocalAlertAudio();
+  fetch('/stop-audio', { method: 'POST' }).catch(() => {});
+  toast(tr('alert_audio_stopped_toast'));
+}
+
+function persistAlertAudioImmediate() {
+  const alertAudio = collectAlertAudio();
+  S.alertAudio = alertAudio;
+  fetch('/api/tiktok/settings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ alertAudio })
+  }).catch(() => {});
+}
+
 function applyDonationUI(opts = {}) {
   const forceUrls = opts && opts.forceUrls === true;
   const perfOn = perfState.donations === true;
@@ -500,6 +596,7 @@ function applyDonationUI(opts = {}) {
   const animEl = document.getElementById('don-alert-anim');
   if (durEl) durEl.value = DON.alertStyle?.durationMs || 5500;
   if (animEl) animEl.value = DON.alertStyle?.animation || 'pop';
+  setVolControl('don-alert-vol', 'don-alert-vol-val', DON.alertStyle?.volume ?? 80);
   populateFollowSound();
 
   syncDonationModeVisibility();
@@ -697,6 +794,7 @@ function collectDonationSettings() {
     inGameDisplay: checkedDisplay ? checkedDisplay.value : (DON.inGameDisplay || 'piggyback_chat'),
     alertStyle: {
       sound: document.getElementById('don-alert-sound')?.value || '',
+      volume: Math.max(0, Math.min(100, Math.round(Number(document.getElementById('don-alert-vol')?.value ?? 80)))),
       animation: document.getElementById('don-alert-anim')?.value || 'pop',
       durationMs: Math.max(2000, Math.min(15000, Math.round(Number(document.getElementById('don-alert-dur')?.value) || 5500)))
     },
@@ -837,12 +935,14 @@ function applyYouTubeUI() {
   if (scMsg) scMsg.value = YT.superChatAlert?.message || 'Super Chat {amount} dari {user}!';
   const scAnim = document.getElementById('yt-sc-anim');
   if (scAnim) scAnim.value = YT.superChatAlert?.animation || 'pop';
+  setVolControl('yt-sc-vol', 'yt-sc-vol-val', YT.superChatAlert?.volume ?? 80);
 
   setTgl('tgl-yt-mem', YT.membershipAlert?.enabled !== false);
   const memMsg = document.getElementById('yt-mem-msg');
   if (memMsg) memMsg.value = YT.membershipAlert?.message || 'Selamat bergabung jadi member, {user}!';
   const memAnim = document.getElementById('yt-mem-anim');
   if (memAnim) memAnim.value = YT.membershipAlert?.animation || 'pop';
+  setVolControl('yt-mem-vol', 'yt-mem-vol-val', YT.membershipAlert?.volume ?? 80);
 
   populateFollowSound();
   applyLiveModeUI();
@@ -902,12 +1002,14 @@ function collectYouTubeSettings() {
     superChatAlert: {
       enabled: document.getElementById('tgl-yt-sc') ? isTgl('tgl-yt-sc') : (YT.superChatAlert?.enabled !== false),
       sound: document.getElementById('yt-sc-snd')?.value || '',
+      volume: Math.max(0, Math.min(100, Math.round(Number(document.getElementById('yt-sc-vol')?.value ?? 80)))),
       animation: document.getElementById('yt-sc-anim')?.value || 'pop',
       message: document.getElementById('yt-sc-msg')?.value || 'Super Chat {amount} dari {user}!'
     },
     membershipAlert: {
       enabled: document.getElementById('tgl-yt-mem') ? isTgl('tgl-yt-mem') : (YT.membershipAlert?.enabled !== false),
       sound: document.getElementById('yt-mem-snd')?.value || '',
+      volume: Math.max(0, Math.min(100, Math.round(Number(document.getElementById('yt-mem-vol')?.value ?? 80)))),
       animation: document.getElementById('yt-mem-anim')?.value || 'pop',
       message: document.getElementById('yt-mem-msg')?.value || 'Selamat bergabung jadi member, {user}!'
     }
@@ -1133,6 +1235,10 @@ function applyUI() {
   setTgl('tgl-follow', S.followAlert?.enabled);
   const followMsg = document.getElementById('follow-msg');
   if (followMsg) followMsg.value = S.followAlert?.message || tr('tt_follow_msg_default');
+  setVolControl('follow-vol', 'follow-vol-val', S.followAlert?.volume ?? 80);
+  setVolControl('alert-master-vol', 'alert-master-vol-val', S.alertAudio?.masterVolume ?? 100);
+  setTgl('tgl-alert-mute', !!S.alertAudio?.muted);
+  setTgl('tgl-alert-monitor', !!S.alertAudio?.localMonitor);
   populateFollowSound();
 
   setTgl('tgl-chat', S.chatOverlay?.enabled !== false);
@@ -1441,9 +1547,11 @@ function collectAll() {
     followAlert: {
       enabled: isTgl('tgl-follow'),
       sound: document.getElementById('follow-snd').value,
+      volume: Math.max(0, Math.min(100, Math.round(Number(document.getElementById('follow-vol')?.value ?? 80)))),
       message: document.getElementById('follow-msg').value,
       animation: 'pop'
     },
+    alertAudio: collectAlertAudio(),
     chatOverlay: {
       enabled: isTgl('tgl-chat'),
       showMemberJoin: document.getElementById('tgl-chat-member') ? isTgl('tgl-chat-member') : !!S.chatOverlay?.showMemberJoin,
@@ -2136,6 +2244,27 @@ function bindEvents() {
   });
   document.getElementById('tgl-chat-autohide')?.addEventListener('change', syncChatFadeInputs);
   document.getElementById('tgl-ig-autohide')?.addEventListener('change', syncChatFadeInputs);
+
+  for (const [inpId, lblId] of [
+    ['alert-master-vol', 'alert-master-vol-val'],
+    ['follow-vol', 'follow-vol-val'],
+    ['yt-sc-vol', 'yt-sc-vol-val'],
+    ['yt-mem-vol', 'yt-mem-vol-val'],
+    ['don-alert-vol', 'don-alert-vol-val']
+  ]) {
+    document.getElementById(inpId)?.addEventListener('input', e => {
+      const lbl = document.getElementById(lblId);
+      if (lbl) lbl.textContent = formatVolPct(e.target.value);
+    });
+  }
+  document.getElementById('alert-master-vol')?.addEventListener('change', persistAlertAudioImmediate);
+  document.getElementById('tgl-alert-mute')?.addEventListener('change', persistAlertAudioImmediate);
+  document.getElementById('tgl-alert-monitor')?.addEventListener('change', persistAlertAudioImmediate);
+  document.getElementById('btn-stop-alert-audio')?.addEventListener('click', stopAllAlertAudio);
+  document.getElementById('btn-preview-follow-snd')?.addEventListener('click', () => previewAlertSound('follow-snd', 'follow-vol', 'btn-preview-follow-snd'));
+  document.getElementById('btn-preview-yt-sc-snd')?.addEventListener('click', () => previewAlertSound('yt-sc-snd', 'yt-sc-vol', 'btn-preview-yt-sc-snd'));
+  document.getElementById('btn-preview-yt-mem-snd')?.addEventListener('click', () => previewAlertSound('yt-mem-snd', 'yt-mem-vol', 'btn-preview-yt-mem-snd'));
+  document.getElementById('btn-preview-don-snd')?.addEventListener('click', () => previewAlertSound('don-alert-sound', 'don-alert-vol', 'btn-preview-don-snd'));
 
   document.getElementById('btn-test-chat')?.addEventListener('click', testChat);
   document.getElementById('btn-test-member')?.addEventListener('click', testMember);

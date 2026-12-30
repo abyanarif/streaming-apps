@@ -120,6 +120,36 @@
 
         <!-- TAB: GIFT TRIGGERS & FOLLOW / YOUTUBE ALERTS -->
         <section class="tt-panel" id="panel-gifts" role="tabpanel" aria-labelledby="tab-btn-gifts" hidden>
+          <div class="tt-card" id="alert-audio-card">
+            <div class="tt-card-body">
+              <div class="tt-card-title-row">
+                <h2 class="tt-section-title live-card-title">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#volume-2"/></svg>
+                  <span data-i18n="alert_audio_title">Pengaturan Suara Alert</span>
+                </h2>
+                <label class="tt-toggle-wrap">
+                  <span class="tt-toggle-lbl" data-i18n="alert_audio_mute">Mute semua alert</span>
+                  <span class="toggle"><input type="checkbox" id="tgl-alert-mute"><span class="toggle-track"></span></span>
+                </label>
+              </div>
+              <div class="tt-field">
+                <label class="tt-lbl" for="alert-master-vol"><span data-i18n="alert_audio_master">Volume master alert</span> (<span class="tabnum" id="alert-master-vol-val">100%</span>)</label>
+                <input type="range" class="tt-range" id="alert-master-vol" min="0" max="100" step="5" value="100">
+              </div>
+              <div class="alert-audio-controls">
+                <label class="tt-toggle-wrap">
+                  <span class="tt-toggle-lbl" data-i18n="alert_audio_monitor">Monitor lokal di PC</span>
+                  <span class="toggle"><input type="checkbox" id="tgl-alert-monitor"><span class="toggle-track"></span></span>
+                </label>
+                <button type="button" class="btn btn-compact btn-ghost tt-btn-warn" id="btn-stop-alert-audio">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#stop-circle"/></svg>
+                  <span data-i18n="alert_audio_stop">Hentikan suara</span>
+                </button>
+              </div>
+              <p class="tt-hint" data-i18n="alert_audio_hint">Mengatur volume semua suara alert (Follow, Super Chat, Membership, Donasi) yang diputar lewat OBS (/obs.html). Aktifkan monitor lokal untuk ikut mendengarnya di aplikasi ini.</p>
+            </div>
+          </div>
+
           <div class="tt-card">
             <div class="tt-card-body">
               <h2 class="tt-section-title" data-i18n="tt_gifts_title">Trigger gift</h2>
@@ -153,7 +183,17 @@
               </div>
               <div class="tt-field">
                 <label class="tt-lbl" for="follow-snd" data-i18n="tt_follow_sound">Suara alert</label>
-                <select class="input tt-field-input" id="follow-snd"></select>
+                <div class="alert-snd-row">
+                  <select class="input tt-field-input" id="follow-snd"></select>
+                  <button type="button" class="btn btn-compact btn-ghost alert-preview-btn" id="btn-preview-follow-snd" aria-label="Tes suara alert follow">
+                    <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#volume-2"/></svg>
+                    <span data-i18n="alert_sound_preview">Tes</span>
+                  </button>
+                </div>
+              </div>
+              <div class="tt-field alert-vol-field">
+                <label class="tt-lbl" for="follow-vol"><span data-i18n="alert_sound_volume">Volume suara</span> (<span class="tabnum" id="follow-vol-val">80%</span>)</label>
+                <input type="range" class="tt-range" id="follow-vol" min="0" max="100" step="5" value="80">
               </div>
               <div class="tt-field">
                 <label class="tt-lbl" for="follow-msg" data-i18n="tt_follow_msg_label">Pesan alert (gunakan {user})</label>
@@ -186,7 +226,13 @@
                 <div class="tt-grid-2">
                   <div class="tt-field">
                     <label class="tt-lbl" for="yt-sc-snd" data-i18n="tt_follow_sound">Suara alert</label>
-                    <select class="input tt-field-input" id="yt-sc-snd"></select>
+                    <div class="alert-snd-row">
+                      <select class="input tt-field-input" id="yt-sc-snd"></select>
+                      <button type="button" class="btn btn-compact btn-ghost alert-preview-btn" id="btn-preview-yt-sc-snd" aria-label="Tes suara Super Chat">
+                        <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#volume-2"/></svg>
+                        <span data-i18n="alert_sound_preview">Tes</span>
+                      </button>
+                    </div>
                   </div>
                   <div class="tt-field">
                     <label class="tt-lbl" for="yt-sc-anim">Animasi</label>
@@ -196,6 +242,10 @@
                       <option value="bounce">Bounce</option>
                     </select>
                   </div>
+                </div>
+                <div class="tt-field alert-vol-field">
+                  <label class="tt-lbl" for="yt-sc-vol"><span data-i18n="alert_sound_volume">Volume suara</span> (<span class="tabnum" id="yt-sc-vol-val">80%</span>)</label>
+                  <input type="range" class="tt-range" id="yt-sc-vol" min="0" max="100" step="5" value="80">
                 </div>
                 <div class="tt-field">
                   <label class="tt-lbl" for="yt-sc-msg">Pesan alert (gunakan {user} &amp; {amount})</label>
@@ -214,7 +264,13 @@
                 <div class="tt-grid-2">
                   <div class="tt-field">
                     <label class="tt-lbl" for="yt-mem-snd" data-i18n="tt_follow_sound">Suara alert</label>
-                    <select class="input tt-field-input" id="yt-mem-snd"></select>
+                    <div class="alert-snd-row">
+                      <select class="input tt-field-input" id="yt-mem-snd"></select>
+                      <button type="button" class="btn btn-compact btn-ghost alert-preview-btn" id="btn-preview-yt-mem-snd" aria-label="Tes suara Membership">
+                        <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#volume-2"/></svg>
+                        <span data-i18n="alert_sound_preview">Tes</span>
+                      </button>
+                    </div>
                   </div>
                   <div class="tt-field">
                     <label class="tt-lbl" for="yt-mem-anim">Animasi</label>
@@ -224,6 +280,10 @@
                       <option value="bounce">Bounce</option>
                     </select>
                   </div>
+                </div>
+                <div class="tt-field alert-vol-field">
+                  <label class="tt-lbl" for="yt-mem-vol"><span data-i18n="alert_sound_volume">Volume suara</span> (<span class="tabnum" id="yt-mem-vol-val">80%</span>)</label>
+                  <input type="range" class="tt-range" id="yt-mem-vol" min="0" max="100" step="5" value="80">
                 </div>
                 <div class="tt-field">
                   <label class="tt-lbl" for="yt-mem-msg">Pesan alert (gunakan {user})</label>
@@ -683,7 +743,13 @@
               <div class="tt-grid-3">
                 <div class="tt-field">
                   <label class="tt-lbl" for="don-alert-sound" data-i18n="tt_follow_sound">Suara alert</label>
-                  <select class="input tt-field-input" id="don-alert-sound"></select>
+                  <div class="alert-snd-row">
+                    <select class="input tt-field-input" id="don-alert-sound"></select>
+                    <button type="button" class="btn btn-compact btn-ghost alert-preview-btn" id="btn-preview-don-snd" aria-label="Tes suara alert donasi">
+                      <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#volume-2"/></svg>
+                      <span data-i18n="alert_sound_preview">Tes</span>
+                    </button>
+                  </div>
                 </div>
                 <div class="tt-field">
                   <label class="tt-lbl" for="don-alert-anim">Animasi</label>
@@ -697,6 +763,10 @@
                   <label class="tt-lbl" for="don-alert-dur">Durasi (ms)</label>
                   <input type="number" class="input tt-field-input" id="don-alert-dur" value="5500" min="2000" max="15000" step="500">
                 </div>
+              </div>
+              <div class="tt-field alert-vol-field">
+                <label class="tt-lbl" for="don-alert-vol"><span data-i18n="alert_sound_volume">Volume suara</span> (<span class="tabnum" id="don-alert-vol-val">80%</span>)</label>
+                <input type="range" class="tt-range" id="don-alert-vol" min="0" max="100" step="5" value="80">
               </div>
               <p class="tt-hint" data-i18n="don_ingame_audio_note">Hidden bridge selalu di-mute otomatis. Untuk hasil paling bersih, matikan juga suara alert bawaan di dashboard Saweria/SociaBuzz saat memakai Integrasi Lokal.</p>
             </div>
@@ -809,6 +879,7 @@
 </div>
 </div><!-- #ksk-content -->
 
+<audio id="live-alert-audio" preload="none"></audio>
 <script src="/socket.io/socket.io.js"></script>
 <script src="/ksk-ui.js"></script>
 <script src="/js/chat-member.js"></script>

@@ -484,6 +484,30 @@ describe('Local Donations (Saweria & SociaBuzz)', () => {
     const testOff = await httpJson('127.0.0.1', offCtx.port, 'POST', '/api/donations/test', { platform: 'saweria' });
     assert.equal(testOff.status, 503);
     assert.equal(testOff.json().code, 'DONATIONS_DISABLED');
+
+    // Alert audio master volume, mute, monitor, and per-alert volume clamping
+    const ttAud = await httpJson('127.0.0.1', offCtx.port, 'POST', '/api/tiktok/settings', {
+      alertAudio: { masterVolume: 140, muted: true, localMonitor: true },
+      followAlert: { enabled: true, sound: '', volume: -15, animation: 'pop', message: 'Hi {user}' },
+    });
+    assert.equal(ttAud.status, 200);
+    const ttGet = await httpJson('127.0.0.1', offCtx.port, 'GET', '/api/tiktok/settings');
+    assert.deepEqual(ttGet.json().alertAudio, { masterVolume: 100, muted: true, localMonitor: true });
+    assert.equal(ttGet.json().followAlert.volume, 0);
+
+    const ytAud = await httpJson('127.0.0.1', offCtx.port, 'POST', '/api/youtube/settings', {
+      superChatAlert: { enabled: true, sound: '', volume: 65, animation: 'pop', message: 'SC' },
+      membershipAlert: { enabled: true, sound: '', volume: 180, animation: 'pop', message: 'Mem' },
+    });
+    assert.equal(ytAud.status, 200);
+    assert.equal(ytAud.json().settings.superChatAlert.volume, 65);
+    assert.equal(ytAud.json().settings.membershipAlert.volume, 100);
+
+    const donAud = await httpJson('127.0.0.1', offCtx.port, 'POST', '/api/donations/settings', {
+      alertStyle: { volume: 55, durationMs: 5500, animation: 'pop', sound: '' },
+    });
+    assert.equal(donAud.status, 200);
+    assert.equal(donAud.json().settings.alertStyle.volume, 55);
   });
 
   it('5) passes static Electron sandbox, mute-before-loadURL, and preload isolation audit', () => {
@@ -542,6 +566,9 @@ describe('Local Donations (Saweria & SociaBuzz)', () => {
     assert.equal(/\son(click|change|input|keydown|submit)\s*=/i.test(ttHtml), false);
     assert.ok(ttHtml.includes('id="tgl-ig-overlay"'));
     assert.ok(ttHtml.includes('id="tgl-don-overlay"'));
+    for (const id of ['alert-master-vol', 'tgl-alert-mute', 'tgl-alert-monitor', 'follow-vol', 'yt-sc-vol', 'yt-mem-vol', 'don-alert-vol']) {
+      assert.ok(ttHtml.includes(`id="${id}"`), `Missing alert audio control #${id}`);
+    }
 
     const donCssIdx = ttCss.indexOf('LOCAL DONATIONS (PHASE 3');
     assert.ok(donCssIdx > 0);
