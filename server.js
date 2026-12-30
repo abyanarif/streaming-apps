@@ -1278,17 +1278,32 @@ function buildTikTokLikeEvent(u, delta, roomTotal, isTest = false) {
   };
 }
 
+function normalizeChatTiming(raw, fallback) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const fb = fallback && typeof fallback === 'object' ? fallback : { autoHide: false, staySeconds: 15, fadeDurationMs: 500 };
+  const autoHide = src.autoHide !== undefined ? !!src.autoHide : !!fb.autoHide;
+  const rawStay = Number(src.staySeconds);
+  const staySeconds = Number.isFinite(rawStay)
+    ? Math.max(1, Math.min(300, Math.round(rawStay)))
+    : (Number.isFinite(Number(fb.staySeconds)) ? Math.max(1, Math.min(300, Math.round(Number(fb.staySeconds)))) : 15);
+  const rawFade = Number(src.fadeDurationMs);
+  const fadeDurationMs = Number.isFinite(rawFade)
+    ? Math.max(100, Math.min(5000, Math.round(rawFade)))
+    : (Number.isFinite(Number(fb.fadeDurationMs)) ? Math.max(100, Math.min(5000, Math.round(Number(fb.fadeDurationMs)))) : 500);
+  return { autoHide, staySeconds, fadeDurationMs };
+}
+
 function loadTTSettings() {
   const defaults = {
     username: '',
     autoConnect: false,
-    chatOverlay: { enabled: true, showMemberJoin: false, showAvatar: false, maxMessages: 15, fontSize: 14, opacity: 0.85, canvasW: 1920, canvasH: 1080, x: 30, y: 690, w: 420, h: 360 },
+    chatOverlay: { enabled: true, showMemberJoin: false, showAvatar: false, autoHide: false, staySeconds: 15, fadeDurationMs: 500, maxMessages: 15, fontSize: 14, opacity: 0.85, canvasW: 1920, canvasH: 1080, x: 30, y: 690, w: 420, h: 360 },
     likesOverlay: { ...DEFAULT_LIKES_OVERLAY },
     commands: {},
     gifts: {},
     followAlert: { enabled: true, sound: '', animation: 'pop', message: 'Terima kasih {user}!' },
     spamGuard: { enabled: true, cooldownMs: 5000, maxPerMinute: 10 },
-    inGameOverlay: { enabled: false, showMemberJoin: false, showAvatar: false, opacity: 0.7, fontSize: 14, x: 30, y: 30, width: 380, height: 450 },
+    inGameOverlay: { enabled: false, showMemberJoin: false, showAvatar: false, autoHide: false, staySeconds: 15, fadeDurationMs: 500, opacity: 0.7, fontSize: 14, x: 30, y: 30, width: 380, height: 450 },
     activityLog: { showAvatar: false }
   };
   try {
@@ -1304,6 +1319,7 @@ function loadTTSettings() {
       chatOverlay: {
         ...defaults.chatOverlay,
         ...parsedChat,
+        ...normalizeChatTiming(parsedChat, defaults.chatOverlay),
         showMemberJoin: legacyShowMember,
         showAvatar: !!parsedChat.showAvatar
       },
@@ -1314,6 +1330,7 @@ function loadTTSettings() {
       inGameOverlay: {
         ...defaults.inGameOverlay,
         ...parsedIg,
+        ...normalizeChatTiming(parsedIg, defaults.inGameOverlay),
         showMemberJoin: parsedIg.showMemberJoin !== undefined ? !!parsedIg.showMemberJoin : legacyShowMember,
         showAvatar: !!parsedIg.showAvatar
       },
@@ -1670,6 +1687,7 @@ app.post('/api/tiktok/settings', (req, res) => {
     merged.chatOverlay = {
       ...current.chatOverlay,
       ...req.body.chatOverlay,
+      ...normalizeChatTiming(req.body.chatOverlay, current.chatOverlay),
       showMemberJoin: req.body.chatOverlay.showMemberJoin !== undefined
         ? !!req.body.chatOverlay.showMemberJoin
         : !!current.chatOverlay?.showMemberJoin,
@@ -1702,6 +1720,7 @@ app.post('/api/tiktok/settings', (req, res) => {
     nextIg.showAvatar = req.body.inGameOverlay.showAvatar !== undefined
       ? !!req.body.inGameOverlay.showAvatar
       : !!current.inGameOverlay?.showAvatar;
+    Object.assign(nextIg, normalizeChatTiming(req.body.inGameOverlay, current.inGameOverlay));
     merged.inGameOverlay = nextIg;
   }
   if (req.body.activityLog && typeof req.body.activityLog === 'object') {
@@ -3395,6 +3414,7 @@ const _donationTriggerCooldowns = new Map();
 const DONATION_RATE_WINDOW_MS = 5000;
 const DONATION_RATE_MAX = 10;
 const DONATION_DEDUP_MAX = 500;
+const DONATION_DEDUP_TTL_MS = 4000;
 
 let _donationRuntimeStatus = {
   saweria: { state: 'idle', health: 'ok', effectiveMode: 'off', fallbackRecommended: false, fallbackActive: false, errorCode: null },
@@ -3434,10 +3454,19 @@ function loadDonationSettings() {
 function saveDonationSettings(data) {
   const utils = loadDonationUtils();
   const next = utils.normalizeDonationSettings(data, utils.DONATION_DEFAULTS);
+  const json = JSON.stringify(next, null, 2);
+  const tmpFile = `${DONATION_SETTINGS_FILE}.tmp.${process.pid}.${Date.now()}`;
   try {
-    fs.writeFileSync(DONATION_SETTINGS_FILE, JSON.stringify(next, null, 2));
+    fs.writeFileSync(tmpFile, json);
+    try {
+      fs.renameSync(tmpFile, DONATION_SETTINGS_FILE);
+    } catch {
+      try { fs.unlinkSync(tmpFile); } catch {}
+      fs.writeFileSync(DONATION_SETTINGS_FILE, json);
+    }
     return next;
   } catch (e) {
+    try { fs.unlinkSync(tmpFile); } catch {}
     console.error('[donations] Failed to save settings:', e?.code || 'WRITE_ERROR');
     return null;
   }
@@ -3447,7 +3476,7 @@ function isDonationInChatOverlayEnabled() {
   if (loadPerfSettings().donations !== true) return false;
   const raw = readDonationSettingsRaw();
   if (!raw) return false;
-  if (raw.inGameDisplay !== 'piggyback_chat') return false;
+  if ((raw.inGameDisplay || 'piggyback_chat') !== 'piggyback_chat') return false;
   return Boolean(
     (raw.saweria && raw.saweria.mode === 'local_bridge') ||
     (raw.sociabuzz && raw.sociabuzz.mode === 'local_bridge')
@@ -3519,11 +3548,12 @@ function emitDonationSettingsUpdated(settings) {
   io.emit('donation-settings-updated', getMaskedDonationSettingsPayload(settings));
 }
 
-function syncDonationsToElectron(perfEnabled, settings) {
+function syncDonationsToElectron(perfEnabled, settings, opts = {}) {
   sendToElectronParent({
     type: 'donations-sync',
     perfEnabled: perfEnabled === true,
     settings: perfEnabled === true ? (settings || loadDonationSettings()) : null,
+    forceReload: Boolean(opts && opts.forceReload),
   });
 }
 
@@ -3550,18 +3580,20 @@ function checkDonationRateAndDedup(platform, fingerprint, nowMs = Date.now()) {
     return { allowed: false, reason: 'rate_limit' };
   }
   if (fingerprint) {
+    const ttlMs = typeof DONATION_DEDUP_TTL_MS === 'number' ? DONATION_DEDUP_TTL_MS : 4000;
     let seen = _donationDedupKeys.get(platform);
     if (!seen) {
-      seen = new Set();
+      seen = new Map();
       _donationDedupKeys.set(platform, seen);
     }
     const key = String(fingerprint).slice(0, 128);
-    if (seen.has(key)) {
+    const exp = Number(seen.get(key)) || 0;
+    if (exp > nowMs) {
       return { allowed: false, reason: 'duplicate' };
     }
-    seen.add(key);
+    seen.set(key, nowMs + ttlMs);
     while (seen.size > DONATION_DEDUP_MAX) {
-      const oldest = seen.values().next().value;
+      const oldest = seen.keys().next().value;
       seen.delete(oldest);
     }
   }
@@ -3679,6 +3711,7 @@ async function handleIncomingDonationEvent(rawPayload) {
   if (typeof rawPayload.rawText === 'string' && rawPayload.rawText.trim()) {
     parsed = utils.parseDonationText(platform, rawPayload.rawText);
   }
+  console.log(`[donations] event platform=${platform} parsed=${Boolean(parsed && parsed.ok)}`);
   if (!parsed || !parsed.ok) return;
 
   const alertPayload = {
@@ -3692,6 +3725,7 @@ async function handleIncomingDonationEvent(rawPayload) {
     message: parsed.message,
     animation: settings.alertStyle.animation || 'pop',
     durationMs: settings.alertStyle.durationMs || 5500,
+    inChatOverlay: isDonationInChatOverlayEnabled(),
     test: false,
   };
 
@@ -3719,6 +3753,20 @@ process.on('message', (msg) => {
     emitDonationStatus();
   } else if (msg.type === 'donation-event') {
     handleIncomingDonationEvent(msg.payload).catch(() => {});
+  } else if (msg.type === 'donation-bounds-update' && msg.bounds && typeof msg.bounds === 'object') {
+    const utils = loadDonationUtils();
+    const current = loadDonationSettings();
+    const kind = msg.kind;
+    if (kind === 'popup') {
+      current.popupBounds = utils.normalizeBounds(msg.bounds, current.popupBounds);
+      saveDonationSettings(current);
+    } else if (kind === 'saweria' || kind === 'sociabuzz') {
+      current[kind] = {
+        ...current[kind],
+        bounds: utils.normalizeBounds(msg.bounds, current[kind].bounds),
+      };
+      saveDonationSettings(current);
+    }
   }
 });
 
@@ -3790,7 +3838,8 @@ app.post('/api/donations/settings', (req, res) => {
 
   const perfEnabled = loadPerfSettings().donations === true;
   if (perfEnabled) {
-    syncDonationsToElectron(true, next);
+    const shouldForceReload = body.reload === true || body.saweria !== undefined || body.sociabuzz !== undefined;
+    syncDonationsToElectron(true, next, { forceReload: shouldForceReload });
   } else {
     syncDonationsToElectron(false, null);
   }
@@ -3826,6 +3875,7 @@ app.post('/api/donations/test', requireDonationsEnabled, async (req, res) => {
     message,
     animation: settings.alertStyle.animation || 'pop',
     durationMs: settings.alertStyle.durationMs || 5500,
+    inChatOverlay: isDonationInChatOverlayEnabled(),
     test: true,
   };
 

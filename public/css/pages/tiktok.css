@@ -1159,6 +1159,16 @@
   min-width: 0;
 }
 
+.don-embed-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
 .don-autofb-wrap {
   padding: var(--s-2) var(--s-3);
   border-radius: var(--r-sm);
@@ -1249,6 +1259,57 @@
 
 .log-item[data-type="donation"] .log-user {
   color: var(--warning);
+}
+
+.overlay-switch-row {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.overlay-switch-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-1) var(--s-3);
+  min-height: 36px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.overlay-switch-pill[data-on="true"] {
+  border-color: color-mix(in srgb, var(--success) 50%, transparent);
+  background: color-mix(in srgb, var(--success) 10%, var(--surface-2));
+}
+
+.overlay-switch-label {
+  color: var(--text);
+}
+
+.overlay-switch-state {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  padding: 2px 6px;
+  border-radius: var(--r-pill);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--text-muted) 14%, transparent);
+}
+
+.overlay-switch-state[data-state="on"] {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 18%, transparent);
 }
 
 @media (max-width: 768px) {

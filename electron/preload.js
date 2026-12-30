@@ -26,4 +26,8 @@ contextBridge.exposeInMainWorld('kskElectron', {
   toggleDonationOverlayEdit: () => ipcRenderer.send('toggle-donation-overlay-edit'),
   setDonationOverlayBounds: (bounds) => ipcRenderer.send('set-donation-overlay-bounds', bounds),
   onDonationOverlayEditMode: (cb) => ipcRenderer.on('donation-overlay-edit-mode', (e, editing) => cb(editing)),
+
+  // ── OVERLAY STATE SYNC ──
+  getOverlayStates: () => ipcRenderer.invoke('get-overlay-states'),
+  onOverlayStateChanged: (cb) => ipcRenderer.on('overlay-state-changed', (e, state) => cb(state)),
 });

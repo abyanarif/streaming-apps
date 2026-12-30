@@ -33,6 +33,7 @@ let donStatus = {
   }
 };
 let donTriggersRendered = false;
+const donUrlDirty = { saweria: false, sociabuzz: false };
 let obsStateCache = { scenes: [], inputs: [] };
 let media = [];
 let cmdsRendered = false;
@@ -462,6 +463,8 @@ function syncDonationModeVisibility() {
     });
     const autofbWrap = document.getElementById(`don-autofb-wrap-${p}`);
     if (autofbWrap) autofbWrap.classList.toggle('hidden', mode !== 'local_bridge');
+    const embedCtrl = document.getElementById(`don-embed-ctrl-${p}`);
+    if (embedCtrl) embedCtrl.classList.toggle('hidden', mode !== 'official_embed');
   }
   const bridgeOn = hasAnyDonationBridge();
   document.getElementById('don-ingame-card')?.classList.toggle('hidden', !bridgeOn);
@@ -469,16 +472,24 @@ function syncDonationModeVisibility() {
   document.getElementById('don-popup-controls')?.classList.toggle('hidden', !(bridgeOn && DON.inGameDisplay === 'separate_window'));
 }
 
-function applyDonationUI() {
+function applyDonationUI(opts = {}) {
+  const forceUrls = opts && opts.forceUrls === true;
   const perfOn = perfState.donations === true;
   document.getElementById('don-perf-inline')?.classList.toggle('hidden', perfOn);
 
   for (const p of ['saweria', 'sociabuzz']) {
     const cfg = DON[p] || {};
     const urlEl = document.getElementById(`don-url-${p}`);
-    if (urlEl) urlEl.value = cfg.overlayUrl || '';
+    if (urlEl && (forceUrls || (!donUrlDirty[p] && document.activeElement !== urlEl))) {
+      urlEl.value = cfg.overlayUrl || '';
+      if (forceUrls) donUrlDirty[p] = false;
+    }
     const autoEl = document.getElementById(`tgl-don-autofb-${p}`);
     if (autoEl) autoEl.checked = cfg.autoFallbackToEmbed !== false;
+    const wEl = document.getElementById(`don-w-${p}`);
+    const hEl = document.getElementById(`don-h-${p}`);
+    if (wEl) wEl.value = String((cfg.bounds && Number(cfg.bounds.width)) || 640);
+    if (hEl) hEl.value = String((cfg.bounds && Number(cfg.bounds.height)) || 500);
   }
 
   document.querySelectorAll('input[name="don-ingame-display"]').forEach(r => {
@@ -659,16 +670,29 @@ function collectDonationSettings() {
     });
   }
   const checkedDisplay = document.querySelector('input[name="don-ingame-display"]:checked');
+  const readEmbedBounds = (p) => {
+    const prev = (DON[p] && DON[p].bounds) || { x: 40, y: p === 'saweria' ? 40 : 120, width: 640, height: 500 };
+    const wVal = Math.round(Number(document.getElementById(`don-w-${p}`)?.value) || prev.width || 640);
+    const hVal = Math.round(Number(document.getElementById(`don-h-${p}`)?.value) || prev.height || 500);
+    return {
+      x: Number.isFinite(Number(prev.x)) ? Math.round(Number(prev.x)) : 40,
+      y: Number.isFinite(Number(prev.y)) ? Math.round(Number(prev.y)) : (p === 'saweria' ? 40 : 120),
+      width: Math.max(300, Math.min(1920, wVal)),
+      height: Math.max(200, Math.min(1200, hVal)),
+    };
+  };
   return {
     saweria: {
       mode: DON.saweria?.mode || 'off',
       overlayUrl: (document.getElementById('don-url-saweria')?.value || '').trim(),
-      autoFallbackToEmbed: isTgl('tgl-don-autofb-saweria')
+      autoFallbackToEmbed: isTgl('tgl-don-autofb-saweria'),
+      bounds: readEmbedBounds('saweria')
     },
     sociabuzz: {
       mode: DON.sociabuzz?.mode || 'off',
       overlayUrl: (document.getElementById('don-url-sociabuzz')?.value || '').trim(),
-      autoFallbackToEmbed: isTgl('tgl-don-autofb-sociabuzz')
+      autoFallbackToEmbed: isTgl('tgl-don-autofb-sociabuzz'),
+      bounds: readEmbedBounds('sociabuzz')
     },
     inGameDisplay: checkedDisplay ? checkedDisplay.value : (DON.inGameDisplay || 'piggyback_chat'),
     alertStyle: {
@@ -1085,6 +1109,20 @@ function syncEmptyStates() {
   }
 }
 
+function syncChatFadeInputs() {
+  const chOn = isTgl('tgl-chat-autohide');
+  const chStay = document.getElementById('ch-stay');
+  const chFade = document.getElementById('ch-fade');
+  if (chStay) chStay.disabled = !chOn;
+  if (chFade) chFade.disabled = !chOn;
+
+  const igOn = isTgl('tgl-ig-autohide');
+  const igStay = document.getElementById('ig-stay');
+  const igFade = document.getElementById('ig-fade');
+  if (igStay) igStay.disabled = !igOn;
+  if (igFade) igFade.disabled = !igOn;
+}
+
 /* ── APPLY SETTINGS TO UI ─────────────────────────────── */
 
 function applyUI() {
@@ -1100,6 +1138,11 @@ function applyUI() {
   setTgl('tgl-chat', S.chatOverlay?.enabled !== false);
   setTgl('tgl-chat-member', !!S.chatOverlay?.showMemberJoin);
   setTgl('tgl-chat-avatar', !!S.chatOverlay?.showAvatar);
+  setTgl('tgl-chat-autohide', !!S.chatOverlay?.autoHide);
+  const chStay = document.getElementById('ch-stay');
+  const chFade = document.getElementById('ch-fade');
+  if (chStay) chStay.value = S.chatOverlay?.staySeconds ?? 15;
+  if (chFade) chFade.value = ((Number(S.chatOverlay?.fadeDurationMs) || 500) / 1000).toFixed(1).replace(/\.0$/, '');
   const chMax = document.getElementById('ch-max');
   const chFs = document.getElementById('ch-fs');
   const chOp = document.getElementById('ch-op');
@@ -1126,6 +1169,12 @@ function applyUI() {
   if (igFs) igFs.value = S.inGameOverlay?.fontSize || 14;
   setTgl('tgl-ig-member', S.inGameOverlay?.showMemberJoin !== undefined ? !!S.inGameOverlay.showMemberJoin : !!S.chatOverlay?.showMemberJoin);
   setTgl('tgl-ig-avatar', !!S.inGameOverlay?.showAvatar);
+  setTgl('tgl-ig-autohide', !!S.inGameOverlay?.autoHide);
+  const igStay = document.getElementById('ig-stay');
+  const igFade = document.getElementById('ig-fade');
+  if (igStay) igStay.value = S.inGameOverlay?.staySeconds ?? 15;
+  if (igFade) igFade.value = ((Number(S.inGameOverlay?.fadeDurationMs) || 500) / 1000).toFixed(1).replace(/\.0$/, '');
+  syncChatFadeInputs();
   setTgl('tgl-log-avatar', !!S.activityLog?.showAvatar);
 
   setTgl('tgl-likes-ov', S.likesOverlay?.enabled !== false);
@@ -1399,6 +1448,9 @@ function collectAll() {
       enabled: isTgl('tgl-chat'),
       showMemberJoin: document.getElementById('tgl-chat-member') ? isTgl('tgl-chat-member') : !!S.chatOverlay?.showMemberJoin,
       showAvatar: document.getElementById('tgl-chat-avatar') ? isTgl('tgl-chat-avatar') : !!S.chatOverlay?.showAvatar,
+      autoHide: isTgl('tgl-chat-autohide'),
+      staySeconds: Math.max(1, Math.min(300, Math.round(Number(document.getElementById('ch-stay')?.value) || 15))),
+      fadeDurationMs: Math.max(100, Math.min(5000, Math.round((Number(document.getElementById('ch-fade')?.value) || 0.5) * 1000))),
       theme: selectedTheme,
       maxMessages: +document.getElementById('ch-max').value || 15,
       fontSize: +document.getElementById('ch-fs').value || 14,
@@ -1417,6 +1469,9 @@ function collectAll() {
       enabled: S.inGameOverlay?.enabled || false,
       showMemberJoin: document.getElementById('tgl-ig-member') ? isTgl('tgl-ig-member') : !!S.inGameOverlay?.showMemberJoin,
       showAvatar: document.getElementById('tgl-ig-avatar') ? isTgl('tgl-ig-avatar') : !!S.inGameOverlay?.showAvatar,
+      autoHide: isTgl('tgl-ig-autohide'),
+      staySeconds: Math.max(1, Math.min(300, Math.round(Number(document.getElementById('ig-stay')?.value) || 15))),
+      fadeDurationMs: Math.max(100, Math.min(5000, Math.round((Number(document.getElementById('ig-fade')?.value) || 0.5) * 1000))),
       opacity: +document.getElementById('ig-op').value || 0.7,
       fontSize: +document.getElementById('ig-fs').value || 14
     },
@@ -1458,7 +1513,9 @@ async function saveAll() {
       const dd = await dr.json().catch(() => null);
       if (dr.ok && dd && dd.settings) {
         DON = { ...DON, ...dd.settings };
-        applyDonationUI();
+        donUrlDirty.saweria = false;
+        donUrlDirty.sociabuzz = false;
+        applyDonationUI({ forceUrls: true });
       } else if (!dr.ok && dd && dd.error) {
         toast(dd.error);
         return;
@@ -1916,6 +1973,24 @@ function copyObsLikesUrl() {
 
 /* ── IN-GAME OVERLAY ──────────────────────────────────── */
 
+function syncOverlaySwitchUI(state) {
+  if (!state || typeof state !== 'object') return;
+  const apply = (inputId, badgeId, on) => {
+    const active = Boolean(on);
+    const input = document.getElementById(inputId);
+    if (input) input.checked = active;
+    const badge = document.getElementById(badgeId);
+    if (badge) {
+      badge.textContent = active ? 'ON' : 'OFF';
+      badge.setAttribute('data-state', active ? 'on' : 'off');
+    }
+    const pill = input ? input.closest('.overlay-switch-pill') : null;
+    if (pill) pill.setAttribute('data-on', active ? 'true' : 'false');
+  };
+  if (state.chatOverlay !== undefined) apply('tgl-ig-overlay', 'ig-overlay-state', state.chatOverlay);
+  if (state.donationOverlay !== undefined) apply('tgl-don-overlay', 'don-overlay-state', state.donationOverlay);
+}
+
 function toggleIGOverlay() {
   if (window.kskElectron && window.kskElectron.toggleOverlay) {
     window.kskElectron.toggleOverlay();
@@ -1953,16 +2028,40 @@ function bindEvents() {
     r.addEventListener('change', () => {
       DON.inGameDisplay = r.value;
       syncDonationModeVisibility();
+      if (perfState.donations === true) {
+        fetch('/api/donations/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ inGameDisplay: r.value })
+        })
+          .then(res => res.ok ? res.json().catch(() => null) : null)
+          .then(d => {
+            if (d && d.settings && d.settings.inGameDisplay) {
+              DON.inGameDisplay = d.settings.inGameDisplay;
+              syncDonationModeVisibility();
+            }
+          })
+          .catch(() => {});
+      }
     });
   });
-  document.getElementById('don-url-clear-saweria')?.addEventListener('click', () => {
-    const el = document.getElementById('don-url-saweria');
-    if (el) el.value = '';
-  });
-  document.getElementById('don-url-clear-sociabuzz')?.addEventListener('click', () => {
-    const el = document.getElementById('don-url-sociabuzz');
-    if (el) el.value = '';
-  });
+  for (const p of ['saweria', 'sociabuzz']) {
+    const urlEl = document.getElementById(`don-url-${p}`);
+    if (urlEl) {
+      urlEl.addEventListener('input', () => {
+        donUrlDirty[p] = true;
+      });
+      urlEl.addEventListener('focus', () => {
+        if (urlEl.value.includes('********')) {
+          urlEl.select();
+        }
+      });
+    }
+    document.getElementById(`don-url-clear-${p}`)?.addEventListener('click', () => {
+      if (urlEl) urlEl.value = '';
+      donUrlDirty[p] = true;
+    });
+  }
   document.getElementById('btn-don-test-saweria')?.addEventListener('click', () => testDonationLocal('saweria'));
   document.getElementById('btn-don-test-sociabuzz')?.addEventListener('click', () => testDonationLocal('sociabuzz'));
   document.getElementById('btn-don-reconn-saweria')?.addEventListener('click', () => reconnectDonation('saweria'));
@@ -1970,20 +2069,26 @@ function bindEvents() {
   document.getElementById('btn-don-fallback-saweria')?.addEventListener('click', () => fallbackDonation('saweria'));
   document.getElementById('btn-don-fallback-sociabuzz')?.addEventListener('click', () => fallbackDonation('sociabuzz'));
   document.getElementById('btn-add-don-trigger')?.addEventListener('click', addDonationTrigger);
-  document.getElementById('btn-don-ig-toggle')?.addEventListener('click', () => {
+  document.getElementById('tgl-don-overlay')?.addEventListener('change', e => {
     if (window.kskElectron && window.kskElectron.toggleDonationOverlay) {
       window.kskElectron.toggleDonationOverlay();
+      syncOverlaySwitchUI({ donationOverlay: e.target.checked });
     } else {
+      e.target.checked = false;
+      syncOverlaySwitchUI({ donationOverlay: false });
       toast(tr('tt_ingame_electron_only'));
     }
   });
-  document.getElementById('btn-don-ig-edit')?.addEventListener('click', () => {
+  const openDonEdit = () => {
     if (window.kskElectron && window.kskElectron.toggleDonationOverlayEdit) {
       window.kskElectron.toggleDonationOverlayEdit();
     } else {
       toast(tr('tt_ingame_electron_only'));
     }
-  });
+  };
+  document.getElementById('btn-don-ig-edit')?.addEventListener('click', openDonEdit);
+  document.getElementById('btn-don-embed-edit-saweria')?.addEventListener('click', openDonEdit);
+  document.getElementById('btn-don-embed-edit-sociabuzz')?.addEventListener('click', openDonEdit);
   document.getElementById('btn-connect-all')?.addEventListener('click', doConnectAll);
   document.getElementById('btn-disconnect-all')?.addEventListener('click', doDisconnectAll);
 
@@ -2029,13 +2134,31 @@ function bindEvents() {
     const valEl = document.getElementById('ig-op-val');
     if (valEl) valEl.textContent = formatOpacityPct(e.target.value);
   });
+  document.getElementById('tgl-chat-autohide')?.addEventListener('change', syncChatFadeInputs);
+  document.getElementById('tgl-ig-autohide')?.addEventListener('change', syncChatFadeInputs);
 
   document.getElementById('btn-test-chat')?.addEventListener('click', testChat);
   document.getElementById('btn-test-member')?.addEventListener('click', testMember);
   document.getElementById('btn-test-like')?.addEventListener('click', testLike);
   document.getElementById('btn-copy-obs-likes')?.addEventListener('click', copyObsLikesUrl);
   document.getElementById('btn-empty-test-chat')?.addEventListener('click', testChat);
-  document.getElementById('btn-ig-toggle')?.addEventListener('click', toggleIGOverlay);
+  document.getElementById('tgl-ig-overlay')?.addEventListener('change', e => {
+    if (window.kskElectron && window.kskElectron.toggleOverlay) {
+      window.kskElectron.toggleOverlay();
+      syncOverlaySwitchUI({ chatOverlay: e.target.checked });
+      toast(tr('tt_ingame_toggled'));
+    } else {
+      e.target.checked = false;
+      syncOverlaySwitchUI({ chatOverlay: false });
+      toast(tr('tt_ingame_electron_only'));
+    }
+  });
+  if (window.kskElectron && window.kskElectron.getOverlayStates) {
+    window.kskElectron.getOverlayStates().then(syncOverlaySwitchUI).catch(() => {});
+  }
+  if (window.kskElectron && window.kskElectron.onOverlayStateChanged) {
+    window.kskElectron.onOverlayStateChanged(syncOverlaySwitchUI);
+  }
   document.getElementById('btn-ig-edit')?.addEventListener('click', toggleIGEditMode);
   document.getElementById('btn-save-all')?.addEventListener('click', saveAll);
 

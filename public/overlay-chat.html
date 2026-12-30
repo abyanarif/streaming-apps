@@ -55,6 +55,7 @@ body:not(.show-platform-badge) .msg-platform{display:none;}
 .msg.is-membership .msg-pill{background:#10b981;color:#052e16;text-shadow:none;}
 .msg.is-donation .msg-pill{background:#f59e0b;color:#111827;text-shadow:none;}
 .msg.is-donation.is-sociabuzz .msg-pill{background:#22c55e;color:#052e16;text-shadow:none;}
+.msg.is-fading{opacity:0;transition:opacity var(--fade-ms,500ms) ease;pointer-events:none;}
 
 @keyframes fadeIn{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:translateX(0)}}
 
@@ -280,6 +281,10 @@ function applyLiveSettings(s){
   syncPlatformBadgeVisibility();
 }
 
+async function refreshLiveOverlayConfig(){
+  try{const lr=await fetch('/api/live/overlay-config');if(lr.ok) applyLiveSettings(await lr.json());}catch{}
+}
+
 function hashColor(s){let h=0;for(let i=0;i<s.length;i++) h=s.charCodeAt(i)+((h<<5)-h);return `hsl(${((h%360)+360)%360},68%,68%)`;}
 function timeStr(){return new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});}
 
@@ -315,11 +320,52 @@ function renderHeader(){
     if(memberBarEl) memberBarEl.style.fontSize=Math.max(10,fontSize-1)+'px';
     memberCtrl.syncEnabled();
   }catch{}
-  try{const lr=await fetch('/api/live/overlay-config');if(lr.ok) applyLiveSettings(await lr.json());}catch{}
+  await refreshLiveOverlayConfig();
   try{const r=await fetch('/api/tiktok/status');const d=await r.json();ttLive=!!d.connected;ttUser=d.username||'';renderHeader();}catch{}
   try{const yr=await fetch('/api/youtube/status');if(yr.ok){const yd=await yr.json();ytLive=!!yd.connected;ytTitle=yd.channelTitle||'';renderHeader();}}catch{}
   syncPlatformBadgeVisibility();
 })();
+
+function cancelMsgTimers(el){
+  if(!el) return;
+  if(el._stayTimer){clearTimeout(el._stayTimer);el._stayTimer=null;}
+  if(el._removeTimer){clearTimeout(el._removeTimer);el._removeTimer=null;}
+}
+
+function getChatTiming(){
+  const ig=ttCfg.inGameOverlay||{};
+  const autoHide=!!ig.autoHide;
+  const stayRaw=Number(ig.staySeconds);
+  const staySeconds=Number.isFinite(stayRaw)?Math.max(1,Math.min(300,Math.round(stayRaw))):15;
+  const fadeRaw=Number(ig.fadeDurationMs);
+  const fadeDurationMs=Number.isFinite(fadeRaw)?Math.max(100,Math.min(5000,Math.round(fadeRaw))):500;
+  return {autoHide,staySeconds,fadeDurationMs};
+}
+
+function scheduleMsgFade(el){
+  cancelMsgTimers(el);
+  el.classList.remove('is-fading');
+  const timing=getChatTiming();
+  if(!timing.autoHide) return;
+  el.style.setProperty('--fade-ms', timing.fadeDurationMs+'ms');
+  el._stayTimer=setTimeout(()=>{
+    el._stayTimer=null;
+    if(!el.parentNode) return;
+    el.classList.add('is-fading');
+    el._removeTimer=setTimeout(()=>{
+      el._removeTimer=null;
+      if(window.KSKChatAvatar&&window.KSKChatAvatar.releaseRowAvatars){
+        window.KSKChatAvatar.releaseRowAvatars(el);
+      }
+      if(el.parentNode) el.parentNode.removeChild(el);
+    }, timing.fadeDurationMs+50);
+  }, timing.staySeconds*1000);
+}
+
+function resyncExistingMessageTimers(){
+  if(!chatEl) return;
+  Array.from(chatEl.children).forEach(el=>scheduleMsgFade(el));
+}
 
 function addMsg(type, user, text, extra){
   const platform=extra&&typeof extra.platform==='string'
@@ -407,8 +453,10 @@ function addMsg(type, user, text, extra){
 
   m.append(timeEl, aviWrap, content);
   chatEl.appendChild(m);
+  scheduleMsgFade(m);
   while(chatEl.children.length>maxMsg){
     const old=chatEl.firstChild;
+    cancelMsgTimers(old);
     if(window.KSKChatAvatar&&window.KSKChatAvatar.releaseRowAvatars){
       window.KSKChatAvatar.releaseRowAvatars(old);
     }
@@ -416,6 +464,7 @@ function addMsg(type, user, text, extra){
   }
 }
 
+socket.on('connect', refreshLiveOverlayConfig);
 socket.on('live-chat', d=>{
   if(!d||typeof d!=='object') return;
   const type=d.isSuperChat?'superchat':(d.isMembership?'membership':'chat');
@@ -443,7 +492,7 @@ socket.on('donation-settings-updated', c=>{
   }
 });
 socket.on('live-alert', d=>{
-  if(!liveCfg.donationInChatOverlay) return;
+  if(!(liveCfg.donationInChatOverlay||(d&&d.inChatOverlay===true))) return;
   if(!d||d.type!=='donation') return;
   if(d.platform!=='saweria'&&d.platform!=='sociabuzz') return;
   addMsg('donation', d.user||'Anonim', d.message||'', {
@@ -462,6 +511,7 @@ socket.on('tiktok-settings-updated', cfg=>{
   document.querySelectorAll('.msg').forEach(m=>m.style.fontSize=fontSize+'px');
   if(memberBarEl) memberBarEl.style.fontSize=Math.max(10,fontSize-1)+'px';
   memberCtrl.syncEnabled();
+  resyncExistingMessageTimers();
 });
 
 if(window.kskElectron&&window.kskElectron.onOverlayEditMode){

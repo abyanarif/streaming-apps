@@ -18,15 +18,18 @@ function detectPlatform(hostname) {
 
 const platform = detectPlatform(window.location && window.location.hostname);
 if (platform) {
-  const AMOUNT_RE = /(?:Rp\.?|IDR)\s*[\d.,]+/i;
-  const THROTTLE_MS = 100;
+  const CURRENCY_RE = /(?:Rp\.?|IDR)\s*[\d.,]+|[\d.,]+\s*(?:Rp\.?|IDR)/i;
+  const VERB_AMOUNT_RE = /(?:baru saja|memberikan?|mengirimkan?|mendukung|sebesar|sawer|just gave|gave|donated|sent|tip(?:ped)?)\s+(?:Rp\.?\s*|IDR\s*)?(?:\d{1,3}(?:[.,]\d{3})+|\d{4,})/i;
+  const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'SVG']);
+  const SETTLE_MS = 180;
+  const DEDUP_TTL_MS = 4000;
   const MAX_TEXT_LEN = 600;
   const MAX_SEEN = 100;
 
   let observer = null;
-  let lastScanAt = 0;
-  let pendingTimer = null;
-  const seen = new Set();
+  let settleTimer = null;
+  let lastFp = '';
+  const seen = new Map(); // fingerprint -> expiresAt
 
   function shortHash(str) {
     let h = 2166136261;
@@ -41,41 +44,69 @@ if (platform) {
     return String(raw || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
   }
 
+  function hasSkippedAncestor(node) {
+    let cur = node && node.parentElement;
+    while (cur) {
+      if (cur.tagName && SKIP_TAGS.has(String(cur.tagName).toUpperCase())) return true;
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
+  // Extract visible rendered text only (ignores Next.js <script id="__NEXT_DATA__"> even when window is hidden).
+  function extractVisibleText() {
+    if (!document.body) return '';
+    if (typeof document.createTreeWalker === 'function' && typeof NodeFilter !== 'undefined') {
+      const chunks = [];
+      let total = 0;
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        if (hasSkippedAncestor(node)) continue;
+        const t = normalizeText(node.nodeValue);
+        if (!t) continue;
+        chunks.push(t);
+        total += t.length + 1;
+        if (total >= MAX_TEXT_LEN + 80) break;
+      }
+      return normalizeText(chunks.join(' '));
+    }
+    return normalizeText(document.body.innerText || '');
+  }
+
   // [perlu verifikasi runtime] Matches rendered alert text changes in overlay DOM.
   function scanCandidateText() {
-    if (!document.body) return;
-    const raw = normalizeText(document.body.innerText || document.body.textContent || '');
-    if (!raw || !AMOUNT_RE.test(raw)) return;
+    const raw = extractVisibleText();
+    if (!raw || (!CURRENCY_RE.test(raw) && !VERB_AMOUNT_RE.test(raw))) {
+      lastFp = '';
+      return;
+    }
     const clipped = raw.slice(0, MAX_TEXT_LEN);
     const fingerprint = shortHash(clipped).slice(0, 128);
-    if (seen.has(fingerprint)) return;
-    seen.add(fingerprint);
+    const now = Date.now();
+    const exp = seen.get(fingerprint) || 0;
+    if (fingerprint === lastFp || exp > now) return;
+
+    lastFp = fingerprint;
+    seen.set(fingerprint, now + DEDUP_TTL_MS);
     while (seen.size > MAX_SEEN) {
-      const oldest = seen.values().next().value;
+      const oldest = seen.keys().next().value;
       seen.delete(oldest);
     }
     ipcRenderer.send('donation-bridge-event', {
       platform,
       rawText: clipped,
       fingerprint,
-      ts: Date.now(),
+      ts: now,
     });
   }
 
   function scheduleScan() {
-    const now = Date.now();
-    const wait = Math.max(0, THROTTLE_MS - (now - lastScanAt));
-    if (wait === 0) {
-      lastScanAt = now;
+    if (settleTimer) clearTimeout(settleTimer);
+    settleTimer = setTimeout(() => {
+      settleTimer = null;
       scanCandidateText();
-      return;
-    }
-    if (pendingTimer) return;
-    pendingTimer = setTimeout(() => {
-      pendingTimer = null;
-      lastScanAt = Date.now();
-      scanCandidateText();
-    }, wait);
+    }, SETTLE_MS);
   }
 
   function startObserver() {
@@ -95,9 +126,9 @@ if (platform) {
   }
 
   window.addEventListener('beforeunload', () => {
-    if (pendingTimer) {
-      clearTimeout(pendingTimer);
-      pendingTimer = null;
+    if (settleTimer) {
+      clearTimeout(settleTimer);
+      settleTimer = null;
     }
     if (observer) {
       observer.disconnect();

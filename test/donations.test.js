@@ -383,6 +383,19 @@ describe('Local Donations (Saweria & SociaBuzz)', () => {
     assert.equal(parsed.amountFormatted, 'Rp50.000');
     assert.equal(donationUtils.parseIdrAmount('Rp 100.000,00'), 100000);
 
+    // Saweria default alert formats without explicit "Rp" prefix
+    const parsedNoRp = donationUtils.parseDonationText('saweria', 'Someguy baru saja memberikan 10.000 Ini pesan test');
+    assert.equal(parsedNoRp.ok, true);
+    assert.equal(parsedNoRp.user, 'Someguy');
+    assert.equal(parsedNoRp.amount, 10000);
+    assert.equal(parsedNoRp.amountFormatted, 'Rp10.000');
+    assert.equal(parsedNoRp.message, 'Ini pesan test');
+
+    const parsedEn = donationUtils.parseDonationText('saweria', 'Someguy just gave 25,000 Mantap!');
+    assert.equal(parsedEn.ok, true);
+    assert.equal(parsedEn.amount, 25000);
+    assert.equal(parsedEn.message, 'Mantap!');
+
     // Enable donations + configure tiered triggers + OBS trigger while OBS is offline
     const onRes = await httpJson('127.0.0.1', offCtx.port, 'POST', '/api/perf-settings', { donations: true });
     assert.equal(onRes.status, 200);
@@ -411,6 +424,7 @@ describe('Local Donations (Saweria & SociaBuzz)', () => {
     });
     assert.equal(t1.status, 200);
     assert.equal(t1.json().alert.amountFormatted, 'Rp50.000');
+    assert.equal(t1.json().alert.inChatOverlay, true);
     assert.deepEqual(t1.json().triggers.executed.map((x) => x.id), ['high']);
     assert.equal(t1.json().triggers.skipped.some((x) => x.id === 'obs' && (x.reason === 'obs_disabled' || x.reason === 'obs_offline')), true);
 
@@ -438,6 +452,7 @@ describe('Local Donations (Saweria & SociaBuzz)', () => {
       message: 'Tes embed',
     });
     assert.equal(tEmbed.status, 200);
+    assert.equal(tEmbed.json().alert.inChatOverlay, false);
     assert.equal(tEmbed.json().triggers.executed.length, 0);
 
     // Unit-check checkDonationRateAndDedup extracted from server.js
@@ -458,6 +473,8 @@ describe('Local Donations (Saweria & SociaBuzz)', () => {
     assert.equal(ctx.__check('saweria', 'fp2', 1002).allowed, true);
     assert.equal(ctx.__check('saweria', 'fp3', 1003).allowed, true);
     assert.equal(ctx.__check('saweria', 'fp4', 1004).reason, 'rate_limit');
+    // After 4s TTL + 5s rate window, identical test alert is allowed again
+    assert.equal(ctx.__check('saweria', 'fp1', 6500).allowed, true);
 
     // Disabling perf.donations tears down and restores 503 gate
     const offRes = await httpJson('127.0.0.1', offCtx.port, 'POST', '/api/perf-settings', { donations: false });
@@ -477,9 +494,12 @@ describe('Local Donations (Saweria & SociaBuzz)', () => {
 
     assert.equal(/contextBridge|require\(['"](?:fs|path|child_process|shell|http|https)['"]\)/.test(bridgeCode), false);
     assert.ok(bridgeCode.includes("ipcRenderer.send('donation-bridge-event'"));
+    assert.ok(bridgeCode.includes('createTreeWalker'));
+    assert.ok(bridgeCode.includes("'SCRIPT'"));
     assert.ok(mainSrc.includes("DONATION_EMBED_PARTITION = 'ksk-donations-embed'"));
     assert.ok(mainSrc.includes("DONATION_BRIDGE_PARTITION = 'ksk-donations-bridge'"));
     assert.equal(/persist:ksk-donations/.test(mainSrc), false);
+    assert.ok(mainSrc.includes('backgroundThrottling: false'));
     assert.ok(mainSrc.includes('preload: undefined'));
     assert.ok(mainSrc.includes("preload: path.join(__dirname, 'preload-donation-bridge.js')"));
     assert.ok(mainSrc.includes('allowRunningInsecureContent: false'));
@@ -490,6 +510,11 @@ describe('Local Donations (Saweria & SociaBuzz)', () => {
     assert.ok(mainSrc.includes("win.webContents.on('will-redirect'"));
     assert.ok(mainSrc.includes('event.sender !== entry.win.webContents'));
     assert.ok(mainSrc.includes("type: 'donation-event'"));
+    assert.ok(mainSrc.includes("type: 'donation-bounds-update'"));
+    assert.ok(mainSrc.includes("typeof data.schemaVersion !== 'number'"));
+    assert.ok(mainSrc.includes("'get-overlay-states'"));
+    assert.ok(mainSrc.includes("'overlay-state-changed'"));
+    assert.ok(mainSrc.includes('forceReload'));
 
     const muteIdx = mainSrc.indexOf('win.webContents.setAudioMuted(true);');
     const loadIdx = mainSrc.indexOf('win.loadURL(cfg.overlayUrl)', muteIdx);
@@ -500,6 +525,7 @@ describe('Local Donations (Saweria & SociaBuzz)', () => {
       'registerShortcuts', 'onShortcutTriggered', 'setShortcutEnabled', 'onShortcutStateChanged',
       'toggleOverlay', 'toggleOverlayEdit', 'setOverlayBounds', 'onOverlayEditMode',
       'toggleDonationOverlay', 'toggleDonationOverlayEdit', 'setDonationOverlayBounds', 'onDonationOverlayEditMode',
+      'getOverlayStates', 'onOverlayStateChanged',
     ]) {
       assert.ok(preloadSrc.includes(`${m}:`), `Missing preload method ${m}`);
     }
@@ -514,19 +540,24 @@ describe('Local Donations (Saweria & SociaBuzz)', () => {
     assert.match(idxHtml, /id="perf-donations"(?![^>]*on(?:change|click|input)=)/i);
     assert.equal(/<script(?![^>]*\bsrc=)[^>]*>/i.test(ttHtml), false);
     assert.equal(/\son(click|change|input|keydown|submit)\s*=/i.test(ttHtml), false);
+    assert.ok(ttHtml.includes('id="tgl-ig-overlay"'));
+    assert.ok(ttHtml.includes('id="tgl-don-overlay"'));
 
     const donCssIdx = ttCss.indexOf('LOCAL DONATIONS (PHASE 3');
     assert.ok(donCssIdx > 0);
     assert.equal(/#[0-9a-fA-F]{3,8}\b/.test(ttCss.slice(donCssIdx)), false);
     assert.ok(sprite.includes('<symbol id="coins"'));
 
-    for (const rel of ['public/overlay-donation.html', 'public/obs-alerts.html', 'public/overlay-chat.html']) {
+    for (const rel of ['public/overlay-donation.html', 'public/obs-alerts.html', 'public/overlay-chat.html', 'public/obs-chat.html']) {
       const h = fs.readFileSync(path.join(ROOT, rel), 'utf8');
       assert.equal((h.match(/<script(?![^>]*\bsrc=)/gi) || []).length, 1, `${rel} must keep exact 1 inline script`);
       assert.equal(/innerHTML/i.test(h), false, `${rel} must not use innerHTML`);
       assert.equal(/\sonerror\s*=/i.test(h), false, `${rel} must not use inline onerror`);
       assert.equal(/backdrop-filter/i.test(h), false, `${rel} must not use backdrop-filter`);
     }
+    const obsChatHtml = fs.readFileSync(path.join(ROOT, 'public', 'obs-chat.html'), 'utf8');
+    assert.ok(obsChatHtml.includes("socket.on('live-alert'"));
+    assert.ok(obsChatHtml.includes('donationInChatOverlay'));
 
     const idLang = JSON.parse(fs.readFileSync(path.join(ROOT, 'lang', 'id.json'), 'utf8'));
     const enLang = JSON.parse(fs.readFileSync(path.join(ROOT, 'lang', 'en.json'), 'utf8'));
