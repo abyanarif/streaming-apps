@@ -169,8 +169,10 @@ body:not(.show-platform-badge) .msg-platform{display:none;}
 [data-theme="cozy"] .msg.is-donation.is-sociabuzz{background:rgba(209,250,229,0.96)!important;border-color:rgba(16,185,129,.5)!important;}
 [data-theme="cozy"] .msg.is-donation.is-sociabuzz .msg-name{color:#047857;}
 </style>
+<link rel="stylesheet" href="/css/chat-themes.css">
 </head>
 <body data-theme="bersih">
+<div id="gift-tray" class="gift-tray" aria-live="polite"></div>
 <div id="chat"></div>
 <div id="member-bar" class="member-bar" hidden><span class="member-dot" aria-hidden="true"></span><span id="member-bar-text" class="member-bar-text"></span></div>
 <script src="/socket.io/socket.io.js"></script>
@@ -446,10 +448,97 @@ socket.on('live-chat',d=>{
     test:!!d.test
   });
 });
-socket.on('tiktok-gift',d=>{
-  if(d.repeatCount>1&&!d.repeatEnd) return;
-  addMsg('gift',d.user,`sent ${d.giftName} x${d.repeatCount}`,{platform:'tiktok'});
-});
+const giftTrayEl=document.getElementById('gift-tray');
+const activeGifts=new Map();
+const GIFT_TTL_MS=6500;
+const GIFT_MAX=3;
+
+function showPinnedGift(d){
+  if(!giftTrayEl||!d||typeof d!=='object') return;
+  if(!cfg.chatOverlay||!cfg.chatOverlay.enabled) return;
+  const user=String(d.user||'Anonim');
+  const giftName=String(d.giftName||'Gift');
+  const repeatCount=Math.max(1,Number(d.repeatCount)||1);
+  const diamonds=Math.max(0,Number(d.diamonds)||0);
+  const key=(user+'::'+giftName).toLowerCase();
+
+  let rec=activeGifts.get(key);
+  if(rec&&rec.el&&rec.el.parentNode){
+    clearTimeout(rec.timer);
+    clearTimeout(rec.removeTimer);
+    rec.el.classList.remove('is-leaving');
+    rec.countEl.textContent='x'+repeatCount;
+    const totalCoins=diamonds*repeatCount;
+    if(totalCoins>0){
+      rec.coinsEl.textContent=totalCoins+' koin';
+      rec.coinsEl.hidden=false;
+    }
+    const bar=rec.barEl;
+    bar.style.animation='none';
+    void bar.offsetWidth;
+    bar.style.animation='';
+  }else{
+    while(giftTrayEl.children.length>=GIFT_MAX){
+      const oldest=giftTrayEl.firstChild;
+      const oldKey=oldest&&oldest.dataset?oldest.dataset.giftKey:'';
+      if(oldKey&&activeGifts.has(oldKey)){
+        const oldRec=activeGifts.get(oldKey);
+        clearTimeout(oldRec.timer);
+        clearTimeout(oldRec.removeTimer);
+        activeGifts.delete(oldKey);
+      }
+      if(oldest&&oldest.parentNode) oldest.parentNode.removeChild(oldest);
+    }
+    const el=document.createElement('div');
+    el.className='gift-banner';
+    el.dataset.giftKey=key;
+    el.style.setProperty('--gift-dur',GIFT_TTL_MS+'ms');
+
+    const iconEl=document.createElement('span');
+    iconEl.className='gift-banner-icon';
+    iconEl.textContent='\uD83C\uDF81';
+
+    const bodyEl=document.createElement('div');
+    bodyEl.className='gift-banner-body';
+    const userEl=document.createElement('span');
+    userEl.className='gift-banner-user';
+    userEl.textContent=user;
+    const giftEl=document.createElement('span');
+    giftEl.className='gift-banner-gift';
+    giftEl.textContent='sent '+giftName;
+    bodyEl.append(userEl,giftEl);
+
+    const metaEl=document.createElement('div');
+    metaEl.className='gift-banner-meta';
+    const coinsEl=document.createElement('span');
+    coinsEl.className='gift-banner-coins';
+    const totalCoins=diamonds*repeatCount;
+    coinsEl.textContent=totalCoins>0?(totalCoins+' koin'):'';
+    coinsEl.hidden=totalCoins<=0;
+    const countEl=document.createElement('span');
+    countEl.className='gift-banner-count';
+    countEl.textContent='x'+repeatCount;
+    metaEl.append(coinsEl,countEl);
+
+    const barEl=document.createElement('div');
+    barEl.className='gift-banner-bar';
+
+    el.append(iconEl,bodyEl,metaEl,barEl);
+    giftTrayEl.appendChild(el);
+    rec={el,countEl,coinsEl,barEl,timer:null,removeTimer:null};
+    activeGifts.set(key,rec);
+  }
+
+  rec.timer=setTimeout(()=>{
+    rec.el.classList.add('is-leaving');
+    rec.removeTimer=setTimeout(()=>{
+      if(rec.el.parentNode) rec.el.parentNode.removeChild(rec.el);
+      if(activeGifts.get(key)===rec) activeGifts.delete(key);
+    },300);
+  },GIFT_TTL_MS);
+}
+
+socket.on('tiktok-gift',d=>showPinnedGift(d));
 socket.on('tiktok-follow-alert',d=>addMsg('follow',d.user,d.message||'mulai mengikuti',{platform:'tiktok'}));
 </script>
 </body>

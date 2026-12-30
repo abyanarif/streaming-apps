@@ -607,7 +607,7 @@ function openOverlayChat() {
   }
 }
 
-const PERF_DEFAULTS = { tiktok: true, overlay: true, shortcuts: true, thumbs: true, obsWebsocket: false, youtube: false, donations: false };
+const PERF_DEFAULTS = { tiktok: true, overlay: true, shortcuts: true, thumbs: true, obsWebsocket: false, youtube: false, donations: false, disableGpu: false, unloadWindowOnTray: true };
 let _donationRamEst = { min: 0, max: 0, display: 0, activeWindows: 0 };
 
 function tDash(key, fallback) {
@@ -888,6 +888,8 @@ function toggleObsWsPasswordVisibility() {
 document.getElementById('perf-obs-ws')?.addEventListener?.('change', () => savePerfSettings());
 document.getElementById('perf-youtube')?.addEventListener?.('change', () => savePerfSettings());
 document.getElementById('perf-donations')?.addEventListener?.('change', () => savePerfSettings());
+document.getElementById('perf-unload-tray')?.addEventListener?.('change', () => savePerfSettings());
+document.getElementById('perf-disable-gpu')?.addEventListener?.('change', () => savePerfSettings());
 document.getElementById('obs-ws-form')?.addEventListener?.('submit', saveObsWsForm);
 document.getElementById('obs-ws-connect-btn')?.addEventListener?.('click', connectObsWsFromUI);
 document.getElementById('obs-ws-disconnect-btn')?.addEventListener?.('click', disconnectObsWsFromUI);
@@ -1088,6 +1090,8 @@ function getPerfSettings() {
       obsWebsocket: parsed.obsWebsocket === true,
       youtube: parsed.youtube === true,
       donations: parsed.donations === true,
+      disableGpu: parsed.disableGpu === true,
+      unloadWindowOnTray: parsed.unloadWindowOnTray !== false,
     };
   } catch {
     return { ...PERF_DEFAULTS };
@@ -1098,6 +1102,8 @@ function savePerfSettings() {
   const obsEl = document.getElementById('perf-obs-ws');
   const ytEl = document.getElementById('perf-youtube');
   const donEl = document.getElementById('perf-donations');
+  const trayEl = document.getElementById('perf-unload-tray');
+  const gpuEl = document.getElementById('perf-disable-gpu');
   const s = {
     tiktok: document.getElementById('perf-tiktok').checked,
     overlay: document.getElementById('perf-overlay').checked,
@@ -1106,6 +1112,8 @@ function savePerfSettings() {
     obsWebsocket: Boolean(obsEl && obsEl.checked),
     youtube: Boolean(ytEl && ytEl.checked),
     donations: Boolean(donEl && donEl.checked),
+    unloadWindowOnTray: trayEl ? Boolean(trayEl.checked) : true,
+    disableGpu: Boolean(gpuEl && gpuEl.checked),
   };
   localStorage.setItem('perf_settings', JSON.stringify(s));
   fetch('/api/perf-settings', {
@@ -1126,6 +1134,8 @@ function applyPerfToUI(s) {
   if (el('perf-obs-ws')) el('perf-obs-ws').checked = s.obsWebsocket === true;
   if (el('perf-youtube')) el('perf-youtube').checked = s.youtube === true;
   if (el('perf-donations')) el('perf-donations').checked = s.donations === true;
+  if (el('perf-unload-tray')) el('perf-unload-tray').checked = s.unloadWindowOnTray !== false;
+  if (el('perf-disable-gpu')) el('perf-disable-gpu').checked = s.disableGpu === true;
   updatePerfEstimate(s);
   updateUIForPerf(s);
   renderObsWsStatus();
@@ -1190,7 +1200,8 @@ async function loadPerfUI() {
 }
 
 function updatePerfEstimate(s) {
-  let ram = 150;
+  const baseRam = s.disableGpu === true ? 130 : 250;
+  let ram = baseRam;
   if (s.tiktok !== false) ram += 30;
   if (s.overlay !== false) ram += 100;
   if (s.shortcuts !== false) ram += 8;
@@ -1205,9 +1216,10 @@ function updatePerfEstimate(s) {
   if (el) el.textContent = '~' + ram + 'MB';
   const hintEl = document.getElementById('perf-ram-hint');
   if (hintEl) {
-    hintEl.textContent = donRam > 0
-      ? `Electron base ~150MB + fitur aktif (+~${donRam}MB Donasi)`
-      : 'Electron base ~150MB + fitur aktif';
+    const parts = [s.disableGpu === true ? 'Base ~130MB (GPU mati)' : 'Base ~250MB (Electron + GPU)'];
+    if (donRam > 0) parts.push(`+~${donRam}MB Donasi`);
+    if (s.unloadWindowOnTray !== false) parts.push('−~40MB saat di tray');
+    hintEl.textContent = parts.join(' · ');
   }
 }
 

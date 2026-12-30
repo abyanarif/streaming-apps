@@ -1345,6 +1345,109 @@
   color: var(--on-primary);
 }
 
+.theme-cat-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  flex-wrap: wrap;
+}
+
+.theme-bg-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+
+.theme-cat-btn {
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.theme-cat-btn:hover {
+  border-color: var(--accent-text);
+  color: var(--text);
+}
+
+.theme-cat-btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+.theme-preview-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  margin-top: var(--s-1);
+}
+
+.theme-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  flex-wrap: wrap;
+}
+
+.theme-preview-stage {
+  width: 100%;
+  max-width: var(--preview-w, 400px);
+  margin-inline: auto;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  padding: var(--s-2);
+  overflow: hidden;
+  background: color-mix(in srgb, var(--surface-0) 92%, var(--success) 8%);
+}
+
+.theme-preview-stage[data-bg="light"] {
+  background: color-mix(in srgb, var(--on-primary) 92%, var(--surface-2) 8%);
+}
+
+.obs-size-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.obs-url-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  flex-wrap: wrap;
+}
+
+.obs-url-bar code {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.obs-size-badge {
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+  background: var(--surface-1);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 @media (max-width: 768px) {
   .don-grid {
     grid-template-columns: 1fr;

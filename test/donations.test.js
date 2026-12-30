@@ -508,6 +508,18 @@ describe('Local Donations (Saweria & SociaBuzz)', () => {
     });
     assert.equal(donAud.status, 200);
     assert.equal(donAud.json().settings.alertStyle.volume, 55);
+
+    // Safe RAM saver perf settings defaults & persistence
+    const pDef = await httpJson('127.0.0.1', offCtx.port, 'GET', '/api/perf-settings');
+    assert.equal(pDef.json().disableGpu, false);
+    assert.equal(pDef.json().unloadWindowOnTray, true);
+    const pSet = await httpJson('127.0.0.1', offCtx.port, 'POST', '/api/perf-settings', {
+      disableGpu: true,
+      unloadWindowOnTray: false,
+    });
+    assert.equal(pSet.status, 200);
+    assert.equal(pSet.json().settings.disableGpu, true);
+    assert.equal(pSet.json().settings.unloadWindowOnTray, false);
   });
 
   it('5) passes static Electron sandbox, mute-before-loadURL, and preload isolation audit', () => {
@@ -539,6 +551,10 @@ describe('Local Donations (Saweria & SociaBuzz)', () => {
     assert.ok(mainSrc.includes("'get-overlay-states'"));
     assert.ok(mainSrc.includes("'overlay-state-changed'"));
     assert.ok(mainSrc.includes('forceReload'));
+    assert.ok(mainSrc.includes('app.disableHardwareAcceleration()'));
+    assert.ok(mainSrc.includes('shouldKeepMainWindowAliveOnTray'));
+    assert.ok(mainSrc.includes('unloadWindowOnTray'));
+    assert.ok(mainSrc.includes('Buka UI di Browser'));
 
     const muteIdx = mainSrc.indexOf('win.webContents.setAudioMuted(true);');
     const loadIdx = mainSrc.indexOf('win.loadURL(cfg.overlayUrl)', muteIdx);
@@ -562,6 +578,8 @@ describe('Local Donations (Saweria & SociaBuzz)', () => {
     const sprite = fs.readFileSync(path.join(ROOT, 'public', 'icons', 'sprite.svg'), 'utf8');
 
     assert.match(idxHtml, /id="perf-donations"(?![^>]*on(?:change|click|input)=)/i);
+    assert.match(idxHtml, /id="perf-unload-tray"(?![^>]*on(?:change|click|input)=)/i);
+    assert.match(idxHtml, /id="perf-disable-gpu"(?![^>]*on(?:change|click|input)=)/i);
     assert.equal(/<script(?![^>]*\bsrc=)[^>]*>/i.test(ttHtml), false);
     assert.equal(/\son(click|change|input|keydown|submit)\s*=/i.test(ttHtml), false);
     assert.ok(ttHtml.includes('id="tgl-ig-overlay"'));
@@ -583,8 +601,24 @@ describe('Local Donations (Saweria & SociaBuzz)', () => {
       assert.equal(/backdrop-filter/i.test(h), false, `${rel} must not use backdrop-filter`);
     }
     const obsChatHtml = fs.readFileSync(path.join(ROOT, 'public', 'obs-chat.html'), 'utf8');
+    const ovChatHtml = fs.readFileSync(path.join(ROOT, 'public', 'overlay-chat.html'), 'utf8');
+    const themesCss = fs.readFileSync(path.join(ROOT, 'public', 'css', 'chat-themes.css'), 'utf8');
     assert.ok(obsChatHtml.includes("socket.on('live-alert'"));
     assert.ok(obsChatHtml.includes('donationInChatOverlay'));
+    assert.equal(/backdrop-filter/i.test(themesCss.replace(/\/\*[\s\S]*?\*\//g, '')), false);
+    assert.ok(obsChatHtml.includes('/css/chat-themes.css'));
+    assert.ok(ovChatHtml.includes('/css/chat-themes.css'));
+    assert.ok(ttHtml.includes('/css/chat-themes.css'));
+    for (const t of ['awan', 'jelly', 'kucing', 'kapur', 'tempel', 'renda', 'rebel', 'obrolan', 'retro', 'novel', 'neon', 'tegas', 'memo', 'papan', 'oyen']) {
+      assert.ok(themesCss.includes(`[data-theme="${t}"]`), `Missing theme ${t} in chat-themes.css`);
+      assert.ok(ttHtml.includes(`data-theme="${t}"`), `Missing theme button ${t} in tiktok.html`);
+    }
+    assert.ok(obsChatHtml.includes('id="gift-tray"') && obsChatHtml.includes('showPinnedGift'));
+    assert.equal(obsChatHtml.includes("addMsg('gift'"), false);
+    assert.ok(ovChatHtml.includes('id="gift-tray"') && ovChatHtml.includes('showPinnedGift'));
+    assert.equal(ovChatHtml.includes("addMsg('gift'"), false);
+    assert.equal(ovChatHtml.includes("setAttribute('data-theme'"), false);
+    assert.ok(ttHtml.includes('id="btn-copy-obs-chat"') && ttHtml.includes('data-w="400"'));
 
     const idLang = JSON.parse(fs.readFileSync(path.join(ROOT, 'lang', 'id.json'), 'utf8'));
     const enLang = JSON.parse(fs.readFileSync(path.join(ROOT, 'lang', 'en.json'), 'utf8'));

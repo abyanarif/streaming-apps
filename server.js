@@ -1828,12 +1828,19 @@ app.post('/api/tiktok/test-chat', (req, res) => {
 
 app.post('/api/tiktok/test-gift', (req, res) => {
   const names = ['TestUser', 'BigSpender', 'Generous1', 'FanBoy'];
-  const gifts = ['Rose', 'TikTok Universe', 'Lion', 'Drama Queen', 'Finger Heart'];
+  const gifts = [
+    { name: 'Rose', diamonds: 1 },
+    { name: 'Finger Heart', diamonds: 5 },
+    { name: 'Drama Queen', diamonds: 50 },
+    { name: 'Lion', diamonds: 500 },
+    { name: 'TikTok Universe', diamonds: 1000 },
+  ];
   const counts = [1, 5, 10, 50];
   const user = names[Math.floor(Math.random()*names.length)];
-  const giftName = gifts[Math.floor(Math.random()*gifts.length)];
+  const pick = gifts[Math.floor(Math.random()*gifts.length)];
+  const giftName = pick.name;
   const repeatCount = counts[Math.floor(Math.random()*counts.length)];
-  io.emit('tiktok-gift', { user, giftName, repeatCount, repeatEnd: true });
+  io.emit('tiktok-gift', { user, giftName, diamonds: pick.diamonds, repeatCount, repeatEnd: true });
   io.emit('live-alert', {
     id: `tt-test-gift-${Date.now()}`,
     platform: 'tiktok',
@@ -1988,6 +1995,8 @@ const PERF_DEFAULTS = {
   obsWebsocket: false,
   youtube: false,
   donations: false,
+  disableGpu: false,
+  unloadWindowOnTray: true,
 };
 
 function loadPerfSettings() {
@@ -2002,6 +2011,8 @@ function loadPerfSettings() {
       obsWebsocket: parsed.obsWebsocket === true,
       youtube: parsed.youtube === true,
       donations: parsed.donations === true,
+      disableGpu: parsed.disableGpu === true,
+      unloadWindowOnTray: parsed.unloadWindowOnTray !== false,
     };
   } catch {
     return { ...PERF_DEFAULTS };
@@ -2024,6 +2035,8 @@ app.post('/api/perf-settings', async (req, res) => {
     ...(typeof body.obsWebsocket === 'boolean' ? { obsWebsocket: body.obsWebsocket } : {}),
     ...(typeof body.youtube === 'boolean' ? { youtube: body.youtube } : {}),
     ...(typeof body.donations === 'boolean' ? { donations: body.donations } : {}),
+    ...(typeof body.disableGpu === 'boolean' ? { disableGpu: body.disableGpu } : {}),
+    ...(typeof body.unloadWindowOnTray === 'boolean' ? { unloadWindowOnTray: body.unloadWindowOnTray } : {}),
   };
   savePerfSettingsFile(next);
   io.emit('perf-settings-updated', next);
