@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="/css/components.css">
 <link rel="stylesheet" href="/css/shell.css">
 <link rel="stylesheet" href="/css/pages/tiktok.css">
+<link rel="stylesheet" href="/css/chat-themes.css">
 </head>
 <body>
 <nav id="ksk-sidebar"></nav>
@@ -343,31 +344,150 @@
               </div>
               <p class="tt-hint" data-i18n="tt_overlay_hint">Tema berlaku untuk overlay OBS dan in-game. Atur posisi langsung di OBS atau tekan Ctrl+Shift+P.</p>
               <span class="tt-lbl" data-i18n="tt_overlay_theme_label">Tema overlay</span>
+              <div class="theme-cat-bar" role="group" aria-label="Kategori tema overlay">
+                <button type="button" class="theme-cat-btn active" data-theme-cat="all" data-i18n="tt_theme_cat_all">Semua (21)</button>
+                <button type="button" class="theme-cat-btn" data-theme-cat="simple" data-i18n="tt_theme_cat_simple">Simpel</button>
+                <button type="button" class="theme-cat-btn" data-theme-cat="cute" data-i18n="tt_theme_cat_cute">Lucu</button>
+                <button type="button" class="theme-cat-btn" data-theme-cat="framed" data-i18n="tt_theme_cat_framed">Berbingkai</button>
+              </div>
               <div class="theme-grid" id="theme-grid">
-                <button type="button" class="theme-btn" data-theme="bersih">
+                <button type="button" class="theme-btn" data-theme="bersih" data-cat="simple">
                   <div class="theme-preview" data-preview="bersih">Aa Bb</div>
                   <span data-i18n="tt_theme_bersih">Bersih</span>
                 </button>
-                <button type="button" class="theme-btn" data-theme="gelembung">
+                <button type="button" class="theme-btn" data-theme="gelembung" data-cat="simple">
                   <div class="theme-preview" data-preview="gelembung">Aa Bb</div>
                   <span data-i18n="tt_theme_gelembung">Gelembung</span>
                 </button>
-                <button type="button" class="theme-btn" data-theme="bubble">
+                <button type="button" class="theme-btn" data-theme="bubble" data-cat="simple">
                   <div class="theme-preview" data-preview="bubble">Aa Bb</div>
                   <span data-i18n="tt_theme_bubble">Bubble</span>
                 </button>
-                <button type="button" class="theme-btn" data-theme="anime">
-                  <div class="theme-preview" data-preview="anime">Aa Bb</div>
-                  <span data-i18n="tt_theme_anime">Anime</span>
-                </button>
-                <button type="button" class="theme-btn" data-theme="pixel">
-                  <div class="theme-preview" data-preview="pixel">Aa Bb</div>
-                  <span data-i18n="tt_theme_pixel">Pixel</span>
-                </button>
-                <button type="button" class="theme-btn" data-theme="cozy">
+                <button type="button" class="theme-btn" data-theme="cozy" data-cat="cute">
                   <div class="theme-preview" data-preview="cozy">Aa Bb</div>
                   <span data-i18n="tt_theme_cozy">Cozy</span>
                 </button>
+                <button type="button" class="theme-btn" data-theme="awan" data-cat="cute">
+                  <div class="theme-preview" data-preview="awan">Aa Bb</div>
+                  <span data-i18n="tt_theme_awan">Awan</span>
+                </button>
+                <button type="button" class="theme-btn" data-theme="jelly" data-cat="cute">
+                  <div class="theme-preview" data-preview="jelly">Aa Bb</div>
+                  <span data-i18n="tt_theme_jelly">Jelly</span>
+                </button>
+                <button type="button" class="theme-btn" data-theme="kucing" data-cat="cute">
+                  <div class="theme-preview" data-preview="kucing">Aa Bb</div>
+                  <span data-i18n="tt_theme_kucing">Kucing</span>
+                </button>
+                <button type="button" class="theme-btn" data-theme="kapur" data-cat="cute">
+                  <div class="theme-preview" data-preview="kapur">Aa Bb</div>
+                  <span data-i18n="tt_theme_kapur">Kapur</span>
+                </button>
+                <button type="button" class="theme-btn" data-theme="tempel" data-cat="cute">
+                  <div class="theme-preview" data-preview="tempel">Aa Bb</div>
+                  <span data-i18n="tt_theme_tempel">Tempel</span>
+                </button>
+                <button type="button" class="theme-btn" data-theme="renda" data-cat="cute">
+                  <div class="theme-preview" data-preview="renda">Aa Bb</div>
+                  <span data-i18n="tt_theme_renda">Renda</span>
+                </button>
+                <button type="button" class="theme-btn" data-theme="memo" data-cat="cute">
+                  <div class="theme-preview" data-preview="memo">Aa Bb</div>
+                  <span data-i18n="tt_theme_memo">Memo</span>
+                </button>
+                <button type="button" class="theme-btn" data-theme="papan" data-cat="cute">
+                  <div class="theme-preview" data-preview="papan">Aa Bb</div>
+                  <span data-i18n="tt_theme_papan">Papan</span>
+                </button>
+                <button type="button" class="theme-btn" data-theme="oyen" data-cat="cute">
+                  <div class="theme-preview" data-preview="oyen">Aa Bb</div>
+                  <span data-i18n="tt_theme_oyen">Oyen</span>
+                </button>
+                <button type="button" class="theme-btn" data-theme="anime" data-cat="framed">
+                  <div class="theme-preview" data-preview="anime">Aa Bb</div>
+                  <span data-i18n="tt_theme_anime">Anime</span>
+                </button>
+                <button type="button" class="theme-btn" data-theme="pixel" data-cat="framed">
+                  <div class="theme-preview" data-preview="pixel">Aa Bb</div>
+                  <span data-i18n="tt_theme_pixel">Pixel</span>
+                </button>
+                <button type="button" class="theme-btn" data-theme="rebel" data-cat="framed">
+                  <div class="theme-preview" data-preview="rebel">Aa Bb</div>
+                  <span data-i18n="tt_theme_rebel">Rebel</span>
+                </button>
+                <button type="button" class="theme-btn" data-theme="retro" data-cat="framed">
+                  <div class="theme-preview" data-preview="retro">Aa Bb</div>
+                  <span data-i18n="tt_theme_retro">Retro</span>
+                </button>
+                <button type="button" class="theme-btn" data-theme="novel" data-cat="framed">
+                  <div class="theme-preview" data-preview="novel">Aa Bb</div>
+                  <span data-i18n="tt_theme_novel">Novel</span>
+                </button>
+                <button type="button" class="theme-btn" data-theme="neon" data-cat="framed">
+                  <div class="theme-preview" data-preview="neon">Aa Bb</div>
+                  <span data-i18n="tt_theme_neon">Neon</span>
+                </button>
+                <button type="button" class="theme-btn" data-theme="obrolan" data-cat="framed">
+                  <div class="theme-preview" data-preview="obrolan">Aa Bb</div>
+                  <span data-i18n="tt_theme_obrolan">Obrolan</span>
+                </button>
+                <button type="button" class="theme-btn" data-theme="tegas" data-cat="framed">
+                  <div class="theme-preview" data-preview="tegas">Aa Bb</div>
+                  <span data-i18n="tt_theme_tegas">Tegas</span>
+                </button>
+              </div>
+              <div class="theme-preview-box">
+                <div class="theme-preview-head">
+                  <span class="tt-lbl" data-i18n="tt_theme_preview_label">Pratinjau langsung</span>
+                  <div class="theme-bg-toggle" role="group" aria-label="Latar pratinjau">
+                    <button type="button" class="theme-cat-btn active" id="btn-prev-bg-dark" data-i18n="tt_theme_bg_dark">Gelap</button>
+                    <button type="button" class="theme-cat-btn" id="btn-prev-bg-light" data-i18n="tt_theme_bg_light">Terang</button>
+                  </div>
+                </div>
+                <div class="theme-preview-stage" id="theme-preview-stage" data-bg="dark">
+                  <div id="theme-live-preview" class="theme-live-preview" data-theme="bersih">
+                    <div class="gift-tray">
+                      <div class="gift-banner">
+                        <span class="gift-banner-icon" aria-hidden="true">&#127873;</span>
+                        <div class="gift-banner-body"><span class="gift-banner-user">rizky_07</span> <span class="gift-banner-gift">sent Rose</span></div>
+                        <div class="gift-banner-meta"><span class="gift-banner-coins">10 koin</span><span class="gift-banner-count">x10</span></div>
+                        <div class="gift-banner-bar"></div>
+                      </div>
+                    </div>
+                    <div class="msg">
+                      <span class="msg-time">23:37</span>
+                      <div class="msg-avi"><div class="msg-avatar">D</div><div class="msg-platform is-youtube">Y</div></div>
+                      <div class="msg-content"><span class="msg-name">dimas_gg</span> <span class="msg-text">wkwk tadi clutch banget!</span></div>
+                    </div>
+                    <div class="msg is-donation">
+                      <span class="msg-time">23:38</span>
+                      <div class="msg-avi"><div class="msg-avatar">S</div><div class="msg-platform is-saweria">W</div></div>
+                      <div class="msg-content"><span class="msg-pill">Saweria Rp25.000</span> <span class="msg-name">sarah.m</span> <span class="msg-text">Semangat terus live-nya!</span></div>
+                    </div>
+                    <div class="msg follow">
+                      <span class="msg-time">23:39</span>
+                      <div class="msg-avi"><div class="msg-avatar">G</div><div class="msg-platform">T</div></div>
+                      <div class="msg-content"><span class="msg-tag">Follow</span> <span class="msg-name">gamerindo</span> <span class="msg-text">mulai mengikuti</span></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="obs-size-bar">
+                  <span class="tt-lbl" data-i18n="tt_obs_size_label">Preset ukuran OBS Browser Source</span>
+                  <div class="theme-cat-bar" role="group" aria-label="Preset ukuran OBS">
+                    <button type="button" class="theme-cat-btn obs-size-btn" data-w="360" data-h="480" data-i18n="tt_obs_size_compact">360×480</button>
+                    <button type="button" class="theme-cat-btn obs-size-btn active" data-w="400" data-h="500" data-i18n="tt_obs_size_std">400×500 (Rekomendasi)</button>
+                    <button type="button" class="theme-cat-btn obs-size-btn" data-w="480" data-h="560" data-i18n="tt_obs_size_wide">480×560</button>
+                    <button type="button" class="theme-cat-btn obs-size-btn" data-w="360" data-h="640" data-i18n="tt_obs_size_tall">360×640 (Tinggi)</button>
+                  </div>
+                  <div class="obs-url-bar">
+                    <code class="font-mono" id="obs-chat-url-disp">/obs-chat.html</code>
+                    <span class="obs-size-badge tabnum" id="obs-size-disp">400 × 500 px</span>
+                    <button type="button" class="btn btn-compact btn-secondary" id="btn-copy-obs-chat">
+                      <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#copy"/></svg>
+                      <span data-i18n="tt_obs_chat_copy">Salin URL OBS</span>
+                    </button>
+                  </div>
+                </div>
               </div>
               <div class="tt-grid-3">
                 <div class="tt-field">

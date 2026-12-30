@@ -38,6 +38,7 @@ let obsStateCache = { scenes: [], inputs: [] };
 let media = [];
 let cmdsRendered = false;
 let selectedTheme = 'bersih';
+let selectedObsSize = { w: 400, h: 500 };
 let ttState = { connected: false, username: '', roomId: null, viewers: 0 };
 let ytState = { enabled: false, connected: false, connecting: false, target: '', videoId: null, channelTitle: '', viewers: 0, reason: 'disabled', error: null };
 let liveViewers = { total: 0, tiktok: 0, youtube: 0 };
@@ -1259,6 +1260,9 @@ function applyUI() {
   if (chOp) chOp.value = ovOp;
   if (chOpVal) chOpVal.textContent = formatOpacityPct(ovOp);
   pickTheme(S.chatOverlay?.theme || 'bersih');
+  pickObsSize(Number(S.chatOverlay?.w) || 400, Number(S.chatOverlay?.h) || 500);
+  const obsUrlDisp = document.getElementById('obs-chat-url-disp');
+  if (obsUrlDisp) obsUrlDisp.textContent = location.origin + '/obs-chat.html';
 
   setTgl('tgl-spam', S.spamGuard?.enabled !== false);
   const spCd = document.getElementById('sp-cd');
@@ -1560,6 +1564,8 @@ function collectAll() {
       staySeconds: Math.max(1, Math.min(300, Math.round(Number(document.getElementById('ch-stay')?.value) || 15))),
       fadeDurationMs: Math.max(100, Math.min(5000, Math.round((Number(document.getElementById('ch-fade')?.value) || 0.5) * 1000))),
       theme: selectedTheme,
+      w: selectedObsSize.w,
+      h: selectedObsSize.h,
       maxMessages: +document.getElementById('ch-max').value || 15,
       fontSize: +document.getElementById('ch-fs').value || 14,
       opacity: +document.getElementById('ch-op').value || 0.85
@@ -2008,11 +2014,47 @@ function applyLikesData(data, immediate) {
 
 /* ── THEME PICKER ─────────────────────────────────────── */
 
+function syncThemePreviewStyle() {
+  const prev = document.getElementById('theme-live-preview');
+  if (!prev) return;
+  const op = Math.max(0.3, Math.min(1, Number(document.getElementById('ch-op')?.value) || 0.85));
+  const fs = Math.max(10, Math.min(28, Number(document.getElementById('ch-fs')?.value) || 14));
+  prev.style.setProperty('--ov-alpha', String(op));
+  prev.style.fontSize = Math.min(16, fs) + 'px';
+  prev.classList.toggle('show-platform-badge', isTgl('tgl-platform-badge'));
+}
+
+function filterThemeCategory(cat) {
+  document.querySelectorAll('.theme-cat-btn[data-theme-cat]').forEach(b => {
+    b.classList.toggle('active', b.dataset.themeCat === cat);
+  });
+  document.querySelectorAll('#theme-grid .theme-btn').forEach(b => {
+    b.classList.toggle('hidden', cat !== 'all' && b.dataset.cat !== cat);
+  });
+}
+
+function pickObsSize(w, h) {
+  const safeW = Math.max(280, Math.min(800, Math.round(Number(w) || 400)));
+  const safeH = Math.max(300, Math.min(1200, Math.round(Number(h) || 500)));
+  selectedObsSize = { w: safeW, h: safeH };
+  document.querySelectorAll('.obs-size-btn').forEach(b => {
+    const match = Number(b.dataset.w) === safeW && Number(b.dataset.h) === safeH;
+    b.classList.toggle('active', match);
+  });
+  const disp = document.getElementById('obs-size-disp');
+  if (disp) disp.textContent = `${safeW} × ${safeH} px`;
+  const stage = document.getElementById('theme-preview-stage');
+  if (stage) stage.style.setProperty('--preview-w', safeW + 'px');
+}
+
 function pickTheme(t) {
   selectedTheme = t;
   document.querySelectorAll('.theme-btn').forEach(b => {
     b.classList.toggle('active', b.getAttribute('data-theme') === t);
   });
+  const prev = document.getElementById('theme-live-preview');
+  if (prev) prev.setAttribute('data-theme', t);
+  syncThemePreviewStyle();
 }
 
 /* ── TEST BUTTONS ─────────────────────────────────────── */
@@ -2233,11 +2275,36 @@ function bindEvents() {
   document.querySelectorAll('.theme-btn').forEach(btn => {
     btn.addEventListener('click', () => pickTheme(btn.dataset.theme));
   });
+  document.querySelectorAll('.theme-cat-btn[data-theme-cat]').forEach(btn => {
+    btn.addEventListener('click', () => filterThemeCategory(btn.dataset.themeCat));
+  });
+  document.querySelectorAll('.obs-size-btn').forEach(btn => {
+    btn.addEventListener('click', () => pickObsSize(Number(btn.dataset.w), Number(btn.dataset.h)));
+  });
+  document.getElementById('btn-copy-obs-chat')?.addEventListener('click', () => {
+    const url = location.origin + '/obs-chat.html';
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(() => toast(tr('tt_obs_chat_copied'))).catch(() => {});
+    }
+  });
+  document.getElementById('btn-prev-bg-dark')?.addEventListener('click', () => {
+    document.getElementById('theme-preview-stage')?.setAttribute('data-bg', 'dark');
+    document.getElementById('btn-prev-bg-dark')?.classList.add('active');
+    document.getElementById('btn-prev-bg-light')?.classList.remove('active');
+  });
+  document.getElementById('btn-prev-bg-light')?.addEventListener('click', () => {
+    document.getElementById('theme-preview-stage')?.setAttribute('data-bg', 'light');
+    document.getElementById('btn-prev-bg-light')?.classList.add('active');
+    document.getElementById('btn-prev-bg-dark')?.classList.remove('active');
+  });
 
   document.getElementById('ch-op')?.addEventListener('input', e => {
     const valEl = document.getElementById('ch-op-val');
     if (valEl) valEl.textContent = formatOpacityPct(e.target.value);
+    syncThemePreviewStyle();
   });
+  document.getElementById('ch-fs')?.addEventListener('input', syncThemePreviewStyle);
+  document.getElementById('tgl-platform-badge')?.addEventListener('change', syncThemePreviewStyle);
   document.getElementById('ig-op')?.addEventListener('input', e => {
     const valEl = document.getElementById('ig-op-val');
     if (valEl) valEl.textContent = formatOpacityPct(e.target.value);

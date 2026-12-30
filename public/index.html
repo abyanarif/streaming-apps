@@ -258,6 +258,20 @@
           </div>
           <label class="toggle"><input type="checkbox" id="perf-donations"><span class="toggle-track"></span></label>
         </div>
+        <div class="perf-row">
+          <div>
+            <div class="perf-label" data-i18n="perf_unload_tray_label">Hemat RAM saat di System Tray</div>
+            <div class="perf-hint" data-i18n="perf_unload_tray_hint">Tutup sementara UI saat di-minimize ke tray (~35–50MB hemat; shortcut &amp; monitor audio aktif tetap aman)</div>
+          </div>
+          <label class="toggle"><input type="checkbox" id="perf-unload-tray" checked><span class="toggle-track"></span></label>
+        </div>
+        <div class="perf-row">
+          <div>
+            <div class="perf-label" data-i18n="perf_disable_gpu_label">Mode Hemat RAM (Nonaktifkan GPU)</div>
+            <div class="perf-hint" data-i18n="perf_disable_gpu_hint">Matikan hardware acceleration Chromium (~100–130MB hemat, berlaku setelah restart)</div>
+          </div>
+          <label class="toggle"><input type="checkbox" id="perf-disable-gpu"><span class="toggle-track"></span></label>
+        </div>
       </div>
       <div class="perf-estimate">
         <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#zap"/></svg>

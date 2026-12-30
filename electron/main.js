@@ -38,15 +38,29 @@ function log(msg) {
 
 // ── PERF SETTINGS ──────────────────────────────────────
 const PERF_FILE = path.join(USER_DATA, 'perf_settings.json');
-const PERF_DEFAULTS = { tiktok: true, overlay: true, shortcuts: true, thumbs: true, obsWebsocket: false, youtube: false, donations: false };
+const PERF_DEFAULTS = { tiktok: true, overlay: true, shortcuts: true, thumbs: true, obsWebsocket: false, youtube: false, donations: false, disableGpu: false, unloadWindowOnTray: true };
 function loadPerfSettings() {
   try {
     const parsed = JSON.parse(fs.readFileSync(PERF_FILE, 'utf8'));
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ...PERF_DEFAULTS };
-    return { ...PERF_DEFAULTS, ...parsed, obsWebsocket: parsed.obsWebsocket === true, youtube: parsed.youtube === true, donations: parsed.donations === true };
+    return {
+      ...PERF_DEFAULTS,
+      ...parsed,
+      obsWebsocket: parsed.obsWebsocket === true,
+      youtube: parsed.youtube === true,
+      donations: parsed.donations === true,
+      disableGpu: parsed.disableGpu === true,
+      unloadWindowOnTray: parsed.unloadWindowOnTray !== false,
+    };
   } catch {
     return { ...PERF_DEFAULTS };
   }
+}
+
+// Optional low-RAM mode: must run before app.whenReady().
+const _startupPerf = loadPerfSettings();
+if (_startupPerf.disableGpu === true) {
+  app.disableHardwareAcceleration();
 }
 
 // ── STATE ───────────────────────────────────────────────
@@ -274,13 +288,19 @@ function createWindow() {
 
   mainPageLoaded = false;
   clearTryLoadTimer();
-  mainWindow.loadFile(path.join(__dirname, '..', 'public', 'loading.html')).catch(err => {
-    log(`loading.html error: ${err.message}`);
-  });
-  tryLoadTimer = setTimeout(() => {
-    tryLoadTimer = null;
-    tryLoad(0);
-  }, 250);
+  if (serverListening) {
+    mainWindow.loadURL(`http://127.0.0.1:${PORT}/`).catch(err => {
+      log(`reopen loadURL error: ${err.message}`);
+    });
+  } else {
+    mainWindow.loadFile(path.join(__dirname, '..', 'public', 'loading.html')).catch(err => {
+      log(`loading.html error: ${err.message}`);
+    });
+    tryLoadTimer = setTimeout(() => {
+      tryLoadTimer = null;
+      tryLoad(0);
+    }, 250);
+  }
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     try {
@@ -320,7 +340,17 @@ function createWindow() {
       log('Window shown (loading)');
     }
   });
-  mainWindow.on('close', e => { if (!app.isQuitting) { e.preventDefault(); mainWindow.hide(); } });
+  mainWindow.on('close', e => {
+    if (!app.isQuitting) {
+      e.preventDefault();
+      if (shouldKeepMainWindowAliveOnTray()) {
+        mainWindow.hide();
+      } else {
+        log('Main window unloaded to tray (RAM saver)');
+        mainWindow.destroy();
+      }
+    }
+  });
   mainWindow.on('closed', () => {
     clearTryLoadTimer();
     mainPageLoaded = false;
@@ -347,6 +377,30 @@ function createWindow() {
 }
 
 // ── TRAY ────────────────────────────────────────────────
+function shouldKeepMainWindowAliveOnTray() {
+  if (loadPerfSettings().unloadWindowOnTray === false) return true;
+  if (shortcutsEnabled === true) return true;
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      const curPath = new URL(mainWindow.webContents.getURL()).pathname;
+      if (curPath === '/live' || curPath === '/tiktok' || curPath === '/tiktok.html') {
+        const parsed = JSON.parse(fs.readFileSync(path.join(USER_DATA, 'tiktok_settings.json'), 'utf8'));
+        if (parsed && parsed.alertAudio && parsed.alertAudio.localMonitor === true) return true;
+      }
+    }
+  } catch {}
+  return false;
+}
+
+function showOrCreateMainWindow() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (!mainWindow.isVisible()) mainWindow.show();
+    mainWindow.focus();
+  } else {
+    createWindow();
+  }
+}
+
 function createTray() {
   const iconPaths = [
     path.join(__dirname, '..', 'build', 'icon.png'),
@@ -365,7 +419,7 @@ function createTray() {
 
   tray = new Tray(icon);
   tray.setToolTip('Stream Kit AIO');
-  tray.on('double-click', () => { if (mainWindow) { mainWindow.show(); mainWindow.focus(); } else createWindow(); });
+  tray.on('double-click', () => showOrCreateMainWindow());
   rebuildTrayMenu();
 }
 
@@ -376,7 +430,8 @@ function rebuildTrayMenu() {
   const menu = Menu.buildFromTemplate([
     { label: 'Stream Kit AIO', enabled: false },
     { type: 'separator' },
-    { label: '🏠 Buka Dashboard', click: () => { if (mainWindow) { mainWindow.show(); mainWindow.focus(); } else createWindow(); } },
+    { label: '🏠 Buka Dashboard', click: () => showOrCreateMainWindow() },
+    { label: '🌐 Buka UI di Browser', click: () => shell.openExternal(`http://127.0.0.1:${PORT}/`) },
     { label: '🎮 Buka Deck View', click: () => shell.openExternal(`http://127.0.0.1:${PORT}/deck.html`) },
     { type: 'separator' },
     { label: scLabel, click: () => toggleShortcutsFromTray() },
@@ -1376,11 +1431,12 @@ ipcMain.on('set-overlay-bounds', (e, bounds) => {
 
 // ── SECOND INSTANCE ──────────────────────────────────────
 app.on('second-instance', () => {
-  if (mainWindow) { if (!mainWindow.isVisible()) mainWindow.show(); mainWindow.focus(); }
+  showOrCreateMainWindow();
 });
 
 // ── APP EVENTS ───────────────────────────────────────────
 app.whenReady().then(() => {
+  log(`Hardware acceleration: ${_startupPerf.disableGpu ? 'DISABLED (low-RAM mode)' : 'ENABLED'}`);
   startServer(); createWindow(); createTray();
   const perf = loadPerfSettings();
   try {
