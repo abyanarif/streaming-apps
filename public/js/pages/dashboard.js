@@ -929,7 +929,6 @@ async function loadTTQuickStatus() {
     const settings = settingsRes.ok ? await settingsRes.json() : {};
     const liveData = liveRes && liveRes.ok ? await liveRes.json().catch(() => null) : null;
     const savedUsername = String(settings.username || '').trim().replace(/^@+/, '');
-    const mode = (liveData && liveData.mode) || 'tiktok';
     const ytSt = (liveData && liveData.youtube) || null;
     const ytConnected = !!(ytSt && ytSt.connected);
     const ytTarget = String((ytSt && ytSt.target) || '').trim();
@@ -956,10 +955,10 @@ async function loadTTQuickStatus() {
       connectBtn.removeAttribute('title');
       disconnectBtn.classList.remove('hidden');
       panel.classList.add('live');
-    } else if ((mode === 'youtube' || mode === 'double') && ytTarget && perf.youtube === true) {
+    } else if (ytTarget && perf.youtube === true) {
       setTTQuickStatusBadge(statusEl, 'status-offline', 'Offline');
       if (accountEl) {
-        accountEl.textContent = mode === 'double' && savedUsername
+        accountEl.textContent = savedUsername
           ? 'Tersimpan: @' + savedUsername + ' & YouTube ' + ytTarget
           : 'YouTube tersimpan: ' + ytTarget + '. Klik Quick Connect untuk mulai.';
       }
@@ -1018,14 +1017,15 @@ async function quickTTConnect() {
   const btn = document.getElementById('tt-quick-connect');
   if (!btn || btn.disabled) return;
   try {
+    const perf = getPerfSettings();
     const liveRes = await fetch('/api/live/status').catch(() => null);
     const liveData = liveRes && liveRes.ok ? await liveRes.json().catch(() => null) : null;
-    const mode = (liveData && liveData.mode) || 'tiktok';
+    const ytTarget = String(liveData?.youtube?.target || '').trim();
 
     btn.disabled = true;
     btn.classList.add('btn-loading');
 
-    if (mode === 'youtube' || mode === 'double') {
+    if (perf.youtube === true && ytTarget) {
       const r = await fetch('/api/live/connect-all', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       const d = await r.json().catch(() => ({}));
       const ttRes = d?.results?.tiktok;

@@ -14,7 +14,18 @@
   const TIKTOK_AVATAR_CSP_SOURCES = ['https://*.tiktokcdn.com', 'https://*.tiktokcdn-us.com'];
   const YOUTUBE_AVATAR_ALLOWED_HOSTS = ['yt3.ggpht.com', 'yt3.googleusercontent.com'];
   const YOUTUBE_AVATAR_CSP_SOURCES = ['https://yt3.ggpht.com', 'https://yt3.googleusercontent.com'];
+  const YOUTUBE_EMOJI_ALLOWED_HOSTS = ['yt3.ggpht.com', 'yt3.googleusercontent.com', 'lh3.googleusercontent.com'];
+  const YOUTUBE_EMOJI_PATH_PREFIXES = ['/s/gaming/emoji/', '/s/emoji/'];
+  const EMOJI_CSP_SOURCES = [
+    'https://yt3.ggpht.com',
+    'https://yt3.googleusercontent.com',
+    'https://lh3.googleusercontent.com',
+    'https://www.youtube.com/s/gaming/emoji/',
+    'https://www.youtube.com/s/emoji/'
+  ];
   const AVATAR_CSP_SOURCES = [...TIKTOK_AVATAR_CSP_SOURCES, ...YOUTUBE_AVATAR_CSP_SOURCES];
+  const CHAT_IMG_CSP_SOURCES = Array.from(new Set([...AVATAR_CSP_SOURCES, ...EMOJI_CSP_SOURCES]));
+  const MAX_MESSAGE_PARTS = 60;
   const TEST_CHAT_AVATAR_PATH = '/icons/logo.png';
   const MAX_AVATAR_URL_LEN = 2048;
   const HOST_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -179,6 +190,107 @@
     return { loaded: false, requested: true, img, release: cleanupImg };
   }
 
+  function isAllowedEmojiUrl(rawUrl) {
+    if (typeof rawUrl !== 'string') return '';
+    const trimmed = rawUrl.trim();
+    if (!trimmed || trimmed.length > MAX_AVATAR_URL_LEN) return '';
+    let parsed;
+    try {
+      parsed = new URL(trimmed);
+    } catch {
+      return '';
+    }
+    if (parsed.protocol !== 'https:') return '';
+    if (parsed.username || parsed.password) return '';
+    if (parsed.port && parsed.port !== '443') return '';
+    const hostname = String(parsed.hostname || '').toLowerCase();
+    if (YOUTUBE_EMOJI_ALLOWED_HOSTS.includes(hostname)) return parsed.href;
+    if (hostname === 'www.youtube.com' && YOUTUBE_EMOJI_PATH_PREFIXES.some(p => parsed.pathname.startsWith(p))) {
+      return parsed.href;
+    }
+    return '';
+  }
+
+  function sanitizeMessageParts(parts) {
+    if (!Array.isArray(parts) || !parts.length) return null;
+    const out = [];
+    let hasEmoji = false;
+    const pushText = (val) => {
+      const s = String(val || '').slice(0, 500);
+      if (!s) return;
+      if (out.length && out[out.length - 1].t === 'text') {
+        out[out.length - 1].v = (out[out.length - 1].v + s).slice(0, 500);
+      } else {
+        out.push({ t: 'text', v: s });
+      }
+    };
+    for (let i = 0; i < parts.length && out.length < MAX_MESSAGE_PARTS; i++) {
+      const p = parts[i];
+      if (!p || typeof p !== 'object') continue;
+      if (p.t === 'emoji') {
+        const alt = String(p.alt || '').slice(0, 64);
+        const safeUrl = isAllowedEmojiUrl(p.url);
+        if (safeUrl) {
+          out.push({ t: 'emoji', url: safeUrl, alt });
+          hasEmoji = true;
+        } else if (alt) {
+          pushText(alt);
+        }
+      } else if (p.t === 'text' && typeof p.v === 'string') {
+        pushText(p.v);
+      }
+    }
+    return hasEmoji ? out : null;
+  }
+
+  function renderMessageContent(containerEl, fallbackText, parts, doc) {
+    if (!containerEl) return;
+    const d = doc || (typeof document !== 'undefined' ? document : null);
+    containerEl.textContent = '';
+    const safeParts = sanitizeMessageParts(parts);
+    if (!safeParts || !d || typeof d.createElement !== 'function' || typeof d.createTextNode !== 'function') {
+      containerEl.textContent = String(fallbackText || '');
+      return;
+    }
+    for (let i = 0; i < safeParts.length; i++) {
+      const p = safeParts[i];
+      if (p.t === 'emoji') {
+        const img = d.createElement('img');
+        img.className = 'chat-emoji';
+        img.alt = p.alt || '';
+        img.title = p.alt || '';
+        if (typeof img.setAttribute === 'function') {
+          img.setAttribute('decoding', 'async');
+          img.setAttribute('referrerpolicy', 'no-referrer');
+        }
+        img.decoding = 'async';
+        img.referrerPolicy = 'no-referrer';
+        const onErr = () => {
+          if (typeof img.removeEventListener === 'function') {
+            img.removeEventListener('error', onErr);
+          }
+          if (typeof img.removeAttribute === 'function') {
+            img.removeAttribute('src');
+          } else {
+            img.src = '';
+          }
+          if (img.parentNode && typeof img.parentNode.replaceChild === 'function') {
+            img.parentNode.replaceChild(d.createTextNode(p.alt || ''), img);
+          } else if (img.parentNode && typeof img.parentNode.removeChild === 'function') {
+            img.parentNode.removeChild(img);
+          }
+        };
+        if (typeof img.addEventListener === 'function') {
+          img.addEventListener('error', onErr);
+        }
+        img.src = p.url;
+        containerEl.appendChild(img);
+      } else {
+        containerEl.appendChild(d.createTextNode(String(p.v || '')));
+      }
+    }
+  }
+
   function releaseRowAvatars(rootEl) {
     if (!rootEl) return;
     if (typeof rootEl._kskReleaseAvatar === 'function') {
@@ -194,7 +306,7 @@
           holders[i].classList.remove('has-photo');
         }
       }
-      const imgs = rootEl.querySelectorAll('img.avatar-img');
+      const imgs = rootEl.querySelectorAll('img.avatar-img, .chat-emoji');
       for (let i = 0; i < imgs.length; i++) {
         const im = imgs[i];
         if (typeof im.removeAttribute === 'function') {
@@ -214,9 +326,15 @@
     TIKTOK_AVATAR_CSP_SOURCES,
     YOUTUBE_AVATAR_ALLOWED_HOSTS,
     YOUTUBE_AVATAR_CSP_SOURCES,
+    YOUTUBE_EMOJI_ALLOWED_HOSTS,
+    EMOJI_CSP_SOURCES,
     AVATAR_CSP_SOURCES,
+    CHAT_IMG_CSP_SOURCES,
     TEST_CHAT_AVATAR_PATH,
     isAllowedAvatarUrl,
+    isAllowedEmojiUrl,
+    sanitizeMessageParts,
+    renderMessageContent,
     extractSafeAvatarUrl,
     mountChatAvatar,
     releaseRowAvatars
