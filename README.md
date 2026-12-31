@@ -4,20 +4,28 @@
 
 > **Tidak perlu install Node.js atau buka terminal.** Download installer `.exe`, klik dua kali, install, langsung pakai.
 
-[![Download v0.0.10](https://img.shields.io/badge/Download-v0.0.10%20(.exe)-2563eb?style=for-the-badge)](https://github.com/abyanarif/streaming-apps/releases/latest)
+[![Download v0.0.11](https://img.shields.io/badge/Download-v0.0.11%20(.exe)-2563eb?style=for-the-badge)](https://github.com/abyanarif/streaming-apps/releases/latest)
 
 ---
 
 ## Download & Install (Untuk Pemula)
 
 1. Buka halaman [**Releases Terbaru**](https://github.com/abyanarif/streaming-apps/releases/latest).
-2. Di bagian **Assets**, klik file installer berakhiran **`.exe`** (contoh: `Stream.Kit.AIO.Setup.0.0.10.exe` atau `Stream-Kit-AIO-Setup-0.0.10.exe`).
+2. Di bagian **Assets**, klik file installer berakhiran **`.exe`** (contoh: `Stream.Kit.AIO.Setup.0.0.11.exe` atau `Stream-Kit-AIO-Setup-0.0.11.exe`).
 3. Klik dua kali file yang sudah diunduh.
    - Jika muncul peringatan **Windows SmartScreen** (*"Windows protected your PC"*), ini normal untuk aplikasi open-source yang belum memakai sertifikat code-signing berbayar. Klik **More info** lalu **Run anyway**.
 4. Ikuti wizard instalasi (**Next → Next → Install**).
 5. Buka **Stream Kit AIO** dari shortcut **Desktop** atau **Start Menu**.
 
-> **Catatan upgrade dari v0.0.2 – v0.0.9:** Tutup aplikasi lama terlebih dahulu (klik kanan ikon di **system tray** pojok kanan bawah → **Keluar**) sebelum menjalankan installer v0.0.10. Seluruh data media dan pengaturanmu di `%APPDATA%\Stream Kit AIO` tetap aman.
+> **Catatan upgrade dari v0.0.2 – v0.0.10:** Tutup aplikasi lama terlebih dahulu (klik kanan ikon di **system tray** pojok kanan bawah → **Keluar**) sebelum menjalankan installer v0.0.11. Seluruh data media dan pengaturanmu di `%APPDATA%\Stream Kit AIO` tetap aman.
+
+---
+
+## Yang Baru di v0.0.11
+
+- **Pinned TikTok Gift Bar Otomatis Ikut Tema (27 Tema)** — Banner gift (`#gift-tray` / `.gift-banner`) di **OBS Chat Overlay** (`/obs-chat.html`) dan **Pratinjau Langsung** (`/live`) kini otomatis menyesuaikan bentuk, font, border, warna, badge combo (`xN`), badge koin, dan progress bar dengan ke-27 tema chat yang dipilih.
+- **Tetap Menonjol & `0 MB` RAM Ekstra** — Seluruh penyesuaian menggunakan CSS custom properties (`--gb-*`) di `public/css/chat-themes.css`, tanpa `backdrop-filter`, tanpa beban RAM tambahan, dan **In-Game Chat Overlay** (`/overlay-chat.html`) tetap terkunci di gaya `Bersih` agar nyaman dibaca saat bermain game kompetitif.
+- **Detail Khas per Tema** — Misalnya `Tegas` memakai label nama miring berbayang merah-pink, `Karcis` berlubang samping seperti tiket sobek, `Struk` berbingkai putus-putus monospace, `Tempel` bergaris kertas catatan, `Papan` berkapur hijau, `Jemuran` bergaris diagonal bertali, `Paket` dengan selotip merah & barcode, `Radio` bergaya siaran gelap dengan aksen pink-cyan, dan `Paket Data` bergaya terminal monospace.
 
 ---
 
