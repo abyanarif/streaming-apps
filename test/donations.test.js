@@ -609,6 +609,10 @@ describe('Local Donations (Saweria & SociaBuzz)', () => {
     assert.ok(obsChatHtml.includes('/css/chat-themes.css'));
     assert.ok(ovChatHtml.includes('/css/chat-themes.css'));
     assert.ok(ttHtml.includes('/css/chat-themes.css'));
+    assert.ok(themesCss.includes('--gb-bg:'), 'gift-banner must use --gb-* CSS custom properties');
+    for (const t of ['gelembung', 'bubble', 'anime', 'pixel', 'cozy', 'awan', 'jelly', 'kucing', 'kapur', 'tempel', 'renda', 'rebel', 'obrolan', 'retro', 'novel', 'neon', 'tegas', 'memo', 'papan', 'oyen', 'struk', 'karcis', 'radio', 'jemuran', 'paket', 'paketdata']) {
+      assert.ok(themesCss.includes(`[data-theme="${t}"] .gift-banner`), `Missing theme-matched gift-banner for ${t}`);
+    }
     for (const t of ['awan', 'jelly', 'kucing', 'kapur', 'tempel', 'renda', 'rebel', 'obrolan', 'retro', 'novel', 'neon', 'tegas', 'memo', 'papan', 'oyen', 'struk', 'karcis', 'radio', 'jemuran', 'paket', 'paketdata']) {
       assert.ok(themesCss.includes(`[data-theme="${t}"]`), `Missing theme ${t} in chat-themes.css`);
       assert.ok(ttHtml.includes(`data-theme="${t}"`), `Missing theme button ${t} in tiktok.html`);
