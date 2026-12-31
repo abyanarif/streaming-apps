@@ -93,7 +93,109 @@ let scMode = false;
 let settings = defSettings();
 let settingsSaveTimer = null;
 function defSettings() {
-  return { cols: 4, rows: 4, hideAll: false, hideMobileUI: false, showShortcuts: false, tabs: [], obsCards: {}, counterColors: {}, shortcuts: {}, counterShortcuts: {}, counterDecShortcuts: {}, counterResShortcuts: {}, tabShortcuts: {} };
+  return { cols: 4, rows: 4, hideAll: false, hideMobileUI: false, showShortcuts: false, tabs: [], obsCards: {}, avatarCards: {}, counterColors: {}, shortcuts: {}, counterShortcuts: {}, counterDecShortcuts: {}, counterResShortcuts: {}, tabShortcuts: {} };
+}
+
+/* ── AVATAR STUDIO STATE (LAN-safe: /api/avatar/state, /expr, /reset) ── */
+let avatarState = { enabled: false, activeExpr: 'neutral', baseExpr: 'neutral', mode: 'base', expressions: [] };
+const AV_CARD_ICONS = ['smile', 'laugh', 'flame', 'sparkles', 'heart', 'coins', 'zap', 'moon'];
+const AV_DISPLAY_ICONS = [...AV_CARD_ICONS, 'alert-triangle', 'frown', 'star', 'gift', 'users', 'volume-2', 'mic'];
+const AV_EXPR_I18N = {
+  neutral: 'av_expr_neutral',
+  happy: 'av_expr_happy',
+  angry: 'av_expr_angry',
+  shock: 'av_expr_shock',
+  sad: 'av_expr_sad',
+  rich: 'av_expr_rich',
+  hype: 'av_expr_hype',
+  sleepy: 'av_expr_sleepy',
+};
+let editingAvCardId = null;
+let avModalIcon = 'smile';
+let _avActionPending = false;
+
+function isAvatarCardId(id) {
+  return typeof id === 'string' && id.startsWith('av:');
+}
+function getAvatarCardMap() {
+  return (settings && settings.avatarCards && typeof settings.avatarCards === 'object') ? settings.avatarCards : {};
+}
+function getAvExprLabel(expr) {
+  if (!expr) return '';
+  if (!expr.isCustom && AV_EXPR_I18N[expr.id]) {
+    return tDeck(AV_EXPR_I18N[expr.id], expr.label || expr.id);
+  }
+  return expr.label || expr.id;
+}
+function updateAvatarToolbarUI() {
+  const addAvBtn = document.getElementById('add-av-card-btn');
+  if (addAvBtn) {
+    addAvBtn.classList.toggle('hidden', !(!_isLan && avatarState.enabled === true && editMode));
+  }
+  if (curTab === '__avatar__' && !avatarState.enabled) {
+    const tabs = settings.tabs || [];
+    curTab = settings.hideAll ? (tabs[0]?.id || 'all') : 'all';
+    renderTabs();
+  } else {
+    renderBottomTabs();
+  }
+}
+async function loadAvatarState() {
+  try {
+    const r = await fetch('/api/avatar/state');
+    if (!r.ok) return;
+    const d = await r.json();
+    if (d && typeof d === 'object') {
+      avatarState = { ...avatarState, ...d };
+      updateAvatarToolbarUI();
+      render();
+    }
+  } catch {}
+}
+async function triggerAvatarExprDirect(exprId, mode, durationMs) {
+  if (!avatarState.enabled) {
+    toast(tDeck('deck_avatar_disabled_toast', 'Avatar Studio dimatikan di Performance Mode.'));
+    return false;
+  }
+  if (_avActionPending) return false;
+  _avActionPending = true;
+  setTimeout(() => { _avActionPending = false; }, 120);
+  try {
+    const isReset = exprId === '__reset__';
+    const r = await fetch(isReset ? '/api/avatar/reset' : '/api/avatar/expr', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: isReset ? '{}' : JSON.stringify({
+        exprId,
+        mode: mode || undefined,
+        durationMs: mode === 'timed' ? (Number(durationMs) || 3500) : undefined
+      })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.ok === false) {
+      toast(d.error || tDeck('deck_avatar_disabled_toast', 'Avatar Studio dimatikan di Performance Mode.'));
+      return false;
+    }
+    if (d.state) {
+      avatarState = { ...avatarState, ...d.state };
+      render();
+    }
+    return true;
+  } catch {
+    toast(tDeck('deck_avatar_disabled_toast', 'Avatar Studio dimatikan di Performance Mode.'));
+    return false;
+  }
+}
+async function resetAvatarExprDirect() {
+  return triggerAvatarExprDirect('__reset__');
+}
+async function triggerAvatarCard(cardId) {
+  const card = getAvatarCardMap()[cardId];
+  if (!card) {
+    toast('Kartu avatar tidak ditemukan.');
+    return;
+  }
+  await triggerAvatarExprDirect(card.exprId, card.mode, card.durationMs);
 }
 
 /* ── OBS WEBSOCKET STATE ─────────────────────────────────── */
@@ -123,6 +225,10 @@ function getDeckItemLabel(id) {
     const c = getObsCardMap()[id];
     return (c && (c.label || c.sceneName || c.inputName || c.actionType)) || id;
   }
+  if (isAvatarCardId(id)) {
+    const c = getAvatarCardMap()[id];
+    return (c && (c.label || c.exprId)) || id;
+  }
   const f = files.find(x => x.name === id);
   return f ? getLabel(f) : id;
 }
@@ -149,6 +255,7 @@ function updateObsToolbarUI() {
   if (addBtn) {
     addBtn.classList.toggle('hidden', !(showObs && editMode));
   }
+  updateAvatarToolbarUI();
   updateFocusHeaderUI();
   renderFocusObsStrip();
   if (curTab === '__obs__' && !obsState.enabled) {
@@ -376,6 +483,10 @@ function renderBottomTabs() {
     const active = curTab === '__obs__';
     html += `<button type="button" role="tab" aria-selected="${active}" class="dk-bottom-tab${active ? ' is-active' : ''}" data-tid="__obs__">${icon('layers')}<span>${escHtml(tDeck('deck_focus_obs_tab', 'OBS'))}</span></button>`;
   }
+  if (avatarState.enabled === true) {
+    const active = curTab === '__avatar__';
+    html += `<button type="button" role="tab" aria-selected="${active}" class="dk-bottom-tab${active ? ' is-active' : ''}" data-tid="__avatar__">${icon('smile')}<span>${escHtml(tDeck('deck_focus_avatar_tab', 'Avatar'))}</span></button>`;
+  }
   nav.innerHTML = html;
 }
 function switchTab(id) { curTab = id; renderTabs(); render(); updateCounterDisplay(); }
@@ -473,13 +584,83 @@ function renderObsCardHTML(card) {
   </div>`;
 }
 
+function renderAvatarCardHTML(card) {
+  const id = escAttr(card.id);
+  const label = escHtml(card.label || card.exprId || 'Avatar');
+  const sc = (settings.shortcuts || {})[card.id];
+  const scText = sc ? escHtml(formatShortcut(sc)) : '';
+  const offline = !avatarState.enabled;
+  const isActive = avatarState.enabled && card.exprId !== '__reset__' && avatarState.activeExpr === card.exprId;
+  const exprMeta = (avatarState.expressions || []).find(e => e && e.id === card.exprId);
+  const iconName = AV_DISPLAY_ICONS.includes(card.icon) ? card.icon : 'smile';
+  const colorTok = ['primary', 'accent', 'success', 'warning', 'danger', 'live'].includes(card.color) ? card.color : 'primary';
+
+  let cls = `dk-card dk-av-card dk-av-c-${colorTok}`;
+  if (isActive) cls += ' av-expr-active';
+  if (offline) cls += ' av-offline';
+
+  let media = `<div class="dk-obs-card-icon">${icon(iconName)}</div>`;
+  if (exprMeta && exprMeta.isCustom && exprMeta.images && exprMeta.images.idle) {
+    media = `<img class="dk-av-tile-thumb" src="/avatar-assets/${encodeURIComponent(exprMeta.images.idle)}" alt="" loading="lazy">`;
+  }
+  const sub = card.exprId === '__reset__'
+    ? tDeck('deck_avatar_reset', 'Reset Netral')
+    : (exprMeta ? getAvExprLabel(exprMeta) : card.exprId);
+
+  return `<div class="${cls}" data-nm="${id}" data-av-card="1" draggable="${editMode ? 'true' : 'false'}" title="${escAttr(sub || label)}">
+    <div class="dk-drag-handle" title="Drag to reorder">${icon('grip-vertical')}</div>
+    <button type="button" class="dk-obs-edit-btn" data-edit-av="${id}" title="Edit kartu Avatar" aria-label="Edit kartu Avatar">${icon('settings')}</button>
+    <div class="dk-sc-handle" title="Set Shortcut">${icon('keyboard')}</div>
+    ${isActive ? `<div class="dk-obs-tally-badge">${escHtml(tDeck('deck_avatar_active_badge', 'AKTIF'))}</div>` : ''}
+    ${media}
+    <div class="dk-obs-card-title">${label}</div>
+    <div class="dk-obs-card-sub">${escHtml(sub)}</div>
+    <div class="dk-sc-badge">${scText}</div>
+  </div>`;
+}
+
 function getAllDeckEntries() {
   const obsMap = getObsCardMap();
+  const avMap = getAvatarCardMap();
   const entries = [
     ...files.map(f => ({ id: f.name, kind: 'media', file: f })),
     ...Object.values(obsMap).filter(Boolean).map(c => ({ id: c.id, kind: 'obs', card: c })),
+    ...Object.values(avMap).filter(Boolean).map(c => ({ id: c.id, kind: 'avatar', card: c })),
   ];
   return entries;
+}
+
+function renderVirtualAvatarTab(g) {
+  if (!avatarState.enabled) {
+    g.innerHTML = `<div class="dk-empty">${icon('smile')}<br>${escHtml(tDeck('deck_avatar_disabled_toast', 'Avatar Studio dimatikan di Performance Mode.'))}</div>`;
+    return;
+  }
+  const exprs = Array.isArray(avatarState.expressions) ? avatarState.expressions : [];
+  let html = `<div class="dk-obs-sec-hdr">${icon('smile')}<span>${escHtml(tDeck('deck_focus_avatar_tab', 'Avatar'))}</span></div>`;
+  html += `<button type="button" class="dk-av-tile dk-av-tile-reset" data-av-reset="1">
+    <div class="dk-obs-card-icon">${icon('rotate-ccw')}</div>
+    <div class="dk-obs-card-title">${escHtml(tDeck('deck_avatar_reset', 'Reset Netral'))}</div>
+    <div class="dk-obs-card-sub">${escHtml(getAvExprLabel({ id: avatarState.baseExpr || 'neutral', isCustom: false }))}</div>
+  </button>`;
+
+  html += exprs.map(expr => {
+    const active = avatarState.activeExpr === expr.id;
+    const lbl = escHtml(getAvExprLabel(expr));
+    const safeMode = expr.mode === 'timed' ? 'timed' : 'toggle';
+    const dur = Number(expr.durationMs) || 3500;
+    const ic = AV_DISPLAY_ICONS.includes(expr.icon) ? expr.icon : 'smile';
+    const media = (expr.isCustom && expr.images && expr.images.idle)
+      ? `<img class="dk-av-tile-thumb" src="/avatar-assets/${encodeURIComponent(expr.images.idle)}" alt="" loading="lazy">`
+      : `<div class="dk-obs-card-icon">${icon(ic)}</div>`;
+    return `<button type="button" class="dk-av-tile${active ? ' av-expr-active' : ''}" data-av-expr="${escAttr(expr.id)}" data-av-mode="${safeMode}" data-av-dur="${dur}" aria-pressed="${active}">
+      ${active ? `<span class="dk-obs-tally-badge">${escHtml(tDeck('deck_avatar_active_badge', 'AKTIF'))}</span>` : ''}
+      ${media}
+      <div class="dk-obs-card-title">${lbl}</div>
+      <div class="dk-obs-card-sub">${safeMode === 'timed' ? `${dur}ms` : 'Toggle'}</div>
+    </button>`;
+  }).join('');
+
+  g.innerHTML = html;
 }
 
 function renderVirtualObsTab(g) {
@@ -537,6 +718,11 @@ function render() {
     renderVirtualObsTab(g);
     return;
   }
+  if (curTab === '__avatar__') {
+    g.classList.remove('edit-mode');
+    renderVirtualAvatarTab(g);
+    return;
+  }
   const q = document.getElementById('srch').value.toLowerCase();
   const allEntries = getAllDeckEntries();
   let list = [...allEntries];
@@ -561,7 +747,9 @@ function render() {
     list = list.filter(e => {
       const lbl = e.kind === 'obs'
         ? `${e.card.label || ''} ${e.card.sceneName || ''} ${e.card.inputName || ''}`
-        : `${getLabel(e.file)} ${e.file.name}`;
+        : (e.kind === 'avatar'
+          ? `${e.card.label || ''} ${e.card.exprId || ''}`
+          : `${getLabel(e.file)} ${e.file.name}`);
       return lbl.toLowerCase().includes(q);
     });
   }
@@ -573,6 +761,7 @@ function render() {
 
   g.innerHTML = list.map(entry => {
     if (entry.kind === 'obs') return renderObsCardHTML(entry.card);
+    if (entry.kind === 'avatar') return renderAvatarCardHTML(entry.card);
     const f = entry.file;
     const nm = escAttr(f.name);
     const label = escHtml(getLabel(f));
@@ -668,6 +857,9 @@ function dropOn(e, targetName) {
 async function trigger(name) {
   if (isObsCardId(name)) {
     return triggerObsCard(name);
+  }
+  if (isAvatarCardId(name)) {
+    return triggerAvatarCard(name);
   }
   const f = files.find(x => x.name === name); if (!f) return;
   active = name;
@@ -864,7 +1056,17 @@ function renderMemeSel(selected) {
       <div class="dk-sel-card-lbl">${lbl}</div>
     </div>`;
   }).join('');
-  g.innerHTML = obsHtml + mediaHtml;
+  const avHtml = Object.values(getAvatarCardMap()).filter(Boolean).map(c => {
+    const isSel = selected.includes(c.id);
+    const lbl = escHtml(c.label || c.exprId || 'Avatar');
+    const ic = AV_CARD_ICONS.includes(c.icon) ? c.icon : 'smile';
+    return `<div class="dk-sel-card${isSel ? ' on' : ''}" data-nm="${escAttr(c.id)}">
+      <div class="dk-saudio">${icon(ic)}<small>${lbl}</small></div>
+      <div class="dk-sel-check">${icon('check')}</div>
+      <div class="dk-sel-card-lbl">${lbl}</div>
+    </div>`;
+  }).join('');
+  g.innerHTML = obsHtml + avHtml + mediaHtml;
 }
 function toggleSel(el) { el.classList.toggle('on'); }
 function saveTab() {
@@ -904,7 +1106,7 @@ async function loadCounters() {
   try { const r = await fetch('/api/counters'); counters = await r.json(); } catch { counters = []; }
 }
 function getTabCounters(tabId) {
-  if (tabId === 'all' || tabId === '__obs__') return [];
+  if (tabId === 'all' || tabId === '__obs__' || tabId === '__avatar__') return [];
   const tab = (settings.tabs || []).find(t => t.id === tabId);
   if (!tab) return [];
   const list = tab.counters || (tab.counter ? [tab.counter] : []);
@@ -1752,6 +1954,164 @@ document.getElementById('obs-card-icon-grid')?.addEventListener('click', (e) => 
   renderObsIconPicker();
 });
 
+/* ── AVATAR CARD MODAL ───────────────────────────────────── */
+const avCardModal = document.getElementById('av-card-modal');
+
+function setAvCardError(msg) {
+  const el = document.getElementById('av-card-error');
+  if (!el) return;
+  if (msg) {
+    el.textContent = msg;
+    el.classList.remove('hidden');
+  } else {
+    el.textContent = '';
+    el.classList.add('hidden');
+  }
+}
+
+function renderAvIconPicker() {
+  const grid = document.getElementById('av-card-icon-grid');
+  if (!grid) return;
+  grid.innerHTML = AV_CARD_ICONS.map(name =>
+    `<button type="button" class="dk-icon-opt${avModalIcon === name ? ' is-active' : ''}" data-av-icon="${name}" aria-label="${name}" aria-pressed="${avModalIcon === name}">${icon(name)}</button>`
+  ).join('');
+}
+
+function populateAvModalExprs(selectedExprId) {
+  const sel = document.getElementById('av-card-expr-sel');
+  if (!sel) return;
+  sel.replaceChildren();
+  const resetOpt = document.createElement('option');
+  resetOpt.value = '__reset__';
+  resetOpt.textContent = tDeck('av_card_expr_reset', 'Reset ke ekspresi dasar');
+  if (selectedExprId === '__reset__') resetOpt.selected = true;
+  sel.appendChild(resetOpt);
+
+  const list = Array.isArray(avatarState.expressions) ? avatarState.expressions : [];
+  for (const expr of list) {
+    const opt = document.createElement('option');
+    opt.value = expr.id;
+    opt.textContent = getAvExprLabel(expr);
+    if (selectedExprId === expr.id) opt.selected = true;
+    sel.appendChild(opt);
+  }
+}
+
+function syncAvCardModeUI() {
+  const exprId = document.getElementById('av-card-expr-sel')?.value || '';
+  const modeRow = document.getElementById('av-card-mode-row');
+  const mode = document.getElementById('av-card-mode-sel')?.value || 'toggle';
+  const durGroup = document.getElementById('av-card-dur-group');
+  if (modeRow) modeRow.classList.toggle('hidden', exprId === '__reset__');
+  if (durGroup) durGroup.classList.toggle('hidden', mode !== 'timed');
+}
+
+function openAvCardModal(cardId = null) {
+  if (!avCardModal) return;
+  editingAvCardId = cardId;
+  const existing = cardId ? getAvatarCardMap()[cardId] : null;
+  avModalIcon = (existing && AV_CARD_ICONS.includes(existing.icon)) ? existing.icon : 'smile';
+
+  const titleEl = document.getElementById('av-card-modal-title');
+  if (titleEl) titleEl.textContent = existing
+    ? tDeck('av_card_modal_title_edit', 'Edit Kartu Avatar')
+    : tDeck('av_card_modal_title_new', 'Tambah Kartu Avatar');
+  document.getElementById('av-card-delete-btn')?.classList.toggle('hidden', !existing);
+  populateAvModalExprs(existing ? existing.exprId : 'happy');
+  const lbl = document.getElementById('av-card-label');
+  if (lbl) lbl.value = existing ? (existing.label || '') : '';
+  const modeSel = document.getElementById('av-card-mode-sel');
+  if (modeSel) modeSel.value = existing ? (existing.mode || 'toggle') : 'toggle';
+  const durInp = document.getElementById('av-card-dur-inp');
+  if (durInp) durInp.value = String((existing && existing.durationMs) || 3500);
+  const colSel = document.getElementById('av-card-color-sel');
+  if (colSel) colSel.value = (existing && existing.color) || 'primary';
+
+  setAvCardError('');
+  renderAvIconPicker();
+  syncAvCardModeUI();
+  avCardModal.showModal();
+}
+
+function closeAvCardModal() {
+  if (avCardModal && avCardModal.open) avCardModal.close();
+  editingAvCardId = null;
+}
+
+function saveAvCardFromModal() {
+  const exprId = (document.getElementById('av-card-expr-sel')?.value || '').trim();
+  if (!exprId) {
+    setAvCardError('Pilih ekspresi target.');
+    return;
+  }
+  const labelRaw = (document.getElementById('av-card-label')?.value || '').trim();
+  const mode = exprId === '__reset__' ? 'toggle' : (document.getElementById('av-card-mode-sel')?.value === 'timed' ? 'timed' : 'toggle');
+  const durationMs = mode === 'timed' ? Math.max(500, Math.min(60000, Number(document.getElementById('av-card-dur-inp')?.value) || 3500)) : 0;
+  const color = document.getElementById('av-card-color-sel')?.value || 'primary';
+  const id = editingAvCardId || `av:expr_${Date.now()}`;
+  const exprMeta = (avatarState.expressions || []).find(e => e && e.id === exprId);
+  const defaultLbl = exprId === '__reset__' ? tDeck('deck_avatar_reset', 'Reset Netral') : (exprMeta ? getAvExprLabel(exprMeta) : exprId);
+
+  if (!settings.avatarCards || typeof settings.avatarCards !== 'object') settings.avatarCards = {};
+  settings.avatarCards[id] = {
+    id,
+    kind: 'avatar-expr',
+    label: (labelRaw || defaultLbl).slice(0, 60),
+    exprId,
+    mode,
+    durationMs,
+    icon: avModalIcon,
+    color,
+  };
+
+  if (!editingAvCardId) {
+    if (curTab !== 'all' && curTab !== '__obs__' && curTab !== '__avatar__') {
+      const tab = (settings.tabs || []).find(t => t.id === curTab);
+      if (tab && !tab.items.includes(id)) tab.items.push(id);
+    }
+    if (Array.isArray(settings.globalOrder) && !settings.globalOrder.includes(id)) {
+      settings.globalOrder.unshift(id);
+    }
+  }
+  saveSettings();
+  closeAvCardModal();
+  render();
+  toast(editingAvCardId ? 'Kartu Avatar diperbarui.' : 'Kartu Avatar ditambahkan.');
+}
+
+function deleteAvCardFromModal() {
+  if (!editingAvCardId) return;
+  const card = getAvatarCardMap()[editingAvCardId];
+  const name = (card && card.label) || editingAvCardId;
+  if (!confirm(`Hapus kartu Avatar "${name}"?`)) return;
+  const id = editingAvCardId;
+  if (settings.avatarCards) delete settings.avatarCards[id];
+  if (settings.shortcuts) delete settings.shortcuts[id];
+  if (Array.isArray(settings.globalOrder)) settings.globalOrder = settings.globalOrder.filter(x => x !== id);
+  (settings.tabs || []).forEach(t => {
+    if (Array.isArray(t.items)) t.items = t.items.filter(x => x !== id);
+  });
+  saveSettings();
+  closeAvCardModal();
+  render();
+  toast('Kartu Avatar dihapus.');
+}
+
+document.getElementById('add-av-card-btn')?.addEventListener('click', () => openAvCardModal(null));
+document.getElementById('av-card-close-btn')?.addEventListener('click', closeAvCardModal);
+document.getElementById('av-card-cancel-btn')?.addEventListener('click', closeAvCardModal);
+document.getElementById('av-card-save-btn')?.addEventListener('click', saveAvCardFromModal);
+document.getElementById('av-card-delete-btn')?.addEventListener('click', deleteAvCardFromModal);
+avCardModal?.addEventListener('click', e => { if (e.target === avCardModal) closeAvCardModal(); });
+document.getElementById('av-card-expr-sel')?.addEventListener('change', syncAvCardModeUI);
+document.getElementById('av-card-mode-sel')?.addEventListener('change', syncAvCardModeUI);
+document.getElementById('av-card-icon-grid')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-av-icon]');
+  if (!btn) return;
+  avModalIcon = btn.dataset.avIcon;
+  renderAvIconPicker();
+});
+
 /* ── EVENT DELEGATION ────────────────────────────────────── */
 document.getElementById('dk-obs-strip')?.addEventListener('click', function (e) {
   const btn = e.target.closest('[data-obs-scene]');
@@ -1784,10 +2144,28 @@ document.getElementById('grid').addEventListener('click', function (e) {
     executeObsAction({ type: 'save-replay' }, replayBtn, false);
     return;
   }
+  const avResetBtn = e.target.closest('[data-av-reset]');
+  if (avResetBtn) {
+    vibrateTap();
+    resetAvatarExprDirect();
+    return;
+  }
+  const avExprBtn = e.target.closest('[data-av-expr]');
+  if (avExprBtn) {
+    vibrateTap();
+    triggerAvatarExprDirect(avExprBtn.dataset.avExpr, avExprBtn.dataset.avMode, avExprBtn.dataset.avDur);
+    return;
+  }
   const editObs = e.target.closest('[data-edit-obs]');
   if (editObs) {
     e.stopPropagation();
     openObsCardModal(editObs.dataset.editObs);
+    return;
+  }
+  const editAv = e.target.closest('[data-edit-av]');
+  if (editAv) {
+    e.stopPropagation();
+    openAvCardModal(editAv.dataset.editAv);
     return;
   }
   const card = e.target.closest('.dk-card[data-nm]'); if (!card) return;
@@ -1877,6 +2255,7 @@ document.querySelector('.dk-gwrap').addEventListener('touchmove', () => { clearT
   applyGridSize(); applyMobileClean(); applyShortcutVisibility();
   await loadCounters();
   await loadObsState();
+  await loadAvatarState();
   loadFiles();
   requestAnimationFrame(() => { requestAnimationFrame(() => updateCounterDisplay()); });
   setInterval(loadFiles, 4000);
@@ -1894,7 +2273,8 @@ document.querySelector('.dk-gwrap').addEventListener('touchmove', () => { clearT
     const wasTab = curTab;
     settings = { ...defSettings(), ...data };
     const keepVirtualObs = wasTab === '__obs__' && obsState.enabled === true;
-    if (!keepVirtualObs && !settings.tabs.find(t => t.id === wasTab)) {
+    const keepVirtualAv = wasTab === '__avatar__' && avatarState.enabled === true;
+    if (!keepVirtualObs && !keepVirtualAv && !settings.tabs.find(t => t.id === wasTab)) {
       curTab = settings.hideAll ? (settings.tabs[0]?.id || 'all') : 'all';
     }
     renderTabs(); render(); applyMobileClean(); updateCounterDisplay();
@@ -1922,6 +2302,14 @@ document.querySelector('.dk-gwrap').addEventListener('touchmove', () => { clearT
     }
   });
 
+  socket.on('avatar-state', (data) => {
+    if (data && typeof data === 'object') {
+      avatarState = { ...avatarState, ...data };
+      updateAvatarToolbarUI();
+      render();
+    }
+  });
+
   socket.on('perf-settings-updated', (s) => {
     if (s && typeof s === 'object') {
       obsState.enabled = s.obsWebsocket === true;
@@ -1932,6 +2320,7 @@ document.querySelector('.dk-gwrap').addEventListener('touchmove', () => { clearT
         obsState.scenes = [];
         obsState.inputs = [];
       }
+      avatarState.enabled = s.avatar === true;
       updateObsToolbarUI();
       render();
     }

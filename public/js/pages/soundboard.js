@@ -32,6 +32,21 @@ function toast(msg) {
 
 const COLOR_PRESETS = ['#ef4444','#f97316','#eab308','#22c55e','#06b6d4','#3b82f6','#8b5cf6','#ec4899','#6b7280','#1e1e28'];
 const localAudio = document.getElementById('local-audio');
+let _audioOutputId = '';
+
+async function applyLocalAudioOutput() {
+  if (window.KSKAudioDevices && localAudio) {
+    await window.KSKAudioDevices.applySinkId(localAudio, _audioOutputId);
+  }
+}
+
+if (window.KSKAudioDevices) {
+  _audioOutputId = window.KSKAudioDevices.getCachedSettings().outputDeviceId || '';
+  window.KSKAudioDevices.bindSocketSync(socket, (cfg) => {
+    _audioOutputId = (cfg && cfg.outputDeviceId) || '';
+    applyLocalAudioOutput();
+  });
+}
 
 let allFiles = [];
 let audioFiles = [];
@@ -227,6 +242,7 @@ async function triggerSound(name) {
   playTimeout = setTimeout(() => { playingFile = null; render(); }, 2000);
 
   if (settings.localMonitor !== false) {
+    await applyLocalAudioOutput();
     localAudio.src = '/assets/' + encodeURIComponent(name);
     localAudio.volume = Math.max(0, Math.min(1, finalVol / 100));
     localAudio.play().catch(() => {});
@@ -525,6 +541,11 @@ function dropOn(e, targetName) {
 
 /* ── INIT ──────────────────────────────────────────────── */
 async function init() {
+  if (window.KSKAudioDevices) {
+    const devCfg = await window.KSKAudioDevices.loadSettings();
+    _audioOutputId = (devCfg && devCfg.outputDeviceId) || '';
+    applyLocalAudioOutput();
+  }
   await loadSettings();
   await loadFiles();
   renderTabs();

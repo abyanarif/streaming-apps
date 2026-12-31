@@ -34,8 +34,22 @@ function toast(msg) {
 
 /* ── CLIPBOARD ────────────────────────────────────────── */
 function cp(url) {
-  if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => toast('Copied!'));
-  else {
+  if (typeof KSK !== 'undefined' && typeof KSK.copyText === 'function') {
+    KSK.copyText(url).then((ok) => toast(ok ? 'Copied!' : 'Gagal menyalin.'));
+    return;
+  }
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(url).then(() => toast('Copied!')).catch(() => {
+      const t = document.createElement('textarea');
+      t.value = url;
+      t.style.cssText = 'position:fixed;opacity:0';
+      document.body.appendChild(t);
+      t.select();
+      document.execCommand('copy');
+      document.body.removeChild(t);
+      toast('Copied!');
+    });
+  } else {
     const t = document.createElement('textarea');
     t.value = url;
     t.style.cssText = 'position:fixed;opacity:0';
@@ -96,6 +110,10 @@ if (window.kskElectron && window.kskElectron.onShortcutTriggered && !window._glo
         triggerObsShortcutCard(target);
         return;
       }
+      if (typeof target === 'string' && target.startsWith('av:')) {
+        triggerAvatarShortcutCard(target);
+        return;
+      }
       fetch('/trigger', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -133,6 +151,9 @@ socket.on('live-viewers', d => {
 socket.on('deck-settings-updated', (data) => {
   if (data && typeof data === 'object' && data.obsCards && typeof data.obsCards === 'object') {
     _obsCardsCache = data.obsCards;
+  }
+  if (data && typeof data === 'object' && data.avatarCards && typeof data.avatarCards === 'object') {
+    _avatarCardsCache = data.avatarCards;
   }
 });
 socket.on('obs-ws-status', (st) => {
@@ -336,8 +357,190 @@ function openSettings() {
   openModal('settings-modal');
   loadSettingsState();
   loadObsWsSettingsUI();
+  loadAudioDevicesSettingsUI(false);
 }
-function closeSettings() { closeModal('settings-modal'); }
+function closeSettings() {
+  stopSettingsMicTest();
+  closeModal('settings-modal');
+}
+
+/* ── AUDIO DEVICES SETTINGS ───────────────────────────── */
+let _setMicStream = null;
+let _setMicCtx = null;
+let _setMicSource = null;
+let _setMicAnalyser = null;
+let _setMicRaf = null;
+
+function setSettingsMicStatus(state, text) {
+  const btn = document.getElementById('audio-mic-test-btn');
+  const st = document.getElementById('audio-mic-status');
+  if (st) {
+    st.setAttribute('data-state', state);
+    st.textContent = text;
+  }
+  if (btn) {
+    btn.textContent = state === 'active'
+      ? tDash('audio_dev_mic_test_stop', 'Hentikan')
+      : tDash('audio_dev_mic_test_start', 'Tes mic');
+  }
+}
+
+function stopSettingsMicTest() {
+  if (_setMicRaf) {
+    try { cancelAnimationFrame(_setMicRaf); } catch {}
+    _setMicRaf = null;
+  }
+  if (_setMicSource) {
+    try { _setMicSource.disconnect(); } catch {}
+    _setMicSource = null;
+  }
+  if (_setMicAnalyser) {
+    try { _setMicAnalyser.disconnect(); } catch {}
+    _setMicAnalyser = null;
+  }
+  if (_setMicStream) {
+    try { _setMicStream.getTracks().forEach(t => { try { t.stop(); } catch {} }); } catch {}
+    _setMicStream = null;
+  }
+  if (_setMicCtx) {
+    try { _setMicCtx.close().catch(() => {}); } catch {}
+    _setMicCtx = null;
+  }
+  const fill = document.getElementById('audio-mic-meter-fill');
+  if (fill) fill.style.width = '0%';
+  setSettingsMicStatus('idle', tDash('audio_dev_mic_idle', 'Belum diuji'));
+}
+
+async function startSettingsMicTest() {
+  stopSettingsMicTest();
+  const md = typeof navigator !== 'undefined' ? navigator.mediaDevices : null;
+  if (!md || typeof md.getUserMedia !== 'function') {
+    setSettingsMicStatus('error', tDash('audio_dev_mic_err', 'Gagal mengakses mikrofon.'));
+    return;
+  }
+  const devId = document.getElementById('audio-input-select')?.value || '';
+  try {
+    _setMicStream = await md.getUserMedia({
+      audio: {
+        deviceId: devId ? { exact: devId } : undefined,
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+      },
+    });
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    _setMicCtx = new AudioCtx();
+    _setMicSource = _setMicCtx.createMediaStreamSource(_setMicStream);
+    _setMicAnalyser = _setMicCtx.createAnalyser();
+    _setMicAnalyser.fftSize = 256;
+    _setMicSource.connect(_setMicAnalyser);
+    const buf = new Float32Array(_setMicAnalyser.fftSize);
+    setSettingsMicStatus('active', tDash('audio_dev_mic_testing', 'Mic aktif'));
+    loadAudioDevicesSettingsUI(false);
+
+    const fill = document.getElementById('audio-mic-meter-fill');
+    const tick = () => {
+      if (!_setMicAnalyser) return;
+      _setMicAnalyser.getFloatTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+      const rms = Math.sqrt(sum / buf.length);
+      const db = rms > 0.0001 ? Math.max(-60, Math.min(0, 20 * Math.log10(rms))) : -60;
+      const pct = Math.max(0, Math.min(100, ((db + 60) / 60) * 100));
+      if (fill) fill.style.width = pct.toFixed(1) + '%';
+      _setMicRaf = requestAnimationFrame(tick);
+    };
+    _setMicRaf = requestAnimationFrame(tick);
+  } catch {
+    stopSettingsMicTest();
+    setSettingsMicStatus('error', tDash('audio_dev_mic_err', 'Gagal mengakses mikrofon. Pastikan izin mikrofon aktif.'));
+  }
+}
+
+function populateAudioSelect(sel, list, selectedId, defaultLabel, prefixLabel) {
+  if (!sel) return;
+  sel.replaceChildren();
+  const defOpt = document.createElement('option');
+  defOpt.value = '';
+  defOpt.textContent = defaultLabel;
+  sel.appendChild(defOpt);
+  list.forEach((d, idx) => {
+    if (!d.deviceId || d.deviceId === 'default' || d.deviceId === 'communications') return;
+    const opt = document.createElement('option');
+    opt.value = d.deviceId;
+    opt.textContent = d.label || `${prefixLabel} ${idx + 1}`;
+    if (d.deviceId === selectedId) opt.selected = true;
+    sel.appendChild(opt);
+  });
+  if (selectedId && !list.some(d => d.deviceId === selectedId)) {
+    const missOpt = document.createElement('option');
+    missOpt.value = selectedId;
+    missOpt.textContent = `${prefixLabel} (offline)`;
+    missOpt.selected = true;
+    sel.appendChild(missOpt);
+  }
+}
+
+async function loadAudioDevicesSettingsUI(requestPermission) {
+  const api = window.KSKAudioDevices;
+  if (!api) return;
+  const inSel = document.getElementById('audio-input-select');
+  const outSel = document.getElementById('audio-output-select');
+  const unsup = document.getElementById('audio-output-unsupported');
+  const lblHint = document.getElementById('audio-labels-hint');
+  if (!inSel && !outSel) return;
+
+  const [saved, dev] = await Promise.all([
+    api.loadSettings(),
+    api.enumerateDevices({ requestPermission: Boolean(requestPermission) }),
+  ]);
+  populateAudioSelect(inSel, dev.inputs || [], saved.inputDeviceId || '', tDash('audio_dev_input_default', 'Default sistem'), 'Microphone');
+  populateAudioSelect(outSel, dev.outputs || [], saved.outputDeviceId || '', tDash('audio_dev_output_default', 'Default sistem'), 'Speaker');
+  if (outSel) outSel.disabled = !dev.sinkIdSupported;
+  if (unsup) unsup.classList.toggle('hidden', Boolean(dev.sinkIdSupported));
+  if (lblHint) lblHint.classList.toggle('hidden', dev.hasLabels || ((dev.inputs || []).length === 0 && (dev.outputs || []).length === 0));
+}
+
+if (typeof window !== 'undefined' && window.KSKAudioDevices) {
+  window.KSKAudioDevices.bindSocketSync(socket, () => loadAudioDevicesSettingsUI(false));
+  window.KSKAudioDevices.onDeviceChange(() => loadAudioDevicesSettingsUI(false));
+}
+document.getElementById('settings-modal')?.addEventListener?.('close', stopSettingsMicTest);
+window.addEventListener?.('pagehide', stopSettingsMicTest);
+window.addEventListener?.('beforeunload', stopSettingsMicTest);
+document.getElementById('audio-refresh-btn')?.addEventListener?.('click', async () => {
+  await loadAudioDevicesSettingsUI(true);
+  toast(tDash('audio_dev_refreshed_toast', 'Daftar perangkat audio diperbarui.'));
+});
+document.getElementById('audio-input-select')?.addEventListener?.('change', async (e) => {
+  if (!window.KSKAudioDevices) return;
+  const res = await window.KSKAudioDevices.saveSettings({ inputDeviceId: e.target.value || '' });
+  if (res.ok) toast(tDash('audio_dev_saved_toast', 'Perangkat audio disimpan.'));
+  if (_setMicStream) startSettingsMicTest();
+});
+document.getElementById('audio-output-select')?.addEventListener?.('change', async (e) => {
+  if (!window.KSKAudioDevices) return;
+  const res = await window.KSKAudioDevices.saveSettings({ outputDeviceId: e.target.value || '' });
+  if (res.ok) toast(tDash('audio_dev_saved_toast', 'Perangkat audio disimpan.'));
+});
+document.getElementById('audio-mic-test-btn')?.addEventListener?.('click', () => {
+  if (_setMicStream) stopSettingsMicTest();
+  else startSettingsMicTest();
+});
+document.getElementById('audio-output-test-btn')?.addEventListener?.('click', async () => {
+  if (!window.KSKAudioDevices) return;
+  const btn = document.getElementById('audio-output-test-btn');
+  const outId = document.getElementById('audio-output-select')?.value || '';
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = tDash('audio_dev_output_testing', 'Memutar...');
+  }
+  await window.KSKAudioDevices.playTestTone(outId);
+  if (btn) {
+    btn.disabled = false;
+    btn.textContent = tDash('audio_dev_output_test_btn', 'Tes suara');
+  }
+});
 
 async function loadSettingsState() {
   try {
@@ -417,7 +620,11 @@ function copyLanUrl(type) {
       : 'lan-url-deck';
   const el = document.getElementById(id);
   if (!el) return;
-  navigator.clipboard.writeText(el.textContent).then(() => toast('URL disalin!')).catch(() => {});
+  if (typeof KSK !== 'undefined' && typeof KSK.copyText === 'function') {
+    KSK.copyText(el.textContent).then((ok) => toast(ok ? 'URL disalin!' : 'Gagal menyalin URL.'));
+  } else {
+    cp(el.textContent);
+  }
 }
 
 document.getElementById('lan-url-obs-likes')?.addEventListener('click', () => copyLanUrl('obs-likes'));
@@ -607,8 +814,10 @@ function openOverlayChat() {
   }
 }
 
-const PERF_DEFAULTS = { tiktok: true, overlay: true, shortcuts: true, thumbs: true, obsWebsocket: false, youtube: false, donations: false, disableGpu: false, unloadWindowOnTray: true };
+const PERF_DEFAULTS = { tiktok: true, overlay: true, shortcuts: true, thumbs: true, obsWebsocket: false, youtube: false, donations: false, avatar: false, disableGpu: false, unloadWindowOnTray: true };
 let _donationRamEst = { min: 0, max: 0, display: 0, activeWindows: 0 };
+let _avatarCardsCache = {};
+let _avatarVoiceSource = 'obs-ws';
 
 function tDash(key, fallback) {
   if (typeof KSK !== 'undefined' && typeof KSK.t === 'function') {
@@ -632,7 +841,45 @@ async function loadObsCardsCache() {
     if (d && d.obsCards && typeof d.obsCards === 'object') {
       _obsCardsCache = d.obsCards;
     }
+    if (d && d.avatarCards && typeof d.avatarCards === 'object') {
+      _avatarCardsCache = d.avatarCards;
+    }
   } catch {}
+}
+
+async function triggerAvatarShortcutCard(cardId) {
+  if (getPerfSettings().avatar !== true) {
+    toast(tDash('deck_avatar_disabled_toast', 'Avatar Studio dimatikan di Performance Mode.'));
+    return;
+  }
+  if (!_avatarCardsCache || !_avatarCardsCache[cardId]) {
+    await loadObsCardsCache();
+  }
+  const card = _avatarCardsCache && _avatarCardsCache[cardId];
+  if (!card) {
+    toast('Kartu avatar tidak ditemukan.');
+    return;
+  }
+  try {
+    const isReset = card.exprId === '__reset__';
+    const r = await fetch(isReset ? '/api/avatar/reset' : '/api/avatar/expr', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: isReset ? '{}' : JSON.stringify({
+        exprId: card.exprId,
+        mode: card.mode,
+        durationMs: card.durationMs
+      })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.ok === false) {
+      toast(d.error || tDash('deck_avatar_disabled_toast', 'Avatar Studio dimatikan di Performance Mode.'));
+      return;
+    }
+    toast('Avatar: ' + (card.label || card.exprId));
+  } catch {
+    toast('Gagal menjalankan kartu avatar.');
+  }
 }
 
 async function triggerObsShortcutCard(cardId) {
@@ -888,6 +1135,7 @@ function toggleObsWsPasswordVisibility() {
 document.getElementById('perf-obs-ws')?.addEventListener?.('change', () => savePerfSettings());
 document.getElementById('perf-youtube')?.addEventListener?.('change', () => savePerfSettings());
 document.getElementById('perf-donations')?.addEventListener?.('change', () => savePerfSettings());
+document.getElementById('perf-avatar')?.addEventListener?.('change', () => savePerfSettings());
 document.getElementById('perf-unload-tray')?.addEventListener?.('change', () => savePerfSettings());
 document.getElementById('perf-disable-gpu')?.addEventListener?.('change', () => savePerfSettings());
 document.getElementById('obs-ws-form')?.addEventListener?.('submit', saveObsWsForm);
@@ -1090,6 +1338,7 @@ function getPerfSettings() {
       obsWebsocket: parsed.obsWebsocket === true,
       youtube: parsed.youtube === true,
       donations: parsed.donations === true,
+      avatar: parsed.avatar === true,
       disableGpu: parsed.disableGpu === true,
       unloadWindowOnTray: parsed.unloadWindowOnTray !== false,
     };
@@ -1102,6 +1351,7 @@ function savePerfSettings() {
   const obsEl = document.getElementById('perf-obs-ws');
   const ytEl = document.getElementById('perf-youtube');
   const donEl = document.getElementById('perf-donations');
+  const avEl = document.getElementById('perf-avatar');
   const trayEl = document.getElementById('perf-unload-tray');
   const gpuEl = document.getElementById('perf-disable-gpu');
   const s = {
@@ -1112,6 +1362,7 @@ function savePerfSettings() {
     obsWebsocket: Boolean(obsEl && obsEl.checked),
     youtube: Boolean(ytEl && ytEl.checked),
     donations: Boolean(donEl && donEl.checked),
+    avatar: Boolean(avEl && avEl.checked),
     unloadWindowOnTray: trayEl ? Boolean(trayEl.checked) : true,
     disableGpu: Boolean(gpuEl && gpuEl.checked),
   };
@@ -1134,6 +1385,7 @@ function applyPerfToUI(s) {
   if (el('perf-obs-ws')) el('perf-obs-ws').checked = s.obsWebsocket === true;
   if (el('perf-youtube')) el('perf-youtube').checked = s.youtube === true;
   if (el('perf-donations')) el('perf-donations').checked = s.donations === true;
+  if (el('perf-avatar')) el('perf-avatar').checked = s.avatar === true;
   if (el('perf-unload-tray')) el('perf-unload-tray').checked = s.unloadWindowOnTray !== false;
   if (el('perf-disable-gpu')) el('perf-disable-gpu').checked = s.disableGpu === true;
   updatePerfEstimate(s);
@@ -1158,7 +1410,31 @@ async function loadDonationPerfSummary() {
   } catch {}
 }
 
+async function loadAvatarPerfSummary() {
+  try {
+    const r = await fetch('/api/avatar/state');
+    if (!r.ok) return;
+    const d = await r.json();
+    if (d && (d.voiceSource === 'local-mic' || d.voiceSource === 'obs-ws')) {
+      _avatarVoiceSource = d.voiceSource;
+      updatePerfEstimate(getPerfSettings());
+    }
+  } catch {}
+}
+
 if (typeof socket !== 'undefined' && socket && typeof socket.on === 'function') {
+  socket.on('avatar-state', (d) => {
+    if (d && (d.voiceSource === 'local-mic' || d.voiceSource === 'obs-ws')) {
+      _avatarVoiceSource = d.voiceSource;
+      updatePerfEstimate(getPerfSettings());
+    }
+  });
+  socket.on('avatar-settings-updated', (d) => {
+    if (d && (d.voiceSource === 'local-mic' || d.voiceSource === 'obs-ws')) {
+      _avatarVoiceSource = d.voiceSource;
+      updatePerfEstimate(getPerfSettings());
+    }
+  });
   socket.on('donation-status', (d) => {
     if (d && d.estimatedRamMb && typeof d.estimatedRamMb === 'object') {
       _donationRamEst = {
@@ -1197,6 +1473,7 @@ async function loadPerfUI() {
     }
   } catch {}
   loadDonationPerfSummary();
+  loadAvatarPerfSummary();
 }
 
 function updatePerfEstimate(s) {
@@ -1211,13 +1488,15 @@ function updatePerfEstimate(s) {
   const donRam = (s.donations === true && Number(_donationRamEst.display) > 0)
     ? Number(_donationRamEst.display)
     : 0;
-  ram += donRam;
+  const avRam = s.avatar === true ? (_avatarVoiceSource === 'local-mic' ? 15 : 5) : 0;
+  ram += donRam + avRam;
   const el = document.getElementById('perf-ram');
   if (el) el.textContent = '~' + ram + 'MB';
   const hintEl = document.getElementById('perf-ram-hint');
   if (hintEl) {
     const parts = [s.disableGpu === true ? 'Base ~130MB (GPU mati)' : 'Base ~250MB (Electron + GPU)'];
     if (donRam > 0) parts.push(`+~${donRam}MB Donasi`);
+    if (avRam > 0) parts.push(`+~${avRam}MB Avatar`);
     if (s.unloadWindowOnTray !== false) parts.push('−~40MB saat di tray');
     hintEl.textContent = parts.join(' · ');
   }

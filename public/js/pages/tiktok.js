@@ -288,10 +288,18 @@ socket.on('show-media', d => {
   if (vol <= 0) return;
   const audioEl = document.getElementById('live-alert-audio');
   if (!audioEl) return;
-  audioEl.pause();
-  audioEl.src = '/assets/' + encodeURIComponent(d.filename);
-  audioEl.volume = vol;
-  audioEl.play().catch(() => {});
+  const playNow = () => {
+    audioEl.pause();
+    audioEl.src = '/assets/' + encodeURIComponent(d.filename);
+    audioEl.volume = vol;
+    audioEl.play().catch(() => {});
+  };
+  if (window.KSKAudioDevices) {
+    const outId = window.KSKAudioDevices.getCachedSettings().outputDeviceId || '';
+    window.KSKAudioDevices.applySinkId(audioEl, outId).finally(playNow);
+  } else {
+    playNow();
+  }
 });
 socket.on('stop-audio', () => stopLocalAlertAudio());
 
@@ -546,11 +554,19 @@ function previewAlertSound(selectId, volInputId, btnId) {
   if (!audioEl) return;
   stopLocalAlertAudio();
   if (btn) btn.classList.add('is-playing');
-  audioEl.src = '/assets/' + encodeURIComponent(filename);
-  audioEl.volume = eff;
-  audioEl.onended = () => { if (btn) btn.classList.remove('is-playing'); };
-  audioEl.onerror = () => { if (btn) btn.classList.remove('is-playing'); };
-  audioEl.play().catch(() => { if (btn) btn.classList.remove('is-playing'); });
+  const startPreview = () => {
+    audioEl.src = '/assets/' + encodeURIComponent(filename);
+    audioEl.volume = eff;
+    audioEl.onended = () => { if (btn) btn.classList.remove('is-playing'); };
+    audioEl.onerror = () => { if (btn) btn.classList.remove('is-playing'); };
+    audioEl.play().catch(() => { if (btn) btn.classList.remove('is-playing'); });
+  };
+  if (window.KSKAudioDevices) {
+    const outId = window.KSKAudioDevices.getCachedSettings().outputDeviceId || '';
+    window.KSKAudioDevices.applySinkId(audioEl, outId).finally(startPreview);
+  } else {
+    startPreview();
+  }
 }
 
 function stopAllAlertAudio() {
@@ -2116,8 +2132,12 @@ async function testLike() {
 
 function copyObsLikesUrl() {
   const url = `${location.protocol}//${location.host}/obs-likes`;
-  if (navigator.clipboard) {
-    navigator.clipboard.writeText(url).then(() => toast(tr('tt_likes_ov_copied'))).catch(() => {});
+  if (typeof KSK !== 'undefined' && typeof KSK.copyText === 'function') {
+    KSK.copyText(url).then((ok) => {
+      toast(ok ? tr('tt_likes_ov_copied') : 'Gagal menyalin URL.');
+    });
+  } else if (navigator.clipboard) {
+    navigator.clipboard.writeText(url).then(() => toast(tr('tt_likes_ov_copied'))).catch(() => toast('Gagal menyalin URL.'));
   }
 }
 
@@ -2283,8 +2303,12 @@ function bindEvents() {
   });
   document.getElementById('btn-copy-obs-chat')?.addEventListener('click', () => {
     const url = location.origin + '/obs-chat.html';
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(url).then(() => toast(tr('tt_obs_chat_copied'))).catch(() => {});
+    if (typeof KSK !== 'undefined' && typeof KSK.copyText === 'function') {
+      KSK.copyText(url).then((ok) => {
+        toast(ok ? tr('tt_obs_chat_copied') : 'Gagal menyalin URL.');
+      });
+    } else if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(() => toast(tr('tt_obs_chat_copied'))).catch(() => toast('Gagal menyalin URL.'));
     }
   });
   document.getElementById('btn-prev-bg-dark')?.addEventListener('click', () => {
@@ -2405,6 +2429,14 @@ function bindEvents() {
 (async () => {
   bindEvents();
   await KSK.init('tiktok');
+  if (window.KSKAudioDevices) {
+    const devCfg = await window.KSKAudioDevices.loadSettings();
+    const audioEl = document.getElementById('live-alert-audio');
+    if (audioEl) window.KSKAudioDevices.applySinkId(audioEl, devCfg.outputDeviceId || '');
+    window.KSKAudioDevices.bindSocketSync(socket, (cfg) => {
+      if (audioEl) window.KSKAudioDevices.applySinkId(audioEl, (cfg && cfg.outputDeviceId) || '');
+    });
+  }
   await Promise.all([loadMedia(), loadSettings(), loadYouTubeData(), loadDonationData()]);
   applyUI();
   applyYouTubeUI();

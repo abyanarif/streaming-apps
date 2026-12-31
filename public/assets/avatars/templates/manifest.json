@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "templates": [
+    {
+      "id": "gamer-hoodie-cozy",
+      "name": "Gamer Hoodie Cozy",
+      "file": "gamer-hoodie-cozy.svg",
+      "style": "semi-chibi flat-shaded",
+      "author": "Stream Kit AIO",
+      "defaultColors": {
+        "skin": "#ffd6bd",
+        "hair": "#5b4b8a",
+        "outfit": "#2f9e95",
+        "accent": "#ffc43d",
+        "eye": "#3b6fd8",
+        "outline": "#241c38"
+      },
+      "expressions": [
+        { "id": "neutral", "label": { "id": "Netral", "en": "Neutral" }, "description": "Tampilan default" },
+        { "id": "happy", "label": { "id": "Senang", "en": "Happy" }, "description": "Mata melengkung, senyum lebar" },
+        { "id": "angry", "label": { "id": "Marah", "en": "Angry" }, "description": "Alis turun dan urat marah" },
+        { "id": "shock", "label": { "id": "Kaget", "en": "Shocked" }, "description": "Mata membelalak, garis kejut" },
+        { "id": "sad", "label": { "id": "Sedih", "en": "Sad" }, "description": "Mata berair, awan gelap" },
+        { "id": "rich", "label": { "id": "Sultan", "en": "Rich" }, "description": "Kacamata hitam dan hujan koin" },
+        { "id": "hype", "label": { "id": "Heboh", "en": "Hype" }, "description": "Api, bintang, dan hati" },
+        { "id": "sleepy", "label": { "id": "Ngantuk", "en": "Sleepy" }, "description": "Mata terpejam dan Zzz" }
+      ]
+    },
+    {
+      "id": "cowo",
+      "name": "Gamer Hoodie Cowo",
+      "file": "cowo.svg",
+      "style": "semi-chibi flat-shaded",
+      "author": "Stream Kit AIO",
+      "defaultColors": {
+        "skin": "#f2c3a0",
+        "hair": "#33283f",
+        "outfit": "#3a5a9b",
+        "accent": "#ff8a3d",
+        "eye": "#2f8f6b",
+        "outline": "#1f1a2e"
+      },
+      "expressions": [
+        { "id": "neutral", "label": { "id": "Netral", "en": "Neutral" }, "description": "Tampilan default" },
+        { "id": "happy", "label": { "id": "Senang", "en": "Happy" }, "description": "Mata melengkung, senyum lebar" },
+        { "id": "angry", "label": { "id": "Marah", "en": "Angry" }, "description": "Alis turun dan urat marah" },
+        { "id": "shock", "label": { "id": "Kaget", "en": "Shocked" }, "description": "Mata membelalak, garis kejut" },
+        { "id": "sad", "label": { "id": "Sedih", "en": "Sad" }, "description": "Mata berair, awan gelap" },
+        { "id": "rich", "label": { "id": "Sultan", "en": "Rich" }, "description": "Kacamata hitam dan hujan koin" },
+        { "id": "hype", "label": { "id": "Heboh", "en": "Hype" }, "description": "Api, bintang, dan hati" },
+        { "id": "sleepy", "label": { "id": "Ngantuk", "en": "Sleepy" }, "description": "Mata terpejam dan Zzz" }
+      ]
+    },
+    {
+      "id": "kucing",
+      "name": "Kucing Gamer",
+      "file": "kucing.svg",
+      "style": "semi-chibi flat-shaded",
+      "author": "Stream Kit AIO",
+      "defaultColors": {
+        "skin": "#ffe9c7",
+        "hair": "#e8913a",
+        "outfit": "#7a4fbf",
+        "accent": "#4fd6c9",
+        "eye": "#58a83a",
+        "outline": "#2b1d1a"
+      },
+      "expressions": [
+        { "id": "neutral", "label": { "id": "Netral", "en": "Neutral" }, "description": "Tampilan default" },
+        { "id": "happy", "label": { "id": "Senang", "en": "Happy" }, "description": "Mata melengkung, senyum lebar" },
+        { "id": "angry", "label": { "id": "Marah", "en": "Angry" }, "description": "Alis turun dan urat marah" },
+        { "id": "shock", "label": { "id": "Kaget", "en": "Shocked" }, "description": "Mata membelalak, garis kejut" },
+        { "id": "sad", "label": { "id": "Sedih", "en": "Sad" }, "description": "Mata berair, awan gelap" },
+        { "id": "rich", "label": { "id": "Sultan", "en": "Rich" }, "description": "Kacamata hitam dan hujan koin" },
+        { "id": "hype", "label": { "id": "Heboh", "en": "Hype" }, "description": "Api, bintang, dan hati" },
+        { "id": "sleepy", "label": { "id": "Ngantuk", "en": "Sleepy" }, "description": "Mata terpejam dan Zzz" }
+      ]
+    },
+    {
+      "id": "mascot-cat",
+      "name": "Mascot Cat",
+      "file": "mascot-cat.svg",
+      "style": "chibi flat-shaded mascot",
+      "author": "Stream Kit AIO",
+      "defaultColors": {
+        "skin": "#fff4e6",
+        "hair": "#f59e0b",
+        "outfit": "#6366f1",
+        "accent": "#38bdf8",
+        "eye": "#1e293b",
+        "outline": "#241c38"
+      },
+      "expressions": [
+        { "id": "neutral", "label": { "id": "Netral", "en": "Neutral" }, "description": "Tampilan default" },
+        { "id": "happy", "label": { "id": "Senang", "en": "Happy" }, "description": "Mata melengkung, senyum lebar" },
+        { "id": "angry", "label": { "id": "Marah", "en": "Angry" }, "description": "Alis turun dan urat marah" },
+        { "id": "shock", "label": { "id": "Kaget", "en": "Shocked" }, "description": "Mata membelalak, garis kejut" },
+        { "id": "sad", "label": { "id": "Sedih", "en": "Sad" }, "description": "Mata berair, awan gelap" },
+        { "id": "rich", "label": { "id": "Sultan", "en": "Rich" }, "description": "Kacamata hitam dan koin" },
+        { "id": "hype", "label": { "id": "Heboh", "en": "Hype" }, "description": "Api, bintang, dan hati" },
+        { "id": "sleepy", "label": { "id": "Ngantuk", "en": "Sleepy" }, "description": "Mata terpejam dan Zzz" }
+      ]
+    }
+  ]
+}

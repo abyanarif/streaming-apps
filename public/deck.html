@@ -45,6 +45,10 @@
       <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#plus"/></svg>
       <span data-i18n="obs_card_add_btn">Tambah Kartu OBS</span>
     </button>
+    <button type="button" class="btn btn-secondary btn-compact hidden" id="add-av-card-btn" title="Tambah Kartu Avatar" aria-label="Tambah Kartu Avatar">
+      <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#smile"/></svg>
+      <span data-i18n="av_card_add_btn">Tambah Kartu Avatar</span>
+    </button>
     <button class="btn btn-secondary btn-compact" onclick="toggleEditMode()" id="edit-mode-btn" title="Edit Mode">
       <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#pencil"/></svg>
     </button>
@@ -330,6 +334,61 @@
     <div style="flex:1;"></div>
     <button type="button" class="btn btn-secondary btn-compact" id="obs-card-cancel-btn" data-i18n="tab_cancel">Batal</button>
     <button type="button" class="btn btn-primary btn-compact" id="obs-card-save-btn" data-i18n="obs_card_save_btn">Simpan kartu</button>
+  </div>
+</dialog>
+
+<!-- AVATAR CARD MODAL -->
+<dialog class="modal" id="av-card-modal">
+  <div class="modal-header">
+    <h2 id="av-card-modal-title" data-i18n="av_card_modal_title_new">Tambah Kartu Avatar</h2>
+    <button type="button" class="modal-close" id="av-card-close-btn" aria-label="Tutup">
+      <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#x"/></svg>
+    </button>
+  </div>
+  <div class="modal-body dk-obs-modal-body">
+    <div class="input-group">
+      <label class="input-label" for="av-card-expr-sel" data-i18n="av_card_expr_label">Ekspresi target</label>
+      <select class="input" id="av-card-expr-sel"></select>
+    </div>
+    <div class="input-group">
+      <label class="input-label" for="av-card-label" data-i18n="av_card_label">Label kartu</label>
+      <input type="text" class="input" id="av-card-label" maxlength="60" placeholder="Mis. Mode Sultan">
+    </div>
+    <div class="dk-obs-two-col" id="av-card-mode-row">
+      <div class="input-group">
+        <label class="input-label" for="av-card-mode-sel" data-i18n="av_card_mode_label">Mode aksi</label>
+        <select class="input" id="av-card-mode-sel">
+          <option value="toggle" data-i18n="av_custom_mode_toggle">Toggle (menempel)</option>
+          <option value="timed" data-i18n="av_custom_mode_timed">Timed (kembali otomatis)</option>
+        </select>
+      </div>
+      <div class="input-group" id="av-card-dur-group">
+        <label class="input-label" for="av-card-dur-inp" data-i18n="av_card_duration_label">Durasi (ms)</label>
+        <input type="number" class="input font-mono" id="av-card-dur-inp" min="500" max="60000" step="100" value="3500">
+      </div>
+    </div>
+    <div class="input-group">
+      <label class="input-label" for="av-card-color-sel" data-i18n="av_custom_color">Warna aksen</label>
+      <select class="input" id="av-card-color-sel">
+        <option value="primary">primary</option>
+        <option value="accent">accent</option>
+        <option value="success">success</option>
+        <option value="warning">warning</option>
+        <option value="danger">danger</option>
+        <option value="live">live</option>
+      </select>
+    </div>
+    <div class="input-group">
+      <span class="input-label" data-i18n="av_custom_icon">Ikon</span>
+      <div class="dk-icon-grid" id="av-card-icon-grid" role="group" aria-label="Pilih ikon avatar"></div>
+    </div>
+    <div id="av-card-error" class="input-error-msg hidden" role="alert"></div>
+  </div>
+  <div class="modal-footer dk-obs-modal-footer">
+    <button type="button" class="btn btn-danger btn-compact hidden" id="av-card-delete-btn" data-i18n="tab_delete">Hapus</button>
+    <div style="flex:1;"></div>
+    <button type="button" class="btn btn-secondary btn-compact" id="av-card-cancel-btn" data-i18n="tab_cancel">Batal</button>
+    <button type="button" class="btn btn-primary btn-compact" id="av-card-save-btn" data-i18n="av_card_save_btn">Simpan kartu</button>
   </div>
 </dialog>
 

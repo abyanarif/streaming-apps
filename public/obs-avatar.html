@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OBS Reactive Avatar</title>
+<link rel="icon" type="image/png" href="/icons/logo.png">
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{width:100%;height:100%;background:transparent;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;}
+#avatar-stage{
+  position:relative;
+  width:min(100vw,100vh);
+  height:min(100vw,100vh);
+  padding:4% 4% 0;
+  display:flex;
+  align-items:flex-end;
+  justify-content:center;
+  overflow:visible;
+  will-change:transform;
+}
+#avatar-stage[hidden]{display:none!important;}
+#avatar-stage.is-mirrored{transform:scaleX(-1);}
+#avatar-stage svg.av{width:100%;height:100%;display:block;}
+.av-raster-wrap{
+  width:100%;
+  height:100%;
+  display:flex;
+  align-items:flex-end;
+  justify-content:center;
+  transform-origin:50% 96%;
+  will-change:transform;
+}
+.av-raster-wrap[hidden]{display:none!important;}
+.av-custom-img{
+  max-width:100%;
+  max-height:100%;
+  object-fit:contain;
+  display:block;
+  user-select:none;
+  -webkit-user-select:none;
+}
+.av-raster-wrap[data-voice="idle"]{animation:av-raster-breathe 3.5s ease-in-out infinite;}
+.av-raster-wrap[data-voice="talk"]{animation:av-raster-talk .28s ease-in-out infinite;}
+.av-raster-wrap[data-voice="shout"]{animation:av-raster-shout .16s linear infinite;}
+.av-raster-wrap[data-no-breathe="1"][data-voice="idle"],
+.av-raster-wrap[data-no-bounce="1"][data-voice="talk"],
+.av-raster-wrap[data-no-shake="1"][data-voice="shout"]{animation:none;}
+@keyframes av-raster-breathe{50%{transform:translate3d(0,-5px,0) scale(1.01);}}
+@keyframes av-raster-talk{50%{transform:translate3d(0,calc(-10px * var(--av-intensity,1)),0) scale(0.99,1.03);}}
+@keyframes av-raster-shout{0%,100%{transform:translate3d(-4px,0,0) scale(1.04);}50%{transform:translate3d(4px,-2px,0) scale(1.04);}}
+@media (prefers-reduced-motion:reduce){
+  .av-raster-wrap{animation:none!important;}
+}
+</style>
+</head>
+<body>
+<div id="avatar-stage" hidden></div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/avatar-renderer.js"></script>
+<script>
+const stageEl = document.getElementById('avatar-stage');
+const renderer = window.KSKAvatarRenderer.mountAvatarRenderer({ stageEl });
+const socket = io();
+
+async function fetchInitialAvatarState() {
+  try {
+    const r = await fetch('/api/avatar/state');
+    if (r.ok) renderer.applyState(await r.json());
+  } catch {}
+}
+
+socket.on('connect', fetchInitialAvatarState);
+socket.on('avatar-state', state => renderer.applyState(state));
+socket.on('avatar-voice', voice => renderer.applyVoice(voice));
+socket.on('avatar-templates-updated', () => {
+  if (typeof renderer.invalidateTemplates === 'function') renderer.invalidateTemplates();
+  fetchInitialAvatarState();
+});
+fetchInitialAvatarState();
+</script>
+</body>
+</html>

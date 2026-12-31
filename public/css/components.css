@@ -450,9 +450,13 @@ dialog.modal {
   position: fixed;
   inset: 0;
   width: min(560px, calc(100vw - var(--s-6)));
+  height: auto;
   max-height: calc(100vh - var(--s-7));
   margin: auto;
   padding: 0;
+  align-items: stretch;
+  justify-content: flex-start;
+  font-family: var(--font);
   background: var(--surface-1);
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
