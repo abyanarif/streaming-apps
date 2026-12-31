@@ -132,6 +132,10 @@ const PERF_FILE         = path.join(BASE_DIR, 'perf_settings.json');
 const OBS_WS_SETTINGS_FILE = path.join(BASE_DIR, 'obs_ws_settings.json');
 const YT_SETTINGS_FILE  = path.join(BASE_DIR, 'youtube_settings.json');
 const DONATION_SETTINGS_FILE = path.join(BASE_DIR, 'donation_settings.json');
+const AVATAR_SETTINGS_FILE = path.join(BASE_DIR, 'avatar_settings.json');
+const AVATAR_ASSETS_DIR = path.join(BASE_DIR, 'avatar_assets');
+const AVATAR_USER_TEMPLATES_DIR = path.join(BASE_DIR, 'avatar_templates');
+const AVATAR_USER_TEMPLATES_INDEX = path.join(BASE_DIR, 'avatar_user_templates.json');
 
 const MEDIA_EXTS = new Set(['.jpg','.jpeg','.png','.gif','.webp','.mp4','.webm','.mov','.mp3','.wav','.ogg']);
 const ASSETS_SERVE_EXTS = new Set([...MEDIA_EXTS, '.txt']);
@@ -188,7 +192,9 @@ const ALLOWED_LAN_REDIRECTS = new Set([
   '/obs-chat.html',
   '/obs-alerts.html',
   '/obs-likes',
-  '/obs-likes.html'
+  '/obs-likes.html',
+  '/obs-avatar',
+  '/obs-avatar.html'
 ]);
 
 const LAN_PUBLIC_NO_COOKIE_PATHS = new Set([
@@ -495,15 +501,21 @@ function isLanAllowedPath(method, urlPath) {
   if (m === 'GET' || m === 'HEAD') {
     if (p === '/deck.html' || p === '/soundboard.html' || p === '/soundboard' ||
         p === '/obs.html' || p === '/obs-chat.html' || p === '/obs-alerts.html' ||
-        p === '/obs-likes' || p === '/obs-likes.html') return true;
+        p === '/obs-likes' || p === '/obs-likes.html' ||
+        p === '/obs-avatar' || p === '/obs-avatar.html') return true;
     if (p === '/pair') return true;
     if (p === '/ksk-ui.js') return true;
     if (p.startsWith('/lang/')) return true;
+    if (/^\/assets\/avatars\/templates\/[^/]+$/.test(p)) return true;
+    if (/^\/avatar-assets\/[^/]+$/.test(p)) return true;
+    if (/^\/avatar-templates\/[^/]+$/.test(p)) return true;
     if (p.startsWith('/assets/')) return true;
     if (p.startsWith('/css/') || p.startsWith('/js/') || p.startsWith('/fonts/') || p.startsWith('/icons/')) return true;
     if (p === '/api/media' || p === '/api/deck-settings' || p === '/api/soundboard-settings' ||
         p === '/api/tiktok/settings' || p === '/api/counters' || p === '/api/local-ip' ||
-        p === '/api/obs-ws/state' || p === '/api/live/overlay-config') return true;
+        p === '/api/obs-ws/state' || p === '/api/live/overlay-config' ||
+        p === '/api/avatar/state' || p === '/api/avatar/expressions' ||
+        p === '/api/avatar/templates') return true;
     if (/^\/api\/thumb\/[^/]+$/.test(p)) return true;
     if (/^\/api\/counters\/[^/]+\/value$/.test(p)) return true;
     if (/^\/trigger\/[^/]+$/.test(p)) return true;
@@ -513,7 +525,8 @@ function isLanAllowedPath(method, urlPath) {
 
   if (m === 'POST') {
     if (p === '/pair') return true;
-    if (p === '/trigger' || p === '/hide' || p === '/stop-audio' || p === '/api/obs-ws/action') return true;
+    if (p === '/trigger' || p === '/hide' || p === '/stop-audio' || p === '/api/obs-ws/action' ||
+        p === '/api/avatar/expr' || p === '/api/avatar/reset') return true;
     if (/^\/api\/counters\/[^/]+\/value$/.test(p)) return true;
     if (/^\/api\/counters\/[^/]+\/op$/.test(p)) return true;
   }
@@ -678,6 +691,19 @@ const APP_PATH = IS_PACKAGED
   ? path.join(process.resourcesPath, 'app.asar')
   : __dirname;
 
+// Dedicated SVG template route mounted BEFORE express.static(public) and /assets (MEDIA_DIR) so nosniff is guaranteed and missing .svg returns 404.
+const AVATAR_TEMPLATES_DIR = path.join(APP_PATH, 'public', 'assets', 'avatars', 'templates');
+app.get('/assets/avatars/templates/:filename', (req, res) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  const fname = resolveSingleFilename(AVATAR_TEMPLATES_DIR, req.params.filename);
+  if (!fname) return res.status(400).end();
+  const ext = path.extname(fname).toLowerCase();
+  if (ext !== '.svg' && fname !== 'manifest.json') return res.status(403).end();
+  const fullPath = safeJoin(AVATAR_TEMPLATES_DIR, fname);
+  if (!fullPath || !fs.existsSync(fullPath)) return res.status(404).end();
+  return res.sendFile(fullPath);
+});
+
 app.use(express.static(path.join(APP_PATH, 'public')));
 app.use('/lang', express.static(path.join(APP_PATH, 'lang')));
 app.get('/ksk-ui.js', (req, res) =>
@@ -690,6 +716,34 @@ app.get('/soundboard', (req, res) => res.sendFile(path.join(APP_PATH, 'public', 
 app.get('/live', (req, res) => res.sendFile(path.join(APP_PATH, 'public', 'tiktok.html')));
 app.get('/tiktok', (req, res) => res.sendFile(path.join(APP_PATH, 'public', 'tiktok.html')));
 app.get('/obs-likes', (req, res) => res.sendFile(path.join(APP_PATH, 'public', 'obs-likes.html')));
+app.get('/avatar', (req, res) => res.sendFile(path.join(APP_PATH, 'public', 'avatar.html')));
+app.get('/obs-avatar', (req, res) => res.sendFile(path.join(APP_PATH, 'public', 'obs-avatar.html')));
+
+// Raster-only custom avatar assets stored in BASE_DIR/avatar_assets/ (never SVG).
+const AVATAR_ASSET_SERVE_EXTS = new Set(['.png', '.webp', '.gif']);
+app.get('/avatar-assets/:filename', (req, res) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  const fname = resolveSingleFilename(AVATAR_ASSETS_DIR, req.params.filename);
+  if (!fname) return res.status(400).end();
+  const ext = path.extname(fname).toLowerCase();
+  if (!AVATAR_ASSET_SERVE_EXTS.has(ext)) return res.status(403).end();
+  const fullPath = safeJoin(AVATAR_ASSETS_DIR, fname);
+  if (!fullPath || !fs.existsSync(fullPath)) return res.status(404).end();
+  return res.sendFile(fullPath);
+});
+
+// Sanitized user-imported SVG avatar templates stored in BASE_DIR/avatar_templates/.
+app.get('/avatar-templates/:filename', (req, res) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  const fname = resolveSingleFilename(AVATAR_USER_TEMPLATES_DIR, req.params.filename);
+  if (!fname) return res.status(400).end();
+  const ext = path.extname(fname).toLowerCase();
+  if (ext !== '.svg') return res.status(403).end();
+  const fullPath = safeJoin(AVATAR_USER_TEMPLATES_DIR, fname);
+  if (!fullPath || !fs.existsSync(fullPath)) return res.status(404).end();
+  res.type('image/svg+xml');
+  return res.sendFile(fullPath);
+});
 
 // Assets dari folder data user — batasi ekstensi media & counter .txt + nosniff
 app.use('/assets', (req, res, next) => {
@@ -1121,6 +1175,47 @@ function sanitizeObsCards(raw) {
   return result;
 }
 
+const AVATAR_CARD_ID_RE = /^av:[a-zA-Z0-9._-]{1,64}$/;
+const AVATAR_CARD_COLORS = new Set(['primary', 'accent', 'success', 'warning', 'danger', 'live']);
+const AVATAR_CARD_MODES = new Set(['toggle', 'timed']);
+const AVATAR_CARD_MAX_COUNT = 100;
+
+function sanitizeAvatarCards(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result = {};
+  let count = 0;
+  for (const [id, card] of Object.entries(raw)) {
+    if (count >= AVATAR_CARD_MAX_COUNT) break;
+    if (!AVATAR_CARD_ID_RE.test(id)) continue;
+    if (!card || typeof card !== 'object' || Array.isArray(card)) continue;
+    if (card.kind !== 'avatar-expr') continue;
+    const exprId = typeof card.exprId === 'string' ? card.exprId.trim() : '';
+    if (!exprId || !/^[a-z0-9][a-z0-9-]{0,40}$/.test(exprId)) continue;
+    const label = typeof card.label === 'string' ? card.label.trim().slice(0, 60) : exprId;
+    const mode = typeof card.mode === 'string' && AVATAR_CARD_MODES.has(card.mode) ? card.mode : 'toggle';
+    const entry = {
+      id,
+      kind: 'avatar-expr',
+      label: label || exprId,
+      exprId,
+      mode,
+    };
+    if (mode === 'timed') {
+      const dur = Number(card.durationMs);
+      entry.durationMs = (Number.isInteger(dur) && dur >= 500 && dur <= 60000) ? dur : 3500;
+    }
+    if (typeof card.icon === 'string' && OBS_CARD_ICON_RE.test(card.icon.trim())) {
+      entry.icon = card.icon.trim();
+    }
+    if (typeof card.color === 'string' && AVATAR_CARD_COLORS.has(card.color.trim())) {
+      entry.color = card.color.trim();
+    }
+    result[id] = entry;
+    count++;
+  }
+  return result;
+}
+
 function loadDeckSettings() {
   try { return JSON.parse(fs.readFileSync(DECK_SETTINGS_FILE, 'utf8')); } catch { return null; }
 }
@@ -1140,6 +1235,11 @@ app.post('/api/deck-settings', (req, res) => {
     next.obsCards = sanitizeObsCards(req.body.obsCards);
   } else if (existing.obsCards && typeof existing.obsCards === 'object' && !Array.isArray(existing.obsCards)) {
     next.obsCards = sanitizeObsCards(existing.obsCards);
+  }
+  if (Object.prototype.hasOwnProperty.call(req.body, 'avatarCards')) {
+    next.avatarCards = sanitizeAvatarCards(req.body.avatarCards);
+  } else if (existing.avatarCards && typeof existing.avatarCards === 'object' && !Array.isArray(existing.avatarCards)) {
+    next.avatarCards = sanitizeAvatarCards(existing.avatarCards);
   }
   const ok = saveDeckSettings(next);
   if (ok) io.emit('deck-settings-updated', next);
@@ -1568,6 +1668,7 @@ function processTTGift(data, settings) {
     amount: gName,
     test: false,
   });
+  dispatchAvatarReactionEvent('tiktok-gift', (Number(data.extendedGiftInfo?.diamondCount) || 0) * repeatCount);
   const mapping = settings.gifts[gName];
   if (!mapping) return;
   if (repeatCount > 1 && !data.repeatEnd) return;
@@ -1658,6 +1759,7 @@ async function connectTikTok(username) {
             animation,
             test: false,
           });
+          dispatchAvatarReactionEvent('tiktok-follow', 1);
         }
       });
 
@@ -1850,6 +1952,7 @@ app.post('/api/tiktok/test-gift', (req, res) => {
     amount: giftName,
     test: true,
   });
+  dispatchAvatarReactionEvent('tiktok-gift', pick.diamonds * repeatCount);
   res.json({ ok:true });
 });
 
@@ -1871,6 +1974,7 @@ app.post('/api/tiktok/test-follow', (req, res) => {
     animation: 'pop',
     test: true,
   });
+  dispatchAvatarReactionEvent('tiktok-follow', 1);
   res.json({ ok:true });
 });
 
@@ -1986,6 +2090,71 @@ function loadAppConfig() {
 }
 app.get('/api/config', (req, res) => res.json(loadAppConfig()));
 
+// ── AUDIO DEVICE SETTINGS (loopback-only, machine-local) ──
+const AUDIO_SETTINGS_FILE = path.join(BASE_DIR, 'audio_settings.json');
+const AUDIO_SETTINGS_DEFAULTS = { inputDeviceId: '', outputDeviceId: '' };
+
+function normalizeAudioDeviceId(val) {
+  if (typeof val !== 'string') return '';
+  return val.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 256);
+}
+
+function loadAudioSettings() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(AUDIO_SETTINGS_FILE, 'utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ...AUDIO_SETTINGS_DEFAULTS };
+    return {
+      inputDeviceId: normalizeAudioDeviceId(parsed.inputDeviceId),
+      outputDeviceId: normalizeAudioDeviceId(parsed.outputDeviceId),
+    };
+  } catch {
+    return { ...AUDIO_SETTINGS_DEFAULTS };
+  }
+}
+
+function saveAudioSettings(data) {
+  const next = {
+    inputDeviceId: normalizeAudioDeviceId(data && data.inputDeviceId),
+    outputDeviceId: normalizeAudioDeviceId(data && data.outputDeviceId),
+  };
+  const json = JSON.stringify(next, null, 2);
+  const tmpFile = `${AUDIO_SETTINGS_FILE}.tmp.${process.pid}.${Date.now()}`;
+  try {
+    fs.writeFileSync(tmpFile, json);
+    try {
+      fs.renameSync(tmpFile, AUDIO_SETTINGS_FILE);
+    } catch {
+      try { fs.unlinkSync(tmpFile); } catch {}
+      fs.writeFileSync(AUDIO_SETTINGS_FILE, json);
+    }
+    return next;
+  } catch (e) {
+    try { fs.unlinkSync(tmpFile); } catch {}
+    console.error('[audio-settings] Failed to save:', e?.code || 'WRITE_ERROR');
+    return null;
+  }
+}
+
+app.get('/api/audio-settings', (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  res.json(loadAudioSettings());
+});
+
+app.post('/api/audio-settings', (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : null;
+  if (!body) return res.status(400).json({ ok: false, error: 'Invalid audio settings payload' });
+  const current = loadAudioSettings();
+  const merged = {
+    inputDeviceId: body.inputDeviceId !== undefined ? body.inputDeviceId : current.inputDeviceId,
+    outputDeviceId: body.outputDeviceId !== undefined ? body.outputDeviceId : current.outputDeviceId,
+  };
+  const saved = saveAudioSettings(merged);
+  if (!saved) return res.status(500).json({ ok: false, error: 'Gagal menyimpan pengaturan audio.' });
+  io.emit('audio-settings-updated', saved);
+  res.json({ ok: true, settings: saved });
+});
+
 // ── PERFORMANCE SETTINGS ────────────────────────────────
 const PERF_DEFAULTS = {
   tiktok: true,
@@ -1995,6 +2164,7 @@ const PERF_DEFAULTS = {
   obsWebsocket: false,
   youtube: false,
   donations: false,
+  avatar: false,
   disableGpu: false,
   unloadWindowOnTray: true,
 };
@@ -2011,6 +2181,7 @@ function loadPerfSettings() {
       obsWebsocket: parsed.obsWebsocket === true,
       youtube: parsed.youtube === true,
       donations: parsed.donations === true,
+      avatar: parsed.avatar === true,
       disableGpu: parsed.disableGpu === true,
       unloadWindowOnTray: parsed.unloadWindowOnTray !== false,
     };
@@ -2035,6 +2206,7 @@ app.post('/api/perf-settings', async (req, res) => {
     ...(typeof body.obsWebsocket === 'boolean' ? { obsWebsocket: body.obsWebsocket } : {}),
     ...(typeof body.youtube === 'boolean' ? { youtube: body.youtube } : {}),
     ...(typeof body.donations === 'boolean' ? { donations: body.donations } : {}),
+    ...(typeof body.avatar === 'boolean' ? { avatar: body.avatar } : {}),
     ...(typeof body.disableGpu === 'boolean' ? { disableGpu: body.disableGpu } : {}),
     ...(typeof body.unloadWindowOnTray === 'boolean' ? { unloadWindowOnTray: body.unloadWindowOnTray } : {}),
   };
@@ -2061,6 +2233,12 @@ app.post('/api/perf-settings', async (req, res) => {
     syncDonationsToElectron(true, donSettings);
     emitDonationSettingsUpdated(donSettings);
     emitDonationStatus();
+  }
+  if (!next.avatar && prev.avatar) {
+    await teardownAvatar('perf_disabled');
+  } else if (next.avatar && !prev.avatar) {
+    await syncObsVoiceSubscription();
+    emitAvatarState('perf_enabled');
   }
   res.json({ ok: true, settings: next });
 });
@@ -2433,6 +2611,13 @@ function attachObsClientListeners(client, mySeq) {
     scheduleObsInputRefresh(client);
   });
 
+  client.on('InputVolumeMeters', (data) => {
+    if (obsClient !== client || mySeq !== obsConnectSeq) return;
+    if (typeof handleObsVolumeMeters === 'function') {
+      handleObsVolumeMeters(data);
+    }
+  });
+
   client.on('ConnectionClosed', () => {
     if (obsClient !== client || mySeq !== obsConnectSeq) return;
     obsClient = null;
@@ -2534,7 +2719,13 @@ async function connectObsWs(loader) {
     }
 
     client = new ObsCtor();
-    await client.connect(`ws://${host}:${port}`, cfg.password || undefined, { rpcVersion: 1 });
+    const _obsEventSubs = (typeof getDesiredObsEventSubscriptions === 'function')
+      ? getDesiredObsEventSubscriptions()
+      : 2047;
+    await client.connect(`ws://${host}:${port}`, cfg.password || undefined, {
+      rpcVersion: 1,
+      eventSubscriptions: _obsEventSubs,
+    });
 
     if (mySeq !== obsConnectSeq || loadPerfSettings().obsWebsocket !== true) {
       try { if (typeof client.removeAllListeners === 'function') client.removeAllListeners(); } catch {}
@@ -3113,6 +3304,7 @@ async function connectYouTube(rawTarget, loader) {
         animation: ytCfg.superChatAlert.animation || 'pop',
         test: false,
       });
+      dispatchAvatarReactionEvent('youtube-superchat', item.amount || 1);
     });
 
     client.on('membership', (item) => {
@@ -3131,6 +3323,7 @@ async function connectYouTube(rawTarget, loader) {
         animation: ytCfg.membershipAlert.animation || 'pop',
         test: false,
       });
+      dispatchAvatarReactionEvent('youtube-membership', 1);
     });
 
     client.on('viewers', (data) => {
@@ -3364,6 +3557,7 @@ app.post('/api/youtube/test-superchat', requireYouTubeEnabled, (req, res) => {
   io.emit('live-chat', chatPayload);
   io.emit('live-alert', alertPayload);
   playYouTubeAlertSound(ytCfg.superChatAlert.sound, ytCfg.superChatAlert.volume);
+  dispatchAvatarReactionEvent('youtube-superchat', amount || 1);
   res.json({ ok: true, chat: chatPayload, alert: alertPayload });
 });
 
@@ -3399,6 +3593,7 @@ app.post('/api/youtube/test-membership', requireYouTubeEnabled, (req, res) => {
   io.emit('live-chat', chatPayload);
   io.emit('live-alert', alertPayload);
   playYouTubeAlertSound(ytCfg.membershipAlert.sound, ytCfg.membershipAlert.volume);
+  dispatchAvatarReactionEvent('youtube-membership', 1);
   res.json({ ok: true, chat: chatPayload, alert: alertPayload });
 });
 
@@ -3617,6 +3812,783 @@ function emitDonationStatus() {
   io.emit('donation-status', getDonationStatusPayload());
 }
 
+// ── REACTIVE AVATAR STUDIO ───────────────────────────────
+__startupMarks.avatarMs = 0;
+
+let _avatarUtils = null;
+let _avatarVoiceState = null;
+let _avatarLastEmittedVoice = null;
+let _avatarVoiceHoldTimer = null;
+let _avatarActiveExpr = 'neutral';
+let _avatarActiveMode = 'base'; // 'base' | 'toggle' | 'timed' | 'reaction'
+let _avatarPrevToggleExpr = null;
+let _avatarExprExpiresAt = null;
+let _avatarExprTimer = null;
+const _avatarCooldowns = new Map();
+const _avatarReactionQueue = [];
+let _avatarUploadMiddleware = null;
+
+function loadAvatarUtils() {
+  if (!_avatarUtils) {
+    _avatarUtils = require(path.join(APP_PATH, 'lib', 'avatar-utils.js'));
+  }
+  return _avatarUtils;
+}
+
+function readAvatarSettingsRaw() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(AVATAR_SETTINGS_FILE, 'utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function readAvatarVoiceSourceRaw() {
+  const raw = readAvatarSettingsRaw();
+  return (raw && raw.voiceSource === 'local-mic') ? 'local-mic' : 'obs-ws';
+}
+
+function getDesiredObsEventSubscriptions() {
+  if (loadPerfSettings().avatar === true && readAvatarVoiceSourceRaw() === 'obs-ws') {
+    return 67583; // EventSubscription.All (2047) | InputVolumeMeters (1 << 16)
+  }
+  return 2047;
+}
+
+async function syncObsVoiceSubscription() {
+  if (!obsClient || typeof obsClient.reidentify !== 'function') return;
+  try {
+    await obsClient.reidentify({ eventSubscriptions: getDesiredObsEventSubscriptions() });
+  } catch (e) {
+    console.warn('[avatar] OBS reidentify skipped:', e && e.message ? e.message : 'ERROR');
+  }
+}
+
+function loadAvatarSettings() {
+  const utils = loadAvatarUtils();
+  const raw = readAvatarSettingsRaw();
+  return utils.normalizeAvatarSettings(raw || {}, utils.AVATAR_DEFAULTS);
+}
+
+function saveAvatarSettings(data) {
+  const utils = loadAvatarUtils();
+  const next = utils.normalizeAvatarSettings(data, utils.AVATAR_DEFAULTS);
+  const json = JSON.stringify(next, null, 2);
+  const tmpFile = `${AVATAR_SETTINGS_FILE}.tmp.${process.pid}.${Date.now()}`;
+  try {
+    fs.writeFileSync(tmpFile, json);
+    try {
+      fs.renameSync(tmpFile, AVATAR_SETTINGS_FILE);
+    } catch {
+      try { fs.unlinkSync(tmpFile); } catch {}
+      fs.writeFileSync(AVATAR_SETTINGS_FILE, json);
+    }
+    return next;
+  } catch (e) {
+    try { fs.unlinkSync(tmpFile); } catch {}
+    console.error('[avatar] Failed to save settings:', e?.code || 'WRITE_ERROR');
+    return null;
+  }
+}
+
+function requireAvatarEnabled(req, res, next) {
+  if (loadPerfSettings().avatar !== true) {
+    return res.status(503).json({
+      ok: false,
+      code: 'AVATAR_DISABLED',
+      error: 'Reactive Avatar Studio dimatikan di Performance Mode.',
+    });
+  }
+  next();
+}
+
+function getAvatarPublicState() {
+  const perfEnabled = loadPerfSettings().avatar === true;
+  if (!perfEnabled) {
+    return {
+      enabled: false,
+      activeExpr: 'neutral',
+      baseExpr: 'neutral',
+      mode: 'base',
+      expiresAt: null,
+      templateId: 'gamer-hoodie-cozy',
+      colors: {
+        skin: '#ffd6bd',
+        hair: '#5b4b8a',
+        outfit: '#2f9e95',
+        accent: '#ffc43d',
+        eye: '#3b6fd8',
+        outline: '#241c38',
+      },
+      mirror: false,
+      physics: { breathing: true, bounce: true, shake: true, intensity: 1 },
+      autoBlink: true,
+      blinkMinMs: 2600,
+      blinkMaxMs: 5800,
+      blinkDurMs: 130,
+      voiceSource: readAvatarVoiceSourceRaw(),
+      expressions: [],
+      activeQueueSize: 0,
+    };
+  }
+  const utils = loadAvatarUtils();
+  const s = loadAvatarSettings();
+  const validActive = utils.isValidExprId(_avatarActiveExpr, s) ? _avatarActiveExpr : s.baseExpr;
+  return {
+    enabled: true,
+    activeExpr: validActive,
+    baseExpr: s.baseExpr,
+    mode: _avatarActiveMode,
+    expiresAt: _avatarExprExpiresAt,
+    templateId: s.templateId,
+    colors: s.colors,
+    mirror: s.obsCanvas.mirror === true,
+    physics: s.physics,
+    autoBlink: s.autoBlink === true,
+    blinkMinMs: s.blinkMinMs,
+    blinkMaxMs: s.blinkMaxMs,
+    blinkDurMs: s.blinkDurMs,
+    voiceSource: s.voiceSource,
+    expressions: utils.buildPublicExpressionsList(s),
+    activeQueueSize: _avatarReactionQueue.length,
+  };
+}
+
+function emitAvatarState(source = 'runtime') {
+  io.emit('avatar-state', { ...getAvatarPublicState(), source });
+}
+
+function clearAvatarTimers() {
+  if (_avatarExprTimer) {
+    clearTimeout(_avatarExprTimer);
+    _avatarExprTimer = null;
+  }
+  if (_avatarVoiceHoldTimer) {
+    clearTimeout(_avatarVoiceHoldTimer);
+    _avatarVoiceHoldTimer = null;
+  }
+}
+
+function returnAvatarAfterTimed() {
+  const s = loadAvatarSettings();
+  if (_avatarReactionQueue.length > 0) {
+    const next = _avatarReactionQueue.shift();
+    applyAvatarExprInternal(next.exprId, 'reaction', next.durationMs, 'reaction-queue');
+    return;
+  }
+  if (_avatarPrevToggleExpr && loadAvatarUtils().isValidExprId(_avatarPrevToggleExpr, s)) {
+    _avatarActiveExpr = _avatarPrevToggleExpr;
+    _avatarActiveMode = 'toggle';
+    _avatarExprExpiresAt = null;
+  } else {
+    _avatarPrevToggleExpr = null;
+    _avatarActiveExpr = s.baseExpr;
+    _avatarActiveMode = 'base';
+    _avatarExprExpiresAt = null;
+  }
+  emitAvatarState('auto-return');
+}
+
+function applyAvatarExprInternal(exprId, mode, durationMs, source = 'manual') {
+  if (_avatarExprTimer) {
+    clearTimeout(_avatarExprTimer);
+    _avatarExprTimer = null;
+  }
+  const s = loadAvatarSettings();
+  if (mode === 'toggle') {
+    if (_avatarActiveMode === 'toggle' && _avatarActiveExpr === exprId && exprId !== s.baseExpr) {
+      _avatarPrevToggleExpr = null;
+      _avatarActiveExpr = s.baseExpr;
+      _avatarActiveMode = 'base';
+      _avatarExprExpiresAt = null;
+    } else {
+      _avatarPrevToggleExpr = exprId === s.baseExpr ? null : exprId;
+      _avatarActiveExpr = exprId;
+      _avatarActiveMode = exprId === s.baseExpr ? 'base' : 'toggle';
+      _avatarExprExpiresAt = null;
+    }
+    emitAvatarState(source);
+    return;
+  }
+  const dur = Math.max(500, Math.min(60000, Math.round(Number(durationMs) || 3500)));
+  _avatarActiveExpr = exprId;
+  _avatarActiveMode = mode;
+  _avatarExprExpiresAt = Date.now() + dur;
+  emitAvatarState(source);
+  _avatarExprTimer = setTimeout(() => {
+    _avatarExprTimer = null;
+    if (loadPerfSettings().avatar !== true) return;
+    returnAvatarAfterTimed();
+  }, dur);
+  if (typeof _avatarExprTimer.unref === 'function') _avatarExprTimer.unref();
+}
+
+function resetAvatarExprInternal(source = 'reset') {
+  if (_avatarExprTimer) {
+    clearTimeout(_avatarExprTimer);
+    _avatarExprTimer = null;
+  }
+  _avatarReactionQueue.length = 0;
+  _avatarPrevToggleExpr = null;
+  const s = loadAvatarSettings();
+  _avatarActiveExpr = s.baseExpr;
+  _avatarActiveMode = 'base';
+  _avatarExprExpiresAt = null;
+  emitAvatarState(source);
+}
+
+function enqueueAvatarReaction(rule, source = 'reaction') {
+  const utils = loadAvatarUtils();
+  if (_avatarActiveMode !== 'reaction') {
+    applyAvatarExprInternal(rule.exprId, 'reaction', rule.durationMs, source);
+    return true;
+  }
+  if (_avatarReactionQueue.length >= utils.AVATAR_MAX_QUEUE) {
+    _avatarReactionQueue.shift();
+  }
+  _avatarReactionQueue.push({
+    exprId: rule.exprId,
+    durationMs: rule.durationMs,
+    priority: Number(rule.priority || 1),
+  });
+  _avatarReactionQueue.sort((a, b) => b.priority - a.priority);
+  emitAvatarState('reaction-queued');
+  return true;
+}
+
+function dispatchAvatarReactionEvent(source, rawAmount) {
+  if (loadPerfSettings().avatar !== true) return null;
+  try {
+    const utils = loadAvatarUtils();
+    const s = loadAvatarSettings();
+    if (!s.reactionsEnabled) return null;
+    const amount = utils.parseNumericAmount(rawAmount);
+    const now = Date.now();
+    const winner = utils.matchHighestTierReaction(s.reactionRules, source, amount, _avatarCooldowns, now);
+    if (!winner) return null;
+    if (!utils.isValidExprId(winner.exprId, s)) return null;
+    _avatarCooldowns.set(winner.id, now);
+    enqueueAvatarReaction(winner, `reaction:${source}`);
+    return winner;
+  } catch {
+    return null;
+  }
+}
+
+function processAvatarVoiceDb(rawDb) {
+  if (loadPerfSettings().avatar !== true) return;
+  const utils = loadAvatarUtils();
+  const s = loadAvatarSettings();
+  const now = Date.now();
+  const next = utils.stepVoiceState(_avatarVoiceState, rawDb, now, s);
+  _avatarVoiceState = next;
+  if (_avatarVoiceHoldTimer) {
+    clearTimeout(_avatarVoiceHoldTimer);
+    _avatarVoiceHoldTimer = null;
+  }
+  if (next.state !== 'idle' && next.holdUntilMs > now) {
+    const waitMs = Math.max(40, (next.holdUntilMs - now) + 20);
+    _avatarVoiceHoldTimer = setTimeout(() => {
+      _avatarVoiceHoldTimer = null;
+      if (loadPerfSettings().avatar !== true) return;
+      if (_avatarVoiceState && _avatarVoiceState.state !== 'idle' && Date.now() >= (_avatarVoiceState.holdUntilMs || 0)) {
+        const idleFrame = { state: 'idle', db: -60, level: 0, holdUntilMs: 0 };
+        _avatarVoiceState = idleFrame;
+        const payload = { state: 'idle', level: 0, db: -60, ts: Date.now() };
+        _avatarLastEmittedVoice = payload;
+        io.emit('avatar-voice', payload);
+      }
+    }, waitMs);
+    if (typeof _avatarVoiceHoldTimer.unref === 'function') _avatarVoiceHoldTimer.unref();
+  }
+  if (utils.shouldEmitVoiceFrame(_avatarLastEmittedVoice, next, now, 40, 0.03)) {
+    const payload = { state: next.state, level: next.level, db: next.db, ts: now };
+    _avatarLastEmittedVoice = payload;
+    io.emit('avatar-voice', payload);
+  }
+}
+
+function handleObsVolumeMeters(data) {
+  if (loadPerfSettings().avatar !== true) return;
+  if (readAvatarVoiceSourceRaw() !== 'obs-ws') return;
+  if (!data || !Array.isArray(data.inputs) || data.inputs.length === 0) return;
+  const utils = loadAvatarUtils();
+  const s = loadAvatarSettings();
+  const target = utils.selectObsMeterInput(data.inputs, s.obsInputName);
+  if (!target) return;
+  const peak = utils.extractObsMeterPeak(target.inputLevelsMul);
+  const db = utils.linearToDb(peak);
+  processAvatarVoiceDb(db);
+}
+
+async function teardownAvatar(reason = 'manual') {
+  clearAvatarTimers();
+  _avatarCooldowns.clear();
+  _avatarReactionQueue.length = 0;
+  _avatarPrevToggleExpr = null;
+  _avatarExprExpiresAt = null;
+  _avatarActiveMode = 'base';
+  _avatarActiveExpr = 'neutral';
+  _avatarVoiceState = null;
+  const now = Date.now();
+  const idleVoice = { state: 'idle', level: 0, db: -60, ts: now };
+  _avatarLastEmittedVoice = idleVoice;
+  await syncObsVoiceSubscription();
+  io.emit('avatar-voice', idleVoice);
+  emitAvatarState(reason);
+}
+
+function deleteAvatarAssetFileSafe(filename) {
+  if (typeof filename !== 'string' || !filename) return;
+  const clean = resolveSingleFilename(AVATAR_ASSETS_DIR, filename);
+  if (!clean) return;
+  const full = safeJoin(AVATAR_ASSETS_DIR, clean);
+  if (!full) return;
+  try { if (fs.existsSync(full)) fs.unlinkSync(full); } catch {}
+}
+
+function getAvatarUploadMiddleware() {
+  if (!_avatarUploadMiddleware) {
+    _avatarUploadMiddleware = multer({
+      storage: multer.memoryStorage(),
+      limits: { fileSize: 2 * 1024 * 1024, files: 1 },
+    }).single('file');
+  }
+  return _avatarUploadMiddleware;
+}
+
+let _avatarSvgUploadMiddleware = null;
+function getAvatarSvgUploadMiddleware() {
+  if (!_avatarSvgUploadMiddleware) {
+    _avatarSvgUploadMiddleware = multer({
+      storage: multer.memoryStorage(),
+      limits: { fileSize: 512 * 1024, files: 1 },
+    }).single('file');
+  }
+  return _avatarSvgUploadMiddleware;
+}
+
+function loadBuiltinAvatarTemplates() {
+  try {
+    const manifestPath = path.join(AVATAR_TEMPLATES_DIR, 'manifest.json');
+    if (!fs.existsSync(manifestPath)) return [];
+    const data = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    const list = Array.isArray(data && data.templates) ? data.templates : [];
+    return list
+      .filter(t => t && typeof t.id === 'string' && typeof t.file === 'string' && /^[a-zA-Z0-9._-]+\.svg$/i.test(t.file))
+      .map(t => ({
+        ...t,
+        isCustomTemplate: false,
+        url: `/assets/avatars/templates/${t.file}`,
+      }));
+  } catch {
+    return [];
+  }
+}
+
+function loadUserAvatarTemplates() {
+  try {
+    if (!fs.existsSync(AVATAR_USER_TEMPLATES_INDEX)) return [];
+    const data = JSON.parse(fs.readFileSync(AVATAR_USER_TEMPLATES_INDEX, 'utf8'));
+    const list = Array.isArray(data) ? data : (Array.isArray(data && data.templates) ? data.templates : []);
+    const out = [];
+    for (const t of list) {
+      if (!t || typeof t.id !== 'string' || typeof t.file !== 'string') continue;
+      if (!/^user-[a-z0-9][a-z0-9_-]{1,42}$/.test(t.id)) continue;
+      const cleanFile = resolveSingleFilename(AVATAR_USER_TEMPLATES_DIR, t.file);
+      if (!cleanFile || path.extname(cleanFile).toLowerCase() !== '.svg') continue;
+      const fullPath = safeJoin(AVATAR_USER_TEMPLATES_DIR, cleanFile);
+      if (!fullPath || !fs.existsSync(fullPath)) continue;
+      out.push({
+        id: t.id,
+        name: typeof t.name === 'string' && t.name.trim() ? t.name.trim().slice(0, 40) : t.id,
+        file: cleanFile,
+        style: typeof t.style === 'string' && t.style.trim() ? t.style.trim().slice(0, 40) : 'Custom SVG',
+        author: 'User',
+        defaultColors: t.defaultColors && typeof t.defaultColors === 'object' ? t.defaultColors : undefined,
+        createdAt: typeof t.createdAt === 'string' ? t.createdAt : null,
+        isCustomTemplate: true,
+        url: `/avatar-templates/${cleanFile}`,
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function saveUserAvatarTemplates(list) {
+  const json = JSON.stringify({ version: 1, templates: Array.isArray(list) ? list : [] }, null, 2);
+  const tmpFile = `${AVATAR_USER_TEMPLATES_INDEX}.tmp.${process.pid}.${Date.now()}`;
+  try {
+    fs.writeFileSync(tmpFile, json);
+    try {
+      fs.renameSync(tmpFile, AVATAR_USER_TEMPLATES_INDEX);
+    } catch {
+      try { fs.unlinkSync(tmpFile); } catch {}
+      fs.writeFileSync(AVATAR_USER_TEMPLATES_INDEX, json);
+    }
+    return true;
+  } catch (e) {
+    try { fs.unlinkSync(tmpFile); } catch {}
+    console.error('[avatar] Failed to save user templates index:', e?.code || 'WRITE_ERROR');
+    return false;
+  }
+}
+
+function getMergedAvatarTemplates() {
+  return [...loadBuiltinAvatarTemplates(), ...loadUserAvatarTemplates()];
+}
+
+function deleteUserAvatarTemplateFileSafe(filename) {
+  if (typeof filename !== 'string' || !filename) return;
+  const clean = resolveSingleFilename(AVATAR_USER_TEMPLATES_DIR, filename);
+  if (!clean || path.extname(clean).toLowerCase() !== '.svg') return;
+  const full = safeJoin(AVATAR_USER_TEMPLATES_DIR, clean);
+  if (!full) return;
+  try { if (fs.existsSync(full)) fs.unlinkSync(full); } catch {}
+}
+
+app.get('/api/avatar/templates', (req, res) => {
+  res.json({ version: 1, templates: getMergedAvatarTemplates() });
+});
+
+app.post('/api/avatar/templates/import', requireAvatarEnabled, (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const contentType = String(req.headers['content-type'] || '').toLowerCase();
+
+  const handleImport = (rawSvg, rawName, origFilename) => {
+    const utils = loadAvatarUtils();
+    const current = loadUserAvatarTemplates();
+    if (current.length >= utils.AVATAR_MAX_USER_TEMPLATES) {
+      return res.status(400).json({ ok: false, error: `Maksimal ${utils.AVATAR_MAX_USER_TEMPLATES} template SVG kustom.` });
+    }
+    const checked = utils.sanitizeUserSvgTemplate(rawSvg);
+    if (!checked.ok) {
+      return res.status(checked.status || 400).json({
+        ok: false,
+        error: checked.error,
+        missingLayers: checked.missingLayers,
+      });
+    }
+    const fileStem = origFilename ? path.basename(String(origFilename), path.extname(String(origFilename))) : '';
+    const displayName = String(rawName || fileStem || 'Custom SVG')
+      .replace(/[\r\n\t]+/g, ' ')
+      .trim()
+      .slice(0, 40) || 'Custom SVG';
+    const slugBase = displayName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 26) || 'avatar';
+    const id = `user-${slugBase}-${crypto.randomBytes(2).toString('hex')}`;
+    const file = `${id}.svg`;
+    if (!fs.existsSync(AVATAR_USER_TEMPLATES_DIR)) fs.mkdirSync(AVATAR_USER_TEMPLATES_DIR, { recursive: true });
+    const dest = safeJoin(AVATAR_USER_TEMPLATES_DIR, file);
+    if (!dest) return res.status(400).json({ ok: false, error: 'Nama file template tidak aman.' });
+    try {
+      fs.writeFileSync(dest, checked.svg, 'utf8');
+    } catch {
+      return res.status(500).json({ ok: false, error: 'Gagal menyimpan file template SVG.' });
+    }
+    const entry = {
+      id,
+      name: displayName,
+      file,
+      style: 'Custom SVG',
+      author: 'User',
+      defaultColors: checked.defaultColors,
+      createdAt: new Date().toISOString(),
+    };
+    const nextList = [...current.map(({ isCustomTemplate, url, ...rest }) => rest), entry];
+    if (!saveUserAvatarTemplates(nextList)) {
+      try { fs.unlinkSync(dest); } catch {}
+      return res.status(500).json({ ok: false, error: 'Gagal menyimpan indeks template SVG.' });
+    }
+    const merged = getMergedAvatarTemplates();
+    io.emit('avatar-templates-updated', { templates: merged });
+    return res.json({
+      ok: true,
+      template: { ...entry, isCustomTemplate: true, url: `/avatar-templates/${file}` },
+      templates: merged,
+    });
+  };
+
+  if (contentType.includes('multipart/form-data')) {
+    getAvatarSvgUploadMiddleware()(req, res, (err) => {
+      if (err) {
+        if (err.code === 'LIMIT_FILE_SIZE') {
+          return res.status(413).json({ ok: false, error: 'Ukuran file SVG maksimal 512 KB.' });
+        }
+        return res.status(400).json({ ok: false, error: 'Upload file SVG gagal.' });
+      }
+      if (!req.file || !req.file.buffer) {
+        return res.status(400).json({ ok: false, error: 'File SVG tidak ditemukan.' });
+      }
+      const ext = path.extname(String(req.file.originalname || '')).toLowerCase();
+      const mime = String(req.file.mimetype || '').toLowerCase();
+      if (ext && ext !== '.svg' && !mime.includes('svg')) {
+        return res.status(400).json({ ok: false, error: 'Hanya file .svg yang diizinkan.' });
+      }
+      return handleImport(req.file.buffer, req.body && req.body.name, req.file.originalname);
+    });
+    return;
+  }
+
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  return handleImport(body.svg, body.name, '');
+});
+
+app.delete('/api/avatar/templates/:id', requireAvatarEnabled, (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const id = String(req.params.id || '').trim().toLowerCase();
+  const current = loadUserAvatarTemplates();
+  const idx = current.findIndex(t => t.id === id);
+  if (idx < 0) return res.status(404).json({ ok: false, error: 'Template SVG kustom tidak ditemukan.' });
+  const removed = current[idx];
+  const nextRaw = current
+    .filter(t => t.id !== id)
+    .map(({ isCustomTemplate, url, ...rest }) => rest);
+  if (!saveUserAvatarTemplates(nextRaw)) {
+    return res.status(500).json({ ok: false, error: 'Gagal memperbarui indeks template SVG.' });
+  }
+  deleteUserAvatarTemplateFileSafe(removed.file);
+
+  let settings = loadAvatarSettings();
+  if (settings.templateId === id) {
+    settings.templateId = 'gamer-hoodie-cozy';
+    const saved = saveAvatarSettings(settings);
+    if (saved) settings = saved;
+    io.emit('avatar-settings-updated', { ...settings, perfEnabled: true });
+    emitAvatarState('template-deleted');
+  }
+  const merged = getMergedAvatarTemplates();
+  io.emit('avatar-templates-updated', { templates: merged });
+  res.json({ ok: true, templates: merged, settings });
+});
+
+app.get('/api/avatar/state', (req, res) => {
+  res.json(getAvatarPublicState());
+});
+
+app.get('/api/avatar/expressions', (req, res) => {
+  if (loadPerfSettings().avatar !== true) {
+    return res.json({ enabled: false, expressions: [] });
+  }
+  const utils = loadAvatarUtils();
+  const s = loadAvatarSettings();
+  res.json({ enabled: true, expressions: utils.buildPublicExpressionsList(s) });
+});
+
+app.post('/api/avatar/expr', requireAvatarEnabled, (req, res) => {
+  const utils = loadAvatarUtils();
+  const s = loadAvatarSettings();
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const exprId = typeof body.exprId === 'string' ? body.exprId.trim() : '';
+  if (!utils.isValidExprId(exprId, s)) {
+    return res.status(400).json({ ok: false, error: 'Ekspresi avatar tidak valid.' });
+  }
+  const customMatch = s.customExpressions.find(c => c.id === exprId);
+  const builtinMatch = utils.BUILTIN_EXPRESSIONS.find(b => b.id === exprId);
+  const fallbackMode = (customMatch && customMatch.mode) || (builtinMatch && builtinMatch.mode) || 'toggle';
+  const mode = (body.mode === 'toggle' || body.mode === 'timed') ? body.mode : fallbackMode;
+  const fallbackDur = (customMatch && customMatch.durationMs) || (builtinMatch && builtinMatch.durationMs) || 3500;
+  const durationMs = mode === 'timed' ? (Number(body.durationMs) || fallbackDur) : 0;
+  applyAvatarExprInternal(exprId, mode, durationMs, 'trigger');
+  res.json({ ok: true, state: getAvatarPublicState() });
+});
+
+app.post('/api/avatar/reset', requireAvatarEnabled, (req, res) => {
+  resetAvatarExprInternal('reset');
+  res.json({ ok: true, state: getAvatarPublicState() });
+});
+
+app.get('/api/avatar/settings', (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const s = loadAvatarSettings();
+  res.json({ ...s, perfEnabled: loadPerfSettings().avatar === true });
+});
+
+app.post('/api/avatar/settings', async (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : null;
+  if (!body) return res.status(400).json({ ok: false, error: 'Invalid settings payload' });
+  const cur = loadAvatarSettings();
+  const merged = {
+    ...cur,
+    ...body,
+    colors: body.colors && typeof body.colors === 'object' ? { ...cur.colors, ...body.colors } : cur.colors,
+    physics: body.physics && typeof body.physics === 'object' ? { ...cur.physics, ...body.physics } : cur.physics,
+    obsCanvas: body.obsCanvas && typeof body.obsCanvas === 'object' ? { ...cur.obsCanvas, ...body.obsCanvas } : cur.obsCanvas,
+    customExpressions: Array.isArray(body.customExpressions) ? body.customExpressions : cur.customExpressions,
+    reactionRules: Array.isArray(body.reactionRules) ? body.reactionRules : cur.reactionRules,
+  };
+  const saved = saveAvatarSettings(merged);
+  if (!saved) return res.status(500).json({ ok: false, error: 'Gagal menyimpan pengaturan avatar.' });
+
+  const perfEnabled = loadPerfSettings().avatar === true;
+  if (!perfEnabled) {
+    // Draft save allowed while disabled (no runtime activation or OBS WS subscription).
+    return res.json({ ok: true, perfEnabled: false, draft: true, settings: saved });
+  }
+  await syncObsVoiceSubscription();
+  io.emit('avatar-settings-updated', { ...saved, perfEnabled: true });
+  emitAvatarState('settings-updated');
+  res.json({ ok: true, perfEnabled: true, settings: saved });
+});
+
+app.post('/api/avatar/custom', requireAvatarEnabled, (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const utils = loadAvatarUtils();
+  const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : null;
+  if (!body) return res.status(400).json({ ok: false, error: 'Payload ekspresi tidak valid.' });
+  const s = loadAvatarSettings();
+  let rawId = typeof body.id === 'string' ? body.id.trim().toLowerCase() : '';
+  if (!rawId) {
+    const slugBase = String(body.label || 'expr').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 20) || 'expr';
+    rawId = `custom-${slugBase}-${crypto.randomBytes(2).toString('hex')}`;
+  }
+  const existingIdx = s.customExpressions.findIndex(c => c.id === rawId);
+  if (existingIdx < 0 && s.customExpressions.length >= utils.AVATAR_MAX_CUSTOM_EXPRS) {
+    return res.status(400).json({ ok: false, error: `Maksimal ${utils.AVATAR_MAX_CUSTOM_EXPRS} ekspresi kustom.` });
+  }
+  const prevImages = existingIdx >= 0 ? s.customExpressions[existingIdx].images : { idle: null, talk: null, blink: null, shout: null };
+  const norm = utils.normalizeCustomExpression({
+    id: rawId,
+    label: body.label,
+    icon: body.icon,
+    color: body.color,
+    mode: body.mode,
+    durationMs: body.durationMs,
+    images: prevImages,
+  });
+  if (!norm) {
+    return res.status(400).json({ ok: false, error: 'ID atau nama ekspresi kustom tidak valid.' });
+  }
+  if (existingIdx >= 0) s.customExpressions[existingIdx] = norm;
+  else s.customExpressions.push(norm);
+  const saved = saveAvatarSettings(s);
+  if (!saved) return res.status(500).json({ ok: false, error: 'Gagal menyimpan ekspresi kustom.' });
+  io.emit('avatar-settings-updated', { ...saved, perfEnabled: true });
+  emitAvatarState('custom-saved');
+  res.json({ ok: true, expression: norm, settings: saved });
+});
+
+app.delete('/api/avatar/custom/:id', requireAvatarEnabled, (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const id = String(req.params.id || '').trim().toLowerCase();
+  const s = loadAvatarSettings();
+  const idx = s.customExpressions.findIndex(c => c.id === id);
+  if (idx < 0) return res.status(404).json({ ok: false, error: 'Ekspresi kustom tidak ditemukan.' });
+  const removed = s.customExpressions.splice(idx, 1)[0];
+  if (removed && removed.images) {
+    for (const slot of ['idle', 'talk', 'blink', 'shout']) {
+      if (removed.images[slot]) deleteAvatarAssetFileSafe(removed.images[slot]);
+    }
+  }
+  if (s.baseExpr === id) s.baseExpr = 'neutral';
+  if (_avatarActiveExpr === id) {
+    _avatarActiveExpr = s.baseExpr;
+    _avatarActiveMode = 'base';
+    _avatarExprExpiresAt = null;
+  }
+  if (_avatarPrevToggleExpr === id) _avatarPrevToggleExpr = null;
+  const saved = saveAvatarSettings(s);
+  if (!saved) return res.status(500).json({ ok: false, error: 'Gagal menghapus ekspresi kustom.' });
+  io.emit('avatar-settings-updated', { ...saved, perfEnabled: true });
+  emitAvatarState('custom-deleted');
+  res.json({ ok: true, settings: saved });
+});
+
+app.post('/api/avatar/custom/:id/asset/:slot', requireAvatarEnabled, (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const utils = loadAvatarUtils();
+  const id = String(req.params.id || '').trim().toLowerCase();
+  const slot = String(req.params.slot || '').trim().toLowerCase();
+  if (!utils.VALID_SLOTS.has(slot)) {
+    return res.status(400).json({ ok: false, error: 'Slot gambar tidak valid.' });
+  }
+  const s = loadAvatarSettings();
+  const expr = s.customExpressions.find(c => c.id === id);
+  if (!expr) return res.status(404).json({ ok: false, error: 'Ekspresi kustom tidak ditemukan.' });
+
+  getAvatarUploadMiddleware()(req, res, (err) => {
+    if (err) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        return res.status(413).json({ ok: false, error: 'Ukuran gambar maksimal 2 MB.' });
+      }
+      return res.status(400).json({ ok: false, error: 'Upload gambar gagal.' });
+    }
+    if (!req.file || !req.file.buffer) {
+      return res.status(400).json({ ok: false, error: 'File gambar tidak ditemukan.' });
+    }
+    const detected = utils.detectImageBufferType(req.file.buffer);
+    if (!detected) {
+      return res.status(400).json({ ok: false, error: 'Format gambar harus PNG, WebP, atau GIF valid (SVG tidak diizinkan).' });
+    }
+    if (!fs.existsSync(AVATAR_ASSETS_DIR)) fs.mkdirSync(AVATAR_ASSETS_DIR, { recursive: true });
+    const filename = `${id}-${slot}-${crypto.randomBytes(4).toString('hex')}${detected.ext}`;
+    const dest = safeJoin(AVATAR_ASSETS_DIR, filename);
+    if (!dest) return res.status(400).json({ ok: false, error: 'Nama file tidak aman.' });
+    const oldFile = expr.images[slot];
+    try {
+      fs.writeFileSync(dest, req.file.buffer);
+    } catch {
+      return res.status(500).json({ ok: false, error: 'Gagal menyimpan file gambar.' });
+    }
+    expr.images[slot] = filename;
+    const saved = saveAvatarSettings(s);
+    if (!saved) {
+      try { fs.unlinkSync(dest); } catch {}
+      return res.status(500).json({ ok: false, error: 'Gagal memperbarui pengaturan ekspresi.' });
+    }
+    if (oldFile && oldFile !== filename) deleteAvatarAssetFileSafe(oldFile);
+    io.emit('avatar-settings-updated', { ...saved, perfEnabled: true });
+    emitAvatarState('custom-asset-updated');
+    res.json({ ok: true, filename, url: `/avatar-assets/${filename}`, expression: expr });
+  });
+});
+
+app.delete('/api/avatar/custom/:id/asset/:slot', requireAvatarEnabled, (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const utils = loadAvatarUtils();
+  const id = String(req.params.id || '').trim().toLowerCase();
+  const slot = String(req.params.slot || '').trim().toLowerCase();
+  if (!utils.VALID_SLOTS.has(slot)) {
+    return res.status(400).json({ ok: false, error: 'Slot gambar tidak valid.' });
+  }
+  const s = loadAvatarSettings();
+  const expr = s.customExpressions.find(c => c.id === id);
+  if (!expr) return res.status(404).json({ ok: false, error: 'Ekspresi kustom tidak ditemukan.' });
+  const oldFile = expr.images[slot];
+  expr.images[slot] = null;
+  const saved = saveAvatarSettings(s);
+  if (!saved) return res.status(500).json({ ok: false, error: 'Gagal memperbarui ekspresi.' });
+  if (oldFile) deleteAvatarAssetFileSafe(oldFile);
+  io.emit('avatar-settings-updated', { ...saved, perfEnabled: true });
+  emitAvatarState('custom-asset-deleted');
+  res.json({ ok: true, expression: expr });
+});
+
+app.post('/api/avatar/test-reaction', requireAvatarEnabled, (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const utils = loadAvatarUtils();
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const source = typeof body.source === 'string' && utils.VALID_REACTION_SOURCES.has(body.source) ? body.source : 'saweria';
+  const amount = utils.parseNumericAmount(body.amount);
+  const s = loadAvatarSettings();
+  const winner = utils.matchHighestTierReaction(s.reactionRules, source, amount, null, Date.now());
+  if (!winner || !utils.isValidExprId(winner.exprId, s)) {
+    return res.json({ ok: false, matched: null, message: 'Tidak ada aturan reaksi aktif yang cocok.' });
+  }
+  enqueueAvatarReaction(winner, `test:${source}`);
+  res.json({ ok: true, matched: winner, state: getAvatarPublicState() });
+});
+
+function cleanupAvatarOnExit() {
+  clearAvatarTimers();
+  _avatarCooldowns.clear();
+  _avatarReactionQueue.length = 0;
+}
+
 function emitDonationSettingsUpdated(settings) {
   io.emit('donation-settings-updated', getMaskedDonationSettingsPayload(settings));
 }
@@ -3801,6 +4773,7 @@ async function handleIncomingDonationEvent(rawPayload) {
 
   io.emit('live-alert', alertPayload);
   playDonationAlertSound(settings);
+  dispatchAvatarReactionEvent(platform, parsed.amount);
   await runDonationTriggers(alertPayload, settings);
 }
 
@@ -3953,6 +4926,7 @@ app.post('/api/donations/test', requireDonationsEnabled, async (req, res) => {
   if (settings[platform].mode === 'local_bridge' || body.playSound === true) {
     playDonationAlertSound(settings);
   }
+  dispatchAvatarReactionEvent(platform, amount);
   let triggers = { executed: [], skipped: [] };
   const allowTriggers = body.runTriggers !== false && (settings[platform].mode === 'local_bridge' || body.forceTriggers === true);
   if (allowTriggers) {
@@ -4665,6 +5639,19 @@ io.on('connection', s => {
   s.emit('youtube-status', getYouTubeStatusPayload());
   s.emit('live-viewers', getLiveViewersPayload());
   s.emit('donation-status', getDonationStatusPayload());
+  s.emit('avatar-state', getAvatarPublicState());
+
+  s.on('avatar-voice-input', (payload) => {
+    const addr = s.handshake?.address || '';
+    const isSockLoopback = addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
+    if (!isSockLoopback) return;
+    if (loadPerfSettings().avatar !== true) return;
+    if (readAvatarVoiceSourceRaw() !== 'local-mic') return;
+    if (!payload || typeof payload !== 'object') return;
+    const db = Number(payload.db);
+    if (!Number.isFinite(db)) return;
+    processAvatarVoiceDb(db);
+  });
 });
 
 // ── REBIND HELPERS ──────────────────────────────────────
@@ -4740,7 +5727,7 @@ const LISTEN_ADDR = _lanInit.enabled ? '0.0.0.0' : '127.0.0.1';
 server.listen(PORT, LISTEN_ADDR, () => {
   __startupMarks.entryToListenMs = Date.now() - __T_ENTRY;
   __startupMarks.forkToListenMs = Date.now() - __T_FORK;
-  __startupMarks.lazyModules = ['tiktok-live-connector', 'archiver', 'unzipper', 'obs-websocket-js', 'youtube-live', 'donations'];
+  __startupMarks.lazyModules = ['tiktok-live-connector', 'archiver', 'unzipper', 'obs-websocket-js', 'youtube-live', 'donations', 'avatar'];
   console.log('[startup] ' + JSON.stringify(__startupMarks));
   console.log(`KSK Server | port:${PORT} | listen:${LISTEN_ADDR} | media:${MEDIA_DIR} | ffmpeg:${hasFfmpeg}`);
   setImmediate(() => {
@@ -4779,4 +5766,5 @@ process.on('exit', () => {
   cleanupObsOnExit();
   cleanupYouTubeOnExit();
   cleanupDonationsOnExit();
+  cleanupAvatarOnExit();
 });

@@ -275,7 +275,7 @@ describe('R1: Sidebar konsisten & modal koneksi HP terpusat', () => {
   });
 
   it('serves all desktop pages and shortcut routes without duplicate connect modals or inline scripts', async () => {
-    for (const p of ['/', '/customdeck', '/customdeck.html', '/deck.html', '/soundboard', '/soundboard.html', '/tiktok', '/tiktok.html']) {
+    for (const p of ['/', '/customdeck', '/customdeck.html', '/deck.html', '/soundboard', '/soundboard.html', '/tiktok', '/tiktok.html', '/avatar', '/avatar.html']) {
       const res = await httpGet(srv.port, p);
       assert.equal(res.status, 200, `Expected 200 for ${p}`);
       assert.equal(res.text.includes('id="connect-modal"'), false, `Old #connect-modal found on ${p}`);
@@ -292,8 +292,8 @@ describe('R1: Sidebar konsisten & modal koneksi HP terpusat', () => {
     assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/, 'shell.css should reference design tokens only');
   });
 
-  it('renders identical sidebar items and order across all 5 desktop pages with a single connect modal', async () => {
-    const pages = ['dashboard', 'customdeck', 'deck', 'soundboard', 'tiktok'];
+  it('renders identical sidebar items and order across all 6 desktop pages with a single connect modal', async () => {
+    const pages = ['dashboard', 'customdeck', 'deck', 'soundboard', 'tiktok', 'avatar'];
     const signatures = [];
 
     for (const page of pages) {
@@ -316,7 +316,7 @@ describe('R1: Sidebar konsisten & modal koneksi HP terpusat', () => {
     const baseline = signatures[0].navItems;
     assert.deepEqual(
       baseline.map(x => x.page || (x.connect ? 'connect' : x.aria)),
-      ['dashboard', 'customdeck', 'deck', 'soundboard', 'tiktok', 'connect', 'K/D · W/L Counter', 'Feedback & Bug', 'Tentang']
+      ['dashboard', 'customdeck', 'deck', 'soundboard', 'tiktok', 'avatar', 'connect', 'K/D · W/L Counter', 'Feedback & Bug', 'Tentang']
     );
     for (const sig of signatures.slice(1)) {
       assert.deepEqual(sig.navItems, baseline, `Sidebar mismatch on ${sig.page}`);
@@ -499,7 +499,7 @@ describe('Pre-R1 cleanups: deck.js saveTab & dashboard.js atomic counter + perf 
 
 describe('Direct 1-click sidebar links for K/D Counter and About', () => {
   it('uses /?kd=1 and /?about=1 on non-dashboard pages and data-action on dashboard', async () => {
-    for (const page of ['deck', 'customdeck', 'soundboard', 'tiktok']) {
+    for (const page of ['deck', 'customdeck', 'soundboard', 'tiktok', 'avatar']) {
       const h = createDomHarness({ hostname: '127.0.0.1' });
       await h.KSK.init(page);
       const items = h.sidebar.querySelectorAll('.ksk-nav-item');

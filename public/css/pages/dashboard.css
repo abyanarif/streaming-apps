@@ -809,3 +809,66 @@
   flex: 1;
   min-width: 120px;
 }
+
+/* ── AUDIO DEVICES SETTINGS ─────────────────────────────── */
+
+.audio-dev-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  margin-bottom: var(--s-1);
+  flex-wrap: wrap;
+}
+.audio-dev-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.audio-dev-out-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.audio-dev-out-row .input {
+  min-width: 0;
+}
+.audio-dev-out-row .btn-compact {
+  height: 40px;
+  flex-shrink: 0;
+}
+.audio-dev-test-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin-top: var(--s-1);
+}
+.audio-dev-meter {
+  flex: 1;
+  min-width: 64px;
+  height: 8px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+  background: var(--surface-1);
+  overflow: hidden;
+}
+.audio-dev-meter-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--success);
+  transition: width 60ms linear;
+}
+.audio-dev-status {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.audio-dev-status[data-state="active"] { color: var(--success); }
+.audio-dev-status[data-state="error"] { color: var(--danger); }
+@media (max-width: 420px) {
+  .audio-dev-out-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

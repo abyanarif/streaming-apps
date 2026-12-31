@@ -78,6 +78,12 @@
         <div class="nav-card-desc" data-i18n="live_dash_desc">TikTok &amp; YouTube Live dalam satu panel: chat overlay, alert, dan command.</div>
         <div class="nav-card-action"><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#arrow-right"/></svg> OPEN</div>
       </a>
+      <a href="/avatar" class="nav-card" id="dash-avatar-card">
+        <svg class="icon nav-card-icon" aria-hidden="true"><use href="/icons/sprite.svg#smile"/></svg>
+        <div class="nav-card-title" data-i18n="nav_avatar_studio">Avatar Studio</div>
+        <div class="nav-card-desc" data-i18n="av_dash_desc">Avatar SVG atau PNGTuber yang bereaksi ke mic, donasi, dan gift.</div>
+        <div class="nav-card-action"><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#arrow-right"/></svg> OPEN</div>
+      </a>
     </div>
 
     <!-- Live Stream Quick Status -->
@@ -260,6 +266,13 @@
         </div>
         <div class="perf-row">
           <div>
+            <div class="perf-label" data-i18n="perf_avatar_label">Reactive Avatar Studio</div>
+            <div class="perf-hint" id="perf-avatar-hint" data-i18n="perf_avatar_hint">0MB saat mati; +~5MB via OBS WS atau +~15MB via mic lokal</div>
+          </div>
+          <label class="toggle"><input type="checkbox" id="perf-avatar"><span class="toggle-track"></span></label>
+        </div>
+        <div class="perf-row">
+          <div>
             <div class="perf-label" data-i18n="perf_unload_tray_label">Hemat RAM saat di System Tray</div>
             <div class="perf-hint" data-i18n="perf_unload_tray_hint">Tutup sementara UI saat di-minimize ke tray (~35–50MB hemat; shortcut &amp; monitor audio aktif tetap aman)</div>
           </div>
@@ -281,6 +294,39 @@
         </div>
       </div>
       <div class="text-xs text-muted mt-sm"><svg class="icon" style="width:12px;height:12px;vertical-align:-2px;" aria-hidden="true"><use href="/icons/sprite.svg#alert-triangle"/></svg> Perubahan berlaku setelah restart app.</div>
+    </div>
+
+    <!-- Audio Devices (Input & Output) -->
+    <div class="setting-section" id="audio-device-settings-section">
+      <div class="audio-dev-head">
+        <div class="setting-title" style="margin-bottom:0;"><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#volume-2"/></svg> <span data-i18n="audio_dev_title">Perangkat Audio (Input &amp; Output)</span></div>
+        <button type="button" class="btn btn-secondary btn-compact" id="audio-refresh-btn">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#refresh-cw"/></svg>
+          <span data-i18n="audio_dev_refresh_btn">Muat ulang</span>
+        </button>
+      </div>
+      <div class="setting-desc" data-i18n="audio_dev_desc">Pilih mikrofon default dan speaker/headset untuk monitor suara lokal di Soundboard serta preview alert.</div>
+      <div class="audio-dev-form">
+        <div class="input-group">
+          <label class="input-label" for="audio-input-select" data-i18n="audio_dev_input_label">Audio Input (Mikrofon)</label>
+          <select id="audio-input-select" class="input"></select>
+          <div class="audio-dev-test-row">
+            <button type="button" class="btn btn-secondary btn-compact" id="audio-mic-test-btn" data-i18n="audio_dev_mic_test_start">Tes mic</button>
+            <div class="audio-dev-meter" aria-hidden="true"><div class="audio-dev-meter-fill" id="audio-mic-meter-fill"></div></div>
+            <span class="audio-dev-status" id="audio-mic-status" data-state="idle" data-i18n="audio_dev_mic_idle">Belum diuji</span>
+          </div>
+        </div>
+        <div class="input-group">
+          <label class="input-label" for="audio-output-select" data-i18n="audio_dev_output_label">Audio Output (Speaker / Headset)</label>
+          <div class="audio-dev-out-row">
+            <select id="audio-output-select" class="input flex-1"></select>
+            <button type="button" class="btn btn-secondary btn-compact" id="audio-output-test-btn" data-i18n="audio_dev_output_test_btn">Tes suara</button>
+          </div>
+          <div class="input-hint hidden" id="audio-output-unsupported" data-i18n="audio_dev_output_unsupported">Pemilihan perangkat output tidak didukung di browser ini (otomatis pakai default sistem).</div>
+        </div>
+        <div class="input-hint hidden" id="audio-labels-hint" data-i18n="audio_dev_labels_hint">Nama perangkat masih tersembunyi. Klik Muat ulang untuk menampilkan nama lengkap perangkat.</div>
+        <div class="text-xs text-muted" data-i18n="audio_dev_note">Audio Output berlaku untuk monitor lokal Soundboard dan Alert. Audio OBS tetap diatur langsung di OBS Studio.</div>
+      </div>
     </div>
 
     <!-- OBS WebSocket (v5) -->
@@ -543,6 +589,7 @@
 
 <script src="/socket.io/socket.io.js"></script>
 <script src="/ksk-ui.js"></script>
+<script src="/js/audio-devices.js"></script>
 <script src="/js/pages/dashboard.js"></script>
 </body>
 </html>

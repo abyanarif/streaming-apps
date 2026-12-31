@@ -32,6 +32,7 @@ const KSK = (() => {
     alertTri:   '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>',
     heart:      '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"/></svg>',
     radio:      '<svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg>',
+    smile:      '<svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" x2="9.01" y1="9" y2="9"/><line x1="15" x2="15.01" y1="9" y2="9"/></svg>',
   };
 
   // ── State ─────────────────────────────────────────────────────────
@@ -66,7 +67,8 @@ const KSK = (() => {
     { key: 'customdeck', href: '/customdeck.html', i18n: 'nav_custom_deck', icon: I.pencil },
     { key: 'deck',       href: '/deck.html',       i18n: 'nav_deck_view',   icon: I.grid },
     { key: 'soundboard', href: '/soundboard.html', i18n: 'nav_soundboard',  icon: I.volume },
-    { key: 'tiktok',     href: '/live',            i18n: 'nav_tiktok_live', icon: I.radio },
+    { key: 'tiktok',     href: '/live',            i18n: 'nav_tiktok_live',   icon: I.radio },
+    { key: 'avatar',     href: '/avatar',          i18n: 'nav_avatar_studio', icon: I.smile },
   ];
 
   const OBS_ITEMS = [
@@ -74,6 +76,7 @@ const KSK = (() => {
     { path: 'obs-chat.html',  i18nName: 'shell_obs_chat',   i18nDesc: 'shell_obs_chat_desc',   icon: I.msgCircle },
     { path: 'obs-alerts.html',i18nName: 'shell_obs_alerts', i18nDesc: 'shell_obs_alerts_desc', icon: I.bell },
     { path: 'obs-likes',      i18nName: 'shell_obs_likes',  i18nDesc: 'shell_obs_likes_desc',  icon: I.heart },
+    { path: 'obs-avatar.html',i18nName: 'shell_obs_avatar', i18nDesc: 'shell_obs_avatar_desc', icon: I.smile },
   ];
 
   // ── i18n ──────────────────────────────────────────────────────────
@@ -276,9 +279,38 @@ const KSK = (() => {
     if (btn) btn.classList.remove('open');
   }
 
+  async function copyText(text) {
+    const str = String(text ?? '');
+    if (!str) return false;
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        await navigator.clipboard.writeText(str);
+        return true;
+      } catch {}
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = str;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      const ok = Boolean(document.execCommand && document.execCommand('copy'));
+      document.body.removeChild(ta);
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
   function copyObsUrl(path, btnEl) {
     const url = `${location.protocol}//${location.host}/${path}`;
-    navigator.clipboard.writeText(url).then(() => {
+    copyText(url).then((ok) => {
+      if (!ok) {
+        showToast('Gagal menyalin URL.');
+        return;
+      }
       if (btnEl) {
         btnEl.innerHTML = I.check;
         btnEl.classList.add('copied');
@@ -287,7 +319,8 @@ const KSK = (() => {
           btnEl.classList.remove('copied');
         }, 1500);
       }
-    }).catch(() => {});
+      showToast('URL disalin!');
+    });
   }
 
   // ── Sidebar Open/Close ────────────────────────────────────────────
@@ -787,18 +820,9 @@ const KSK = (() => {
       showToast(t('connect_lan_need_enable'));
       return;
     }
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(_shortPairUrl).then(() => showToast(t('connect_lan_copied'))).catch(() => {});
-    } else {
-      const ta = document.createElement('textarea');
-      ta.value = _shortPairUrl;
-      ta.style.cssText = 'position:fixed;opacity:0';
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
-      showToast(t('connect_lan_copied'));
-    }
+    copyText(_shortPairUrl).then((ok) => {
+      showToast(ok ? t('connect_lan_copied') : 'Gagal menyalin URL.');
+    });
   }
 
   function showConnectState(state) {
@@ -925,18 +949,9 @@ const KSK = (() => {
       showToast(t('connect_lan_need_enable'));
       return;
     }
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(_phoneUrl).then(() => showToast(t('connect_lan_copied'))).catch(() => {});
-    } else {
-      const ta = document.createElement('textarea');
-      ta.value = _phoneUrl;
-      ta.style.cssText = 'position:fixed;opacity:0';
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
-      showToast(t('connect_lan_copied'));
-    }
+    copyText(_phoneUrl).then((ok) => {
+      showToast(ok ? t('connect_lan_copied') : 'Gagal menyalin URL.');
+    });
   }
 
   function openConnect() {
@@ -1063,6 +1078,7 @@ const KSK = (() => {
     openConnect,
     closeConnect,
     refreshConnectModal,
-    isConnectOpen
+    isConnectOpen,
+    copyText
   };
 })();

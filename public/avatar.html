@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Avatar Studio · Stream Kit AIO</title>
+<link rel="icon" type="image/png" href="/icons/logo.png">
+<link rel="stylesheet" href="/css/tokens.css">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/components.css">
+<link rel="stylesheet" href="/css/shell.css">
+<link rel="stylesheet" href="/css/pages/avatar.css">
+</head>
+<body>
+<nav id="ksk-sidebar"></nav>
+<div id="ksk-mask"></div>
+<header id="ksk-topbar"></header>
+<main id="ksk-content">
+  <div class="av-page">
+    <section class="av-perf-banner hidden" id="av-perf-banner" role="status">
+      <div class="av-perf-banner-icon" aria-hidden="true">
+        <svg class="icon"><use href="/icons/sprite.svg#zap"/></svg>
+      </div>
+      <div class="av-perf-banner-body">
+        <div class="av-perf-banner-title" data-i18n="av_perf_banner_title">Avatar Studio sedang dimatikan</div>
+        <p class="av-perf-banner-desc" data-i18n="av_perf_banner_desc">Saat mati, fitur ini memakai 0 MB RAM. Kamu tetap bisa melihat draf pengaturan atau menyalakannya dalam 1 klik.</p>
+      </div>
+      <button type="button" class="btn btn-primary" id="av-enable-perf-btn">
+        <span class="btn-label" data-i18n="av_perf_banner_btn">Aktifkan Avatar Studio</span>
+      </button>
+    </section>
+
+    <div class="av-layout">
+      <aside class="av-preview-col">
+        <section class="av-card av-preview-card">
+          <div class="av-card-head">
+            <h2 class="av-card-title" data-i18n="av_preview_title">Pratinjau langsung</h2>
+            <div class="av-preview-head-actions">
+              <button type="button" class="btn btn-secondary btn-compact" id="av-btn-blink" data-i18n="av_preview_blink_btn">Kedip</button>
+              <button type="button" class="btn btn-ghost btn-compact" id="av-btn-reset" data-i18n="av_preview_reset_btn">Reset netral</button>
+            </div>
+          </div>
+
+          <div class="av-stage-box">
+            <div id="av-preview-stage" hidden></div>
+            <div class="av-preview-disabled" id="av-preview-disabled">
+              <svg class="icon av-preview-disabled-icon" aria-hidden="true"><use href="/icons/sprite.svg#smile"/></svg>
+              <p data-i18n="av_preview_disabled">Aktifkan Avatar Studio untuk menjalankan pratinjau langsung dan reaksi suara.</p>
+            </div>
+          </div>
+
+          <div class="av-meter-wrap" id="av-meter-wrap">
+            <div class="av-meter-head">
+              <span class="av-meter-label" data-i18n="av_meter_label">Level suara</span>
+              <span class="av-meter-readout">
+                <span class="av-meter-state" id="av-meter-state" data-state="idle" data-i18n="av_meter_idle">Diam</span>
+                <span class="av-meter-db" id="av-meter-db">-60.0 dB</span>
+              </span>
+            </div>
+            <div class="av-meter-track" role="progressbar" aria-label="Voice level meter" aria-valuemin="-60" aria-valuemax="0" aria-valuenow="-60" id="av-meter-track">
+              <div class="av-meter-fill" id="av-meter-fill"></div>
+              <div class="av-meter-marker av-marker-talk" id="av-marker-talk" title="Talk threshold"></div>
+              <div class="av-meter-marker av-marker-shout" id="av-marker-shout" title="Shout threshold"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="av-card">
+          <div class="av-card-head">
+            <h2 class="av-card-title" data-i18n="av_quick_expr_title">Ekspresi cepat</h2>
+          </div>
+          <div class="av-quick-grid" id="av-quick-exprs"></div>
+        </section>
+
+        <section class="av-card">
+          <label class="input-label av-obs-url-label" for="av-obs-url" data-i18n="av_obs_url_label">URL OBS Browser Source (512×512)</label>
+          <div class="av-obs-url-row">
+            <input type="text" id="av-obs-url" class="input font-mono flex-1" readonly value="">
+            <button type="button" class="btn btn-secondary btn-compact" id="av-copy-obs-btn">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#copy"/></svg>
+              <span id="av-copy-obs-label" data-i18n="av_copy_obs_btn">Salin URL</span>
+            </button>
+          </div>
+          <div class="av-obs-dims">
+            <div class="av-obs-dim-field">
+              <label class="input-label" for="av-obs-width" data-i18n="av_obs_width_label">Width (px)</label>
+              <div class="av-obs-dim-row">
+                <input type="text" id="av-obs-width" class="input font-mono flex-1" readonly value="512">
+                <button type="button" class="btn btn-secondary btn-compact" id="av-copy-obs-w" aria-label="Salin Width">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#copy"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="av-obs-dim-field">
+              <label class="input-label" for="av-obs-height" data-i18n="av_obs_height_label">Height (px)</label>
+              <div class="av-obs-dim-row">
+                <input type="text" id="av-obs-height" class="input font-mono flex-1" readonly value="512">
+                <button type="button" class="btn btn-secondary btn-compact" id="av-copy-obs-h" aria-label="Salin Height">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#copy"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+          <p class="av-obs-dim-hint" data-i18n="av_obs_dim_hint">Masukkan Width dan Height yang sama (rasio 1:1, rekomendasi 512×512) di properti OBS Browser Source agar avatar tidak terpotong atau gepeng.</p>
+        </section>
+      </aside>
+
+      <section class="av-config-col">
+        <div class="av-tabs" role="tablist" aria-label="Pengaturan Avatar Studio">
+          <button type="button" class="av-tab is-active" role="tab" id="av-tab-template" aria-selected="true" aria-controls="av-panel-template" data-tab="template">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#palette"/></svg>
+            <span data-i18n="av_tab_template">Template &amp; Warna</span>
+          </button>
+          <button type="button" class="av-tab" role="tab" id="av-tab-voice" aria-selected="false" aria-controls="av-panel-voice" data-tab="voice">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#mic"/></svg>
+            <span data-i18n="av_tab_voice">Suara &amp; Animasi</span>
+          </button>
+          <button type="button" class="av-tab" role="tab" id="av-tab-custom" aria-selected="false" aria-controls="av-panel-custom" data-tab="custom">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#sparkles"/></svg>
+            <span data-i18n="av_tab_custom">Ekspresi Kustom</span>
+          </button>
+          <button type="button" class="av-tab" role="tab" id="av-tab-reactions" aria-selected="false" aria-controls="av-panel-reactions" data-tab="reactions">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#coins"/></svg>
+            <span data-i18n="av_tab_reactions">Reaksi Donasi</span>
+          </button>
+        </div>
+
+        <div class="av-panel" role="tabpanel" id="av-panel-template" aria-labelledby="av-tab-template">
+          <div class="av-card">
+            <div class="av-card-head">
+              <h2 class="av-card-title" data-i18n="av_tpl_pick_title">Pilih template avatar</h2>
+              <div class="av-card-head-actions">
+                <button type="button" class="btn btn-secondary btn-compact" id="av-open-prompt-btn">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#sparkles"/></svg>
+                  <span data-i18n="av_prompt_open_btn">Buat pakai AI</span>
+                </button>
+                <button type="button" class="btn btn-secondary btn-compact" id="av-import-svg-btn">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#upload"/></svg>
+                  <span data-i18n="av_tpl_import_btn">Import SVG</span>
+                </button>
+                <input type="file" id="av-import-svg-file" class="av-slot-file-inp" accept=".svg,image/svg+xml">
+              </div>
+            </div>
+            <div class="av-template-grid" id="av-template-grid"></div>
+          </div>
+
+          <div class="av-card">
+            <div class="av-card-head">
+              <h2 class="av-card-title" data-i18n="av_colors_title">Kustomisasi warna</h2>
+              <button type="button" class="btn btn-ghost btn-compact" id="av-reset-colors-btn" data-i18n="av_color_reset_btn">Reset warna</button>
+            </div>
+            <div class="av-color-grid">
+              <label class="av-color-item" for="av-color-skin">
+                <input type="color" id="av-color-skin" class="av-color-inp" data-color-key="skin" value="#ffd6bd">
+                <span data-i18n="av_color_skin">Kulit</span>
+              </label>
+              <label class="av-color-item" for="av-color-hair">
+                <input type="color" id="av-color-hair" class="av-color-inp" data-color-key="hair" value="#5b4b8a">
+                <span data-i18n="av_color_hair">Rambut</span>
+              </label>
+              <label class="av-color-item" for="av-color-outfit">
+                <input type="color" id="av-color-outfit" class="av-color-inp" data-color-key="outfit" value="#2f9e95">
+                <span data-i18n="av_color_outfit">Baju</span>
+              </label>
+              <label class="av-color-item" for="av-color-accent">
+                <input type="color" id="av-color-accent" class="av-color-inp" data-color-key="accent" value="#ffc43d">
+                <span data-i18n="av_color_accent">Aksen</span>
+              </label>
+              <label class="av-color-item" for="av-color-eye">
+                <input type="color" id="av-color-eye" class="av-color-inp" data-color-key="eye" value="#3b6fd8">
+                <span data-i18n="av_color_eye">Mata</span>
+              </label>
+              <label class="av-color-item" for="av-color-outline" id="av-color-outline-wrap">
+                <input type="color" id="av-color-outline" class="av-color-inp" data-color-key="outline" value="#241c38">
+                <span data-i18n="av_color_outline">Garis tepi</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="av-card">
+            <h2 class="av-card-title" data-i18n="av_canvas_title">Kanvas &amp; tampilan</h2>
+            <div class="av-form-grid-2">
+              <div class="input-group">
+                <label class="input-label" for="av-base-expr" data-i18n="av_base_expr_label">Ekspresi dasar</label>
+                <select id="av-base-expr" class="input"></select>
+              </div>
+              <div class="input-group">
+                <label class="input-label" for="av-canvas-size">OBS Size (px)</label>
+                <select id="av-canvas-size" class="input">
+                  <option value="256">256 × 256</option>
+                  <option value="512" selected data-i18n="av_obs_size_rec">512 × 512 (Rekomendasi)</option>
+                  <option value="768">768 × 768</option>
+                  <option value="1024">1024 × 1024</option>
+                </select>
+              </div>
+            </div>
+            <div class="av-toggle-row">
+              <span data-i18n="av_canvas_mirror">Cermin horizontal (mirror)</span>
+              <label class="toggle"><input type="checkbox" id="av-mirror"><span class="toggle-track"></span></label>
+            </div>
+          </div>
+
+          <div class="av-save-row">
+            <button type="button" class="btn btn-primary" id="av-save-template">
+              <span class="btn-label" data-i18n="av_save_btn">Simpan pengaturan</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="av-panel" role="tabpanel" id="av-panel-voice" aria-labelledby="av-tab-voice" hidden>
+          <div class="av-card">
+            <h2 class="av-card-title" data-i18n="av_voice_source_title">Sumber deteksi suara</h2>
+            <div class="av-source-grid" role="radiogroup" aria-label="Voice source">
+              <button type="button" class="av-source-pill is-active" data-voice-src="obs-ws" role="radio" aria-checked="true">
+                <span class="av-source-title" data-i18n="av_voice_obs_label">OBS WebSocket</span>
+                <span class="av-source-desc" data-i18n="av_voice_obs_desc">Hemat CPU, tanpa buka mic ganda (+~5 MB)</span>
+              </button>
+              <button type="button" class="av-source-pill" data-voice-src="local-mic" role="radio" aria-checked="false">
+                <span class="av-source-title" data-i18n="av_voice_mic_label">Mikrofon Lokal</span>
+                <span class="av-source-desc" data-i18n="av_voice_mic_desc">Cocok jika kamu tidak memakai OBS WS (+~15 MB)</span>
+              </button>
+            </div>
+
+            <div id="av-obs-voice-box" class="av-voice-subbox">
+              <div class="input-group">
+                <label class="input-label" for="av-obs-input" data-i18n="av_voice_obs_input">Input audio OBS</label>
+                <select id="av-obs-input" class="input"></select>
+              </div>
+              <div class="av-notice hidden" id="av-obs-offline-note" role="status">
+                <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#info"/></svg>
+                <span data-i18n="av_voice_obs_offline_note">OBS WebSocket belum tersambung. Aktifkan dan sambungkan di Settings supaya meteran suara berjalan.</span>
+              </div>
+            </div>
+
+            <div id="av-mic-voice-box" class="av-voice-subbox hidden">
+              <div class="input-group">
+                <label class="input-label" for="av-mic-device" data-i18n="av_voice_mic_device">Perangkat mikrofon</label>
+                <div class="av-obs-url-row">
+                  <select id="av-mic-device" class="input flex-1"></select>
+                  <button type="button" class="btn btn-secondary btn-compact" id="av-mic-refresh-btn" aria-label="Muat ulang daftar mikrofon">
+                    <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#refresh-cw"/></svg>
+                    <span data-i18n="audio_dev_refresh_btn">Muat ulang</span>
+                  </button>
+                </div>
+              </div>
+              <div class="av-mic-actions">
+                <button type="button" class="btn btn-secondary btn-compact" id="av-mic-toggle-btn" data-i18n="av_voice_mic_start">Mulai dengarkan mic</button>
+                <span class="av-mic-status" id="av-mic-status" data-state="stopped" data-i18n="av_voice_mic_stopped">Mic tidak aktif</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="av-card">
+            <h2 class="av-card-title" data-i18n="av_meter_label">Level suara</h2>
+            <div class="av-slider-list">
+              <div class="av-slider-item">
+                <div class="av-slider-head">
+                  <label for="av-talk-db" data-i18n="av_voice_talk_db">Ambang bicara (dB)</label>
+                  <span class="av-slider-val" id="av-talk-db-val">-42 dB</span>
+                </div>
+                <input type="range" id="av-talk-db" class="av-range" min="-60" max="-5" step="1" value="-42">
+              </div>
+              <div class="av-slider-item">
+                <div class="av-slider-head">
+                  <label for="av-shout-db" data-i18n="av_voice_shout_db">Ambang teriak (dB)</label>
+                  <span class="av-slider-val" id="av-shout-db-val">-18 dB</span>
+                </div>
+                <input type="range" id="av-shout-db" class="av-range" min="-40" max="0" step="1" value="-18">
+              </div>
+              <div class="av-slider-item">
+                <div class="av-slider-head">
+                  <label for="av-hold-ms" data-i18n="av_voice_hold_ms">Tahan mulut (ms)</label>
+                  <span class="av-slider-val" id="av-hold-ms-val">180 ms</span>
+                </div>
+                <input type="range" id="av-hold-ms" class="av-range" min="50" max="1000" step="10" value="180">
+              </div>
+              <div class="av-slider-item">
+                <div class="av-slider-head">
+                  <label for="av-hyst-db" data-i18n="av_voice_hyst_db">Histeresis (dB)</label>
+                  <span class="av-slider-val" id="av-hyst-db-val">3 dB</span>
+                </div>
+                <input type="range" id="av-hyst-db" class="av-range" min="1" max="8" step="0.5" value="3">
+              </div>
+            </div>
+          </div>
+
+          <div class="av-card">
+            <h2 class="av-card-title" data-i18n="av_blink_title">Kedipan mata otomatis</h2>
+            <div class="av-toggle-row">
+              <span data-i18n="av_blink_auto">Aktifkan auto-blink</span>
+              <label class="toggle"><input type="checkbox" id="av-auto-blink" checked><span class="toggle-track"></span></label>
+            </div>
+            <div class="av-form-grid-3">
+              <div class="input-group">
+                <label class="input-label" for="av-blink-min" data-i18n="av_blink_min_ms">Jeda minimum (ms)</label>
+                <input type="number" id="av-blink-min" class="input font-mono" min="1000" max="15000" step="100" value="2600">
+              </div>
+              <div class="input-group">
+                <label class="input-label" for="av-blink-max" data-i18n="av_blink_max_ms">Jeda maksimum (ms)</label>
+                <input type="number" id="av-blink-max" class="input font-mono" min="1000" max="15000" step="100" value="5800">
+              </div>
+              <div class="input-group">
+                <label class="input-label" for="av-blink-dur" data-i18n="av_blink_dur_ms">Durasi kedip (ms)</label>
+                <input type="number" id="av-blink-dur" class="input font-mono" min="70" max="300" step="10" value="130">
+              </div>
+            </div>
+          </div>
+
+          <div class="av-card">
+            <h2 class="av-card-title" data-i18n="av_physics_title">Fisika &amp; gerak ringan</h2>
+            <div class="av-toggle-row">
+              <span data-i18n="av_physics_breathing">Napas halus saat diam</span>
+              <label class="toggle"><input type="checkbox" id="av-phys-breathing" checked><span class="toggle-track"></span></label>
+            </div>
+            <div class="av-toggle-row">
+              <span data-i18n="av_physics_bounce">Pantulan saat bicara</span>
+              <label class="toggle"><input type="checkbox" id="av-phys-bounce" checked><span class="toggle-track"></span></label>
+            </div>
+            <div class="av-toggle-row">
+              <span data-i18n="av_physics_shake">Getaran saat teriak</span>
+              <label class="toggle"><input type="checkbox" id="av-phys-shake" checked><span class="toggle-track"></span></label>
+            </div>
+            <div class="av-slider-item">
+              <div class="av-slider-head">
+                <label for="av-phys-intensity" data-i18n="av_physics_intensity">Intensitas gerak</label>
+                <span class="av-slider-val" id="av-phys-intensity-val">1.0×</span>
+              </div>
+              <input type="range" id="av-phys-intensity" class="av-range" min="0.2" max="2" step="0.1" value="1">
+            </div>
+          </div>
+
+          <div class="av-save-row">
+            <button type="button" class="btn btn-primary" id="av-save-voice">
+              <span class="btn-label" data-i18n="av_save_btn">Simpan pengaturan</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="av-panel" role="tabpanel" id="av-panel-custom" aria-labelledby="av-tab-custom" hidden>
+          <div class="av-card">
+            <div class="av-card-head">
+              <div>
+                <h2 class="av-card-title" data-i18n="av_custom_title">Ekspresi kustom kamu</h2>
+                <p class="av-card-desc" data-i18n="av_custom_desc">Unggah hingga 4 gambar PNG, WebP, atau GIF (maks 2 MB per file). Jika hanya upload slot Diam, gambar itu otomatis dipakai ulang dengan animasi pantulan.</p>
+              </div>
+              <div class="av-card-head-actions">
+                <button type="button" class="btn btn-secondary btn-compact" id="av-open-prompt-png-btn">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#sparkles"/></svg>
+                  <span data-i18n="av_prompt_open_btn">Buat pakai AI</span>
+                </button>
+                <button type="button" class="btn btn-primary btn-compact" id="av-add-custom-btn">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#plus"/></svg>
+                  <span data-i18n="av_custom_add_btn">Tambah ekspresi</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="av-notice hidden" id="av-custom-need-enable" role="status">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#info"/></svg>
+              <span data-i18n="av_custom_need_enable">Aktifkan Avatar Studio terlebih dahulu untuk membuat ekspresi kustom atau mengunggah gambar.</span>
+            </div>
+
+            <div class="av-custom-list" id="av-custom-list"></div>
+          </div>
+
+          <div class="av-card hidden" id="av-custom-editor">
+            <div class="av-card-head">
+              <h2 class="av-card-title" id="av-custom-editor-title" data-i18n="av_custom_add_btn">Tambah ekspresi</h2>
+              <button type="button" class="btn btn-ghost btn-compact" id="av-custom-cancel-btn" aria-label="Tutup">
+                <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#x"/></svg>
+              </button>
+            </div>
+            <form id="av-custom-form" class="av-custom-form" novalidate>
+              <div class="av-form-grid-2">
+                <div class="input-group">
+                  <label class="input-label" for="av-custom-label" data-i18n="av_custom_label">Nama ekspresi</label>
+                  <input type="text" id="av-custom-label" class="input" maxlength="40" placeholder="Mis. Mode Ngeselin">
+                </div>
+                <div class="input-group">
+                  <label class="input-label" for="av-custom-mode" data-i18n="av_custom_mode">Mode tombol</label>
+                  <select id="av-custom-mode" class="input">
+                    <option value="toggle" data-i18n="av_custom_mode_toggle">Toggle (menempel)</option>
+                    <option value="timed" data-i18n="av_custom_mode_timed">Timed (kembali otomatis)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="av-form-grid-3">
+                <div class="input-group" id="av-custom-dur-wrap">
+                  <label class="input-label" for="av-custom-dur" data-i18n="av_custom_duration_ms">Durasi tampil (ms)</label>
+                  <input type="number" id="av-custom-dur" class="input font-mono" min="500" max="60000" step="100" value="3500">
+                </div>
+                <div class="input-group">
+                  <label class="input-label" for="av-custom-icon" data-i18n="av_custom_icon">Ikon</label>
+                  <select id="av-custom-icon" class="input">
+                    <option value="sparkles">sparkles</option>
+                    <option value="flame">flame</option>
+                    <option value="heart">heart</option>
+                    <option value="star">star</option>
+                    <option value="laugh">laugh</option>
+                    <option value="smile">smile</option>
+                    <option value="frown">frown</option>
+                    <option value="zap">zap</option>
+                    <option value="coins">coins</option>
+                    <option value="gift">gift</option>
+                    <option value="moon">moon</option>
+                  </select>
+                </div>
+                <div class="input-group">
+                  <label class="input-label" for="av-custom-color" data-i18n="av_custom_color">Warna aksen</label>
+                  <select id="av-custom-color" class="input">
+                    <option value="primary">primary</option>
+                    <option value="accent">accent</option>
+                    <option value="success">success</option>
+                    <option value="warning">warning</option>
+                    <option value="danger">danger</option>
+                    <option value="live">live</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="av-custom-actions">
+                <button type="submit" class="btn btn-primary btn-compact" id="av-custom-save-btn">
+                  <span class="btn-label" data-i18n="av_custom_save_btn">Simpan ekspresi</span>
+                </button>
+                <button type="button" class="btn btn-danger btn-compact hidden" id="av-custom-delete-btn" data-i18n="av_custom_delete_btn">Hapus ekspresi</button>
+              </div>
+            </form>
+
+            <div class="av-slots-section hidden" id="av-slots-section">
+              <div class="av-slots-head">
+                <span class="av-slots-hint" data-i18n="av_custom_limit_hint">Format PNG, WebP, atau GIF (maks 2 MB). SVG tidak diizinkan.</span>
+                <span class="av-fallback-badge hidden" id="av-fallback-badge" data-i18n="av_custom_fallback_note">Fallback 1 gambar aktif</span>
+              </div>
+              <div class="av-slots-grid" id="av-slots-grid"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="av-panel" role="tabpanel" id="av-panel-reactions" aria-labelledby="av-tab-reactions" hidden>
+          <div class="av-card">
+            <div class="av-card-head">
+              <div>
+                <h2 class="av-card-title" data-i18n="av_react_title">Reaksi donasi &amp; gift</h2>
+                <p class="av-card-desc" data-i18n="av_react_hint">Saat beberapa aturan cocok, hanya aturan dengan nominal minimal tertinggi yang tidak sedang cooldown yang dijalankan.</p>
+              </div>
+              <button type="button" class="btn btn-secondary btn-compact" id="av-add-rule-btn">
+                <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#plus"/></svg>
+                <span data-i18n="av_react_add_btn">Tambah aturan</span>
+              </button>
+            </div>
+            <div class="av-toggle-row">
+              <span data-i18n="av_react_enable">Aktifkan reaksi otomatis</span>
+              <label class="toggle"><input type="checkbox" id="av-reactions-enabled" checked><span class="toggle-track"></span></label>
+            </div>
+            <div class="av-rules-list" id="av-rules-list"></div>
+          </div>
+
+          <div class="av-save-row">
+            <button type="button" class="btn btn-primary" id="av-save-reactions">
+              <span class="btn-label" data-i18n="av_save_btn">Simpan pengaturan</span>
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<dialog class="modal av-prompt-modal" id="av-prompt-modal" aria-labelledby="av-prompt-title">
+  <div class="modal-header">
+    <h2 id="av-prompt-title" data-i18n="av_prompt_modal_title">Generator Prompt Karakter AI</h2>
+    <button type="button" class="modal-close" id="av-prompt-close-btn" aria-label="Tutup">
+      <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#x"/></svg>
+    </button>
+  </div>
+  <div class="modal-body av-prompt-body">
+    <p class="av-card-desc" data-i18n="av_prompt_modal_desc">Isi detail seperlunya lalu salin prompt ke AI langganan kamu (ChatGPT, Gemini, Claude, atau Midjourney). Tanpa API key dan 0 MB beban RAM.</p>
+
+    <div class="av-prompt-mode-grid" role="radiogroup" aria-label="Mode prompt avatar">
+      <button type="button" class="av-prompt-mode-btn is-active" data-prompt-mode="png-1" role="radio" aria-checked="true">
+        <span class="av-source-title" data-i18n="av_prompt_mode_png1_title">PNGTuber (1 Gambar)</span>
+        <span class="av-source-desc" data-i18n="av_prompt_mode_png1_desc">Paling cepat. 1 gambar diam + animasi pantul.</span>
+      </button>
+      <button type="button" class="av-prompt-mode-btn" data-prompt-mode="png-4" role="radio" aria-checked="false">
+        <span class="av-source-title" data-i18n="av_prompt_mode_png4_title">PNGTuber (4 State)</span>
+        <span class="av-source-desc" data-i18n="av_prompt_mode_png4_desc">Diam, bicara, kedip, dan teriak konsisten.</span>
+      </button>
+      <button type="button" class="av-prompt-mode-btn" data-prompt-mode="svg" role="radio" aria-checked="false">
+        <span class="av-source-title" data-i18n="av_prompt_mode_svg_title">SVG Berlapis</span>
+        <span class="av-source-desc" data-i18n="av_prompt_mode_svg_desc">7 layer + 8 ekspresi, siap Import SVG.</span>
+      </button>
+    </div>
+
+    <div class="av-form-grid-2">
+      <div class="input-group">
+        <label class="input-label" for="av-prompt-char" data-i18n="av_prompt_char_label">Karakter / tema</label>
+        <input type="text" id="av-prompt-char" class="input" maxlength="120" data-i18n-ph="av_prompt_char_ph" placeholder="Mis. Kucing oren pakai hoodie gaming">
+      </div>
+      <div class="input-group">
+        <label class="input-label" for="av-prompt-style" data-i18n="av_prompt_style_label">Gaya visual</label>
+        <input type="text" id="av-prompt-style" class="input" maxlength="100" data-i18n-ph="av_prompt_style_ph" placeholder="Mis. Semi-chibi anime flat-shaded">
+      </div>
+      <div class="input-group">
+        <label class="input-label" for="av-prompt-details" data-i18n="av_prompt_details_label">Warna &amp; aksesori</label>
+        <input type="text" id="av-prompt-details" class="input" maxlength="140" data-i18n-ph="av_prompt_details_ph" placeholder="Mis. Hoodie teal, headset kucing, kacamata">
+      </div>
+      <div class="input-group" id="av-prompt-bg-wrap">
+        <label class="input-label" for="av-prompt-bg" data-i18n="av_prompt_bg_label">Latar belakang gambar</label>
+        <select id="av-prompt-bg" class="input">
+          <option value="transparent" data-i18n="av_prompt_bg_transparent">Transparan (PNG RGBA)</option>
+          <option value="chroma-green" data-i18n="av_prompt_bg_green">Hijau polos (mudah dihapus)</option>
+          <option value="chroma-magenta" data-i18n="av_prompt_bg_magenta">Magenta polos (mudah dihapus)</option>
+        </select>
+      </div>
+      <div class="input-group hidden" id="av-prompt-name-wrap">
+        <label class="input-label" for="av-prompt-name" data-i18n="av_prompt_name_label">Nama template SVG</label>
+        <input type="text" id="av-prompt-name" class="input" maxlength="40" data-i18n-ph="av_prompt_name_ph" placeholder="Mis. Oyen Hoodie">
+      </div>
+    </div>
+
+    <div class="input-group av-prompt-lang-row">
+      <label class="input-label" for="av-prompt-lang" data-i18n="av_prompt_lang_label">Bahasa prompt</label>
+      <select id="av-prompt-lang" class="input av-prompt-lang-select">
+        <option value="id">Bahasa Indonesia</option>
+        <option value="en">English</option>
+      </select>
+    </div>
+
+    <div class="input-group">
+      <label class="input-label" for="av-prompt-output" data-i18n="av_prompt_output_label">Pratinjau prompt siap salin</label>
+      <textarea id="av-prompt-output" class="input font-mono av-prompt-textarea" rows="10" readonly></textarea>
+    </div>
+
+    <div class="av-prompt-next-hint">
+      <span id="av-prompt-next-text" data-i18n="av_prompt_next_png">Setelah gambar jadi, unggah file PNG/WebP/GIF di tab Ekspresi Kustom.</span>
+      <button type="button" class="btn btn-secondary btn-compact" id="av-prompt-goto-btn" data-i18n="av_prompt_goto_custom">Buka Ekspresi Kustom</button>
+    </div>
+  </div>
+  <div class="modal-footer">
+    <button type="button" class="btn btn-ghost" id="av-prompt-reset-btn" data-i18n="av_prompt_reset_btn">Kosongkan</button>
+    <button type="button" class="btn btn-secondary" id="av-prompt-cancel-btn" data-i18n="av_prompt_close_btn">Tutup</button>
+    <button type="button" class="btn btn-primary" id="av-prompt-copy-btn">
+      <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#copy"/></svg>
+      <span id="av-prompt-copy-label" data-i18n="av_prompt_copy_btn">Salin Prompt</span>
+    </button>
+  </div>
+</dialog>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/ksk-ui.js"></script>
+<script src="/js/audio-devices.js"></script>
+<script src="/js/avatar-renderer.js"></script>
+<script src="/js/pages/avatar.js"></script>
+</body>
+</html>

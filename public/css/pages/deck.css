@@ -476,7 +476,8 @@ body.lan-mode #edit-mode-btn,
 body.lan-mode #sc-mode-btn,
 body.lan-mode #settings-btn,
 body.lan-mode #dk-obs-pill,
-body.lan-mode #add-obs-card-btn { display: none !important; }
+body.lan-mode #add-obs-card-btn,
+body.lan-mode #add-av-card-btn { display: none !important; }
 
 /* ── OBS STATUS PILL (TOOLBAR) ──────────────────────────── */
 .dk-obs-pill {
@@ -1066,6 +1067,77 @@ body.focus-deck-mode .dk-bottom-tabs::-webkit-scrollbar { display: none; }
     transition: none !important;
   }
 }
+
+/* ── AVATAR DECK CARDS & VIRTUAL TAB (tokens only) ──────── */
+#av-card-modal { width: min(440px, calc(100vw - var(--s-6))); }
+.dk-av-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--s-3) var(--s-2);
+  gap: var(--s-2);
+  text-align: center;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.dk-av-card:hover { border-color: var(--line-control); }
+.dk-av-card.av-offline {
+  opacity: .55;
+  border-style: dashed;
+  border-color: var(--line-control);
+}
+.dk-av-card.dk-av-c-primary .dk-obs-card-icon { color: var(--primary); }
+.dk-av-card.dk-av-c-accent .dk-obs-card-icon { color: var(--accent-text); }
+.dk-av-card.dk-av-c-success .dk-obs-card-icon { color: var(--success); }
+.dk-av-card.dk-av-c-warning .dk-obs-card-icon { color: var(--warning); }
+.dk-av-card.dk-av-c-danger .dk-obs-card-icon { color: var(--danger); }
+.dk-av-card.dk-av-c-live .dk-obs-card-icon { color: var(--live); }
+.dk-av-card.av-expr-active,
+.dk-av-tile.av-expr-active {
+  border: 2px solid var(--primary);
+  background: color-mix(in srgb, var(--primary) 16%, var(--surface-2));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 30%, transparent);
+}
+.dk-av-card.av-expr-active .dk-obs-tally-badge,
+.dk-av-tile.av-expr-active .dk-obs-tally-badge {
+  display: inline-flex;
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.dk-av-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-2);
+  min-height: 60px;
+  aspect-ratio: 1;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: var(--font);
+  cursor: pointer;
+  touch-action: manipulation;
+  text-align: center;
+  transition: transform 120ms var(--ease), border-color 120ms var(--ease), background-color 120ms var(--ease);
+}
+.dk-av-tile:active { transform: scale(.96); }
+.dk-av-tile-reset {
+  border-style: dashed;
+  border-color: var(--line-control);
+}
+.dk-av-tile-thumb {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-sm);
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.edit-mode .dk-av-card .dk-obs-edit-btn { display: flex; }
 
 /* ── MOBILE ─────────────────────────────────────────────── */
 @media (max-width: 640px) {

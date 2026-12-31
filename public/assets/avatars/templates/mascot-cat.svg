@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="av" viewBox="0 0 512 512" width="512" height="512" data-voice="idle" data-blink="0" data-expr="neutral">
+<style>
+.av{display:block;width:100%;height:100%;overflow:visible;background:transparent}
+.av .sk{fill:var(--av-skin,#fff4e6)}.av .hr{fill:var(--av-hair,#f59e0b)}.av .of{fill:var(--av-outfit,#6366f1)}
+.av .ac{fill:var(--av-accent,#38bdf8)}.av .ey{fill:var(--av-eye,#1e293b)}.av .dark{fill:var(--av-outline,#241c38)}.av .mo{fill:#7a2942}
+.av .ln,.av .line{stroke:var(--av-outline,#241c38);stroke-width:6;stroke-linejoin:round;stroke-linecap:round}.av .line{fill:none}
+.av .ac-s{stroke:var(--av-accent,#38bdf8)}.av .ear-in{fill:#ffb4c8}
+.av [class^="eyes-"],.av [class^="mouth-"],.av .fx{display:none}
+.av[data-expr="neutral"][data-blink="0"] .eyes-open,
+.av[data-expr="neutral"][data-blink="1"] .eyes-blink,
+.av[data-expr="neutral"][data-voice="idle"] .mouth-idle,
+.av[data-expr="neutral"][data-voice="talk"] .mouth-talk,
+.av[data-expr="neutral"][data-voice="shout"] .mouth-shout,
+.av[data-expr="happy"] .eyes-happy,
+.av[data-expr="happy"][data-voice="idle"] .mouth-happy-idle,
+.av[data-expr="happy"][data-voice="talk"] .mouth-happy-talk,
+.av[data-expr="happy"][data-voice="shout"] .mouth-shout,
+.av[data-expr="angry"][data-blink="0"] .eyes-angry,
+.av[data-expr="angry"][data-blink="1"] .eyes-blink,
+.av[data-expr="angry"][data-voice="idle"] .mouth-angry-idle,
+.av[data-expr="angry"][data-voice="talk"] .mouth-angry-talk,
+.av[data-expr="angry"][data-voice="shout"] .mouth-shout,
+.av[data-expr="angry"] .fx-angry,
+.av[data-expr="shock"][data-blink="0"] .eyes-shock,
+.av[data-expr="shock"][data-blink="1"] .eyes-blink,
+.av[data-expr="shock"][data-voice="idle"] .mouth-shock,
+.av[data-expr="shock"][data-voice="talk"] .mouth-talk,
+.av[data-expr="shock"][data-voice="shout"] .mouth-shout,
+.av[data-expr="shock"] .fx-shock,
+.av[data-expr="sad"][data-blink="0"] .eyes-sad,
+.av[data-expr="sad"][data-blink="1"] .eyes-blink,
+.av[data-expr="sad"][data-voice="idle"] .mouth-sad,
+.av[data-expr="sad"][data-voice="talk"] .mouth-talk,
+.av[data-expr="sad"][data-voice="shout"] .mouth-shout,
+.av[data-expr="sad"] .fx-sad,
+.av[data-expr="rich"][data-blink="0"] .eyes-rich,
+.av[data-expr="rich"][data-blink="1"] .eyes-blink,
+.av[data-expr="rich"][data-voice="idle"] .mouth-idle,
+.av[data-expr="rich"][data-voice="talk"] .mouth-talk,
+.av[data-expr="rich"][data-voice="shout"] .mouth-shout,
+.av[data-expr="rich"] .fx-rich,
+.av[data-expr="hype"][data-blink="0"] .eyes-open,
+.av[data-expr="hype"][data-blink="1"] .eyes-blink,
+.av[data-expr="hype"][data-voice="idle"] .mouth-idle,
+.av[data-expr="hype"][data-voice="talk"] .mouth-talk,
+.av[data-expr="hype"][data-voice="shout"] .mouth-shout,
+.av[data-expr="hype"] .fx-hype,
+.av[data-expr="sleepy"] .eyes-sleepy,
+.av[data-expr="sleepy"][data-voice="idle"] .mouth-sleepy,
+.av[data-expr="sleepy"][data-voice="talk"] .mouth-talk,
+.av[data-expr="sleepy"][data-voice="shout"] .mouth-shout,
+.av[data-expr="sleepy"] .fx-sleepy{display:inline}
+.av .rig{transform-origin:256px 500px;transform-box:view-box}
+.av[data-voice="idle"] .rig{animation:cat-breathe 3.6s ease-in-out infinite}
+.av[data-voice="talk"] .rig{animation:cat-talk .26s ease-in-out infinite}
+.av[data-voice="shout"] .rig{animation:cat-shout .15s linear infinite}
+.av[data-no-breathe="1"][data-voice="idle"] .rig,
+.av[data-no-bounce="1"][data-voice="talk"] .rig,
+.av[data-no-shake="1"][data-voice="shout"] .rig{animation:none}
+.av .fx{transform-box:fill-box;transform-origin:center;animation:cat-pop .4s cubic-bezier(.2,1.6,.4,1) both}
+.av .float{animation:cat-float 2.4s ease-in-out infinite}.av .f2{animation-delay:-.9s}
+@keyframes cat-breathe{50%{transform:translateY(-5px) scale(1.01)}}
+@keyframes cat-talk{50%{transform:translateY(-8px) scale(.98,1.03)}}
+@keyframes cat-shout{0%,100%{transform:translateX(-4px) scale(1.05)}50%{transform:translateX(4px) scale(1.05)}}
+@keyframes cat-pop{from{opacity:0;transform:scale(.3)}to{opacity:1;transform:scale(1)}}
+@keyframes cat-float{50%{transform:translateY(-14px)}}
+@media (prefers-reduced-motion:reduce){.av .rig,.av .fx,.av .float{animation:none!important}}
+</style>
+<g id="layer-bg-fx">
+ <g class="fx fx-hype"><path class="ac ln" d="M74 430C30 330 65 240 128 190C118 245 148 265 156 268C135 160 196 80 256 32C306 90 365 160 356 260C380 245 400 220 404 192C462 260 478 360 438 430Z"/></g>
+ <g class="fx fx-shock"><path class="line ac-s" d="M68 135L112 162M48 232H96M444 135L400 162M464 232H416"/></g>
+ <g class="fx fx-sad"><path class="ln" fill="#69708f" d="M150 96C106 96 106 46 152 46C162 12 222 10 242 40C272 10 332 18 336 52C370 36 418 58 400 88C392 102 368 96 346 96Z"/><path class="line" stroke="#7fc4ff" d="M126 128l-8 24M386 128l-8 24M410 184l-8 24"/></g>
+</g>
+<g class="rig">
+<g id="layer-body">
+ <path class="of ln" d="M116 516C122 418 168 368 256 368C344 368 390 418 396 516Z"/>
+ <path class="ac ln" d="M222 380H290L276 426H236Z"/>
+ <circle class="hr ln" cx="256" cy="402" r="14"/>
+</g>
+<g id="layer-head">
+ <path class="hr ln" d="M138 198L116 74L214 140Z"/>
+ <path class="ear-in" d="M148 178L134 102L194 142Z"/>
+ <path class="hr ln" d="M374 198L396 74L298 140Z"/>
+ <path class="ear-in" d="M364 178L378 102L318 142Z"/>
+ <path class="sk ln" d="M116 254C116 172 176 132 256 132C336 132 396 172 396 254C396 334 334 378 256 378C178 378 116 334 116 254Z"/>
+ <path class="hr ln" d="M214 138L230 186L256 144L282 186L298 138Z"/>
+ <path class="line" stroke-width="5" d="M98 274L142 280M98 302L144 294M414 274L370 280M414 302L368 294"/>
+ <ellipse cx="164" cy="306" rx="22" ry="11" fill="#ff8fab" opacity=".48"/>
+ <ellipse cx="348" cy="306" rx="22" ry="11" fill="#ff8fab" opacity=".48"/>
+</g>
+<g id="layer-eyes">
+ <g class="eyes-open"><circle class="ey ln" cx="198" cy="256" r="24"/><circle class="ey ln" cx="314" cy="256" r="24"/><circle cx="206" cy="246" r="8" fill="#fff"/><circle cx="322" cy="246" r="8" fill="#fff"/><circle cx="192" cy="268" r="4" fill="#fff"/><circle cx="308" cy="268" r="4" fill="#fff"/></g>
+ <g class="eyes-blink"><path class="line" stroke-width="8" d="M174 260Q198 272 222 260M290 260Q314 272 338 260"/></g>
+ <g class="eyes-happy"><path class="line" stroke-width="9" d="M174 266Q198 232 222 266M290 266Q314 232 338 266"/></g>
+ <g class="eyes-angry"><path class="ey ln" d="M176 244L224 262C220 292 178 288 176 244ZM336 244L288 262C292 292 334 288 336 244Z"/><path class="line" stroke-width="10" d="M170 230L226 252M342 230L286 252"/></g>
+ <g class="eyes-shock"><circle fill="#fff" class="ln" cx="198" cy="256" r="28"/><circle fill="#fff" class="ln" cx="314" cy="256" r="28"/><circle class="dark" cx="198" cy="256" r="7"/><circle class="dark" cx="314" cy="256" r="7"/></g>
+ <g class="eyes-sad"><circle class="ey ln" cx="198" cy="262" r="21"/><circle class="ey ln" cx="314" cy="262" r="21"/><circle cx="205" cy="254" r="7" fill="#fff"/><circle cx="321" cy="254" r="7" fill="#fff"/><path class="ln" fill="#7fc4ff" d="M180 286Q162 316 180 322Q198 316 180 286ZM332 286Q314 316 332 322Q350 316 332 286Z"/></g>
+ <g class="eyes-rich"><path class="line" stroke-width="8" d="M178 256Q198 244 218 256M294 256Q314 244 334 256"/></g>
+ <g class="eyes-sleepy"><path class="line" stroke-width="8" d="M176 258Q198 272 220 264M292 264Q314 272 336 258"/></g>
+</g>
+<g id="layer-mouth">
+ <path class="mouth-idle line" d="M236 308Q246 322 256 308Q266 322 276 308"/>
+ <path class="mouth-talk mo ln" d="M232 308H280C280 344 232 344 232 308Z"/>
+ <g class="mouth-shout"><path class="mo ln" d="M222 302Q256 292 290 302C300 356 212 356 222 302Z"/><path fill="#ff7f91" d="M236 334Q256 318 276 334Q256 346 236 334Z"/></g>
+ <path class="mouth-happy-idle mo ln" d="M230 306Q256 314 282 306Q256 342 230 306Z"/>
+ <path class="mouth-happy-talk mo ln" d="M222 304Q256 314 290 304C286 354 226 354 222 304Z"/>
+ <path class="mouth-angry-idle line" d="M236 326Q256 306 276 326"/>
+ <path class="mouth-angry-talk mo ln" d="M232 330Q256 294 280 330Q256 320 232 330Z"/>
+ <ellipse class="mouth-shock mo ln" cx="256" cy="322" rx="14" ry="20"/>
+ <path class="mouth-sad line" d="M236 326Q256 312 276 326"/>
+ <ellipse class="mouth-sleepy mo ln" cx="256" cy="318" rx="9" ry="7"/>
+</g>
+<g id="layer-accessory">
+ <g class="fx fx-rich"><path class="dark ln" d="M158 236H238L232 274Q226 286 198 282Q168 282 162 266ZM354 236H274L280 274Q286 286 314 282Q344 282 350 266Z"/><path class="line" d="M238 242H274M158 242L126 234M354 242L386 234"/><path class="line" stroke="#fff" d="M178 248l-6 18M294 248l-6 18"/></g>
+ <g class="fx fx-angry"><path class="line" stroke="#ff3b4e" stroke-width="9" d="M352 146Q366 160 352 174M396 146Q382 160 396 174M360 138Q374 152 388 138M360 182Q374 168 388 182"/></g>
+ <g class="fx fx-sleepy"><path class="line" stroke-width="12" d="M380 144h26l-26 28h26M418 96h34l-34 36h34"/><path class="line ac-s" stroke-width="5" d="M380 144h26l-26 28h26M418 96h34l-34 36h34"/></g>
+ <g class="fx fx-hype"><path class="ac ln" d="M104 128l10 22 24 4-18 16 4 24-20-12-20 12 4-24-18-16 24-4ZM408 118l10 22 24 4-18 16 4 24-20-12-20 12 4-24-18-16 24-4Z"/></g>
+</g>
+</g>
+<g id="layer-fg-fx">
+ <g class="fx fx-rich"><g class="float"><circle class="hr ln" cx="72" cy="326" r="24"/><path class="line" d="M72 314v24"/></g><g class="float f2"><circle class="hr ln" cx="442" cy="364" r="28"/><path class="line" d="M442 350v28"/></g></g>
+ <g class="fx fx-hype"><g class="float"><path fill="#ff5d8f" class="ln" d="M70 388C28 358 46 320 70 344C94 320 112 358 70 388Z"/></g><g class="float f2"><path fill="#ff5d8f" class="ln" d="M442 336C400 306 418 268 442 292C466 268 484 306 442 336Z"/></g></g>
+</g>
+</svg>

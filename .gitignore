@@ -8,7 +8,10 @@ meta.json
 counters.json
 stats.json
 config.json
-assets/
+/assets/
+avatar_assets/
+avatar_templates/
+avatar_user_templates.json
 thumbs/
 _restore_tmp/
 .DS_Store

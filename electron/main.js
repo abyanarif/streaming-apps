@@ -38,7 +38,7 @@ function log(msg) {
 
 // ── PERF SETTINGS ──────────────────────────────────────
 const PERF_FILE = path.join(USER_DATA, 'perf_settings.json');
-const PERF_DEFAULTS = { tiktok: true, overlay: true, shortcuts: true, thumbs: true, obsWebsocket: false, youtube: false, donations: false, disableGpu: false, unloadWindowOnTray: true };
+const PERF_DEFAULTS = { tiktok: true, overlay: true, shortcuts: true, thumbs: true, obsWebsocket: false, youtube: false, donations: false, avatar: false, disableGpu: false, unloadWindowOnTray: true };
 function loadPerfSettings() {
   try {
     const parsed = JSON.parse(fs.readFileSync(PERF_FILE, 'utf8'));
@@ -49,6 +49,7 @@ function loadPerfSettings() {
       obsWebsocket: parsed.obsWebsocket === true,
       youtube: parsed.youtube === true,
       donations: parsed.donations === true,
+      avatar: parsed.avatar === true,
       disableGpu: parsed.disableGpu === true,
       unloadWindowOnTray: parsed.unloadWindowOnTray !== false,
     };
@@ -377,12 +378,25 @@ function createWindow() {
 }
 
 // ── TRAY ────────────────────────────────────────────────
+function readAvatarVoiceSource() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(path.join(USER_DATA, 'avatar_settings.json'), 'utf8'));
+    if (parsed && parsed.voiceSource === 'local-mic') return 'local-mic';
+  } catch {}
+  return 'obs-ws';
+}
+
 function shouldKeepMainWindowAliveOnTray() {
-  if (loadPerfSettings().unloadWindowOnTray === false) return true;
+  const perf = loadPerfSettings();
+  if (perf.unloadWindowOnTray === false) return true;
   if (shortcutsEnabled === true) return true;
   try {
     if (mainWindow && !mainWindow.isDestroyed()) {
       const curPath = new URL(mainWindow.webContents.getURL()).pathname;
+      if (perf.avatar === true && readAvatarVoiceSource() === 'local-mic' &&
+          (curPath === '/avatar' || curPath === '/avatar.html')) {
+        return true;
+      }
       if (curPath === '/live' || curPath === '/tiktok' || curPath === '/tiktok.html') {
         const parsed = JSON.parse(fs.readFileSync(path.join(USER_DATA, 'tiktok_settings.json'), 'utf8'));
         if (parsed && parsed.alertAudio && parsed.alertAudio.localMonitor === true) return true;
@@ -1435,8 +1449,39 @@ app.on('second-instance', () => {
 });
 
 // ── APP EVENTS ───────────────────────────────────────────
+let defaultMediaPermConfigured = false;
+function configureDefaultSessionPermissions() {
+  if (defaultMediaPermConfigured) return;
+  defaultMediaPermConfigured = true;
+  try {
+    const defaultSess = session.defaultSession;
+    defaultSess.setPermissionRequestHandler((wc, permission, cb, details) => {
+      try {
+        if (mainWindow && !mainWindow.isDestroyed() && wc === mainWindow.webContents) {
+          const reqUrl = (details && (details.requestingUrl || details.securityOrigin)) || wc.getURL() || '';
+          const parsedUrl = new URL(reqUrl);
+          const origin = parsedUrl.origin;
+          const curPath = parsedUrl.pathname;
+          const isLoopbackOrigin = origin === `http://127.0.0.1:${PORT}` || origin === `http://localhost:${PORT}`;
+          const isAudioSettingsPath = curPath === '/' || curPath === '/index.html' || curPath === '/avatar' || curPath === '/avatar.html';
+          if (isLoopbackOrigin && (permission === 'clipboard-sanitized-write' || permission === 'clipboard-write' || permission === 'speaker-selection')) {
+            return cb(true);
+          }
+          if (permission === 'media' && isLoopbackOrigin && (loadPerfSettings().avatar === true || isAudioSettingsPath)) {
+            return cb(true);
+          }
+        }
+      } catch {}
+      cb(false);
+    });
+  } catch (e) {
+    log('Failed to configure default session permission handler: ' + e.message);
+  }
+}
+
 app.whenReady().then(() => {
   log(`Hardware acceleration: ${_startupPerf.disableGpu ? 'DISABLED (low-RAM mode)' : 'ENABLED'}`);
+  configureDefaultSessionPermissions();
   startServer(); createWindow(); createTray();
   const perf = loadPerfSettings();
   try {
