@@ -4,20 +4,37 @@
 
 > **Tidak perlu install Node.js atau buka terminal.** Download installer `.exe`, klik dua kali, install, langsung pakai.
 
-[![Download v0.0.11](https://img.shields.io/badge/Download-v0.0.11%20(.exe)-2563eb?style=for-the-badge)](https://github.com/abyanarif/streaming-apps/releases/latest)
+[![Download v0.0.12](https://img.shields.io/badge/Download-v0.0.12%20(.exe)-2563eb?style=for-the-badge)](https://github.com/abyanarif/streaming-apps/releases/latest)
 
 ---
 
 ## Download & Install (Untuk Pemula)
 
 1. Buka halaman [**Releases Terbaru**](https://github.com/abyanarif/streaming-apps/releases/latest).
-2. Di bagian **Assets**, klik file installer berakhiran **`.exe`** (contoh: `Stream.Kit.AIO.Setup.0.0.11.exe` atau `Stream-Kit-AIO-Setup-0.0.11.exe`).
+2. Di bagian **Assets**, klik file installer berakhiran **`.exe`** (contoh: `Stream.Kit.AIO.Setup.0.0.12.exe` atau `Stream-Kit-AIO-Setup-0.0.12.exe`).
 3. Klik dua kali file yang sudah diunduh.
    - Jika muncul peringatan **Windows SmartScreen** (*"Windows protected your PC"*), ini normal untuk aplikasi open-source yang belum memakai sertifikat code-signing berbayar. Klik **More info** lalu **Run anyway**.
 4. Ikuti wizard instalasi (**Next → Next → Install**).
 5. Buka **Stream Kit AIO** dari shortcut **Desktop** atau **Start Menu**.
 
-> **Catatan upgrade dari v0.0.2 – v0.0.10:** Tutup aplikasi lama terlebih dahulu (klik kanan ikon di **system tray** pojok kanan bawah → **Keluar**) sebelum menjalankan installer v0.0.11. Seluruh data media dan pengaturanmu di `%APPDATA%\Stream Kit AIO` tetap aman.
+> **Catatan upgrade dari v0.0.2 – v0.0.11:** Tutup aplikasi lama terlebih dahulu (klik kanan ikon di **system tray** pojok kanan bawah → **Keluar**) sebelum menjalankan installer v0.0.12. Seluruh data media dan pengaturanmu di `%APPDATA%\Stream Kit AIO` tetap aman.
+
+---
+
+## Yang Baru di v0.0.12
+
+- **Reactive Avatar Studio (`/avatar` & `/obs-avatar.html`)** — Studio PNGTuber & avatar SVG berlapis terintegrasi penuh di dalam aplikasi:
+  - **4 Template SVG Starter Siap Pakai** (`Gamer Hoodie Cozy`, `Gamer Hoodie Cowo`, `Kucing Gamer`, `Mascot Cat`) lengkap dengan **6 kustomisasi warna** (`--av-skin`, `--av-hair`, `--av-outfit`, `--av-accent`, `--av-eye`, `--av-outline`).
+  - **8 Ekspresi Bawaan + Ekspresi Kustom PNG/WebP/GIF** — Buat tombol ekspresi sendiri (mode *Toggle* atau *Timed*), unggah hingga 4 slot gambar (`idle`, `talk`, `blink`, `shout`), atau cukup 1 gambar `idle` dengan animasi pantul otomatis.
+  - **2 Sumber Deteksi Suara** — Pilih **OBS WebSocket (`InputVolumeMeters`, `+~5 MB`)** tanpa membuka perangkat mic ganda atau **Mikrofon Lokal (`+~15 MB`)** dengan Audio Meter Bar real-time, threshold `talk`/`shout`, hysteresis, `holdMs`, auto-blink, dan gerak ringan berbasis GPU.
+  - **Reaksi Donasi, Gift & Super Chat Otomatis** — Hubungkan Saweria, SociaBuzz, YouTube Super Chat/Membership, serta TikTok Gift/Follow ke ekspresi avatar (highest-tier match, cooldown, dan antrean prioritas).
+  - **Ukuran OBS Tetap (`512×512`) & Kontrol Stream Deck HP LAN** — Width/Height bisa langsung disalin agar avatar tidak terpotong di OBS, dilengkapi kartu `av:*` di Deck View dan tab virtual **Avatar** (`__avatar__`) di Focus Stream Deck Mode HP.
+  - **Zero-Overhead Performance Mode** — Default mati (`avatar: false`, **`0 MB` RAM** saat tidak dipakai).
+- **Generator Prompt Karakter AI & Import Template SVG Aman** —
+  - Modal **Buat pakai AI** di `/avatar` menyediakan prompt siap salin 1-klik (Bahasa Indonesia & Inggris, tanpa API key, `0 MB` RAM) untuk **PNGTuber (1 Gambar)**, **PNGTuber (4 State)**, dan **SVG Berlapis** sesuai kontrak 7 layer Stream Kit AIO.
+  - Fitur **Import SVG** & hapus template kustom (`avatar_templates/`, maks 512 KB, validasi 7 layer wajib) dengan sanitasi ketat server-side (menghapus `<script>`, `<foreignObject>`, `on*`, `@import`, `url()`, dan metadata `c2pa`) serta sinkron real-time ke `/obs-avatar.html` (termasuk 2-PC LAN via cookie `ksk_lan`).
+- **Pengaturan Perangkat Audio Global (Input & Output)** — Pilih mikrofon default (lengkap dengan live mic test meter) dan speaker/headset (`setSinkId` + tombol tes suara) dari modal **Settings**, otomatis tersinkron ke monitor lokal Soundboard, preview Alert, dan mikrofon lokal Avatar Studio.
+- **Perbaikan Salin URL OBS di Electron & Pengerasan Modal CSS** — Memperbaiki izin clipboard (`clipboard-sanitized-write`, `clipboard-write`) dan `speaker-selection` khusus loopback `mainWindow` di Electron (plus fallback `KSK.copyText`), serta mengeraskan `<dialog class="modal">` agar tidak kolaps dan footer modal prompt membungkus rapi di layar mobile `375px`.
 
 ---
 
@@ -120,6 +137,8 @@
 | **Soundboard** | Papan efek suara (SFX) dengan pengelompokan tab dan monitor lokal |
 | **Live Stream (TikTok + YouTube)** | Multistream TikTok & YouTube tanpa API key, unified chat overlay (6 tema) dengan dukungan emoji, badge platform otomatis, gift/Super Chat/Membership/follow alert, chat commands (`!command`), panel Likes & Top 10 liker, baris bergabung, dan anti-spam per platform |
 | **Foto Profil Chat (Opsional)** | Toggle terpisah untuk OBS, in-game, dan panel Aktivitas — default mati, hemat RAM |
+| **Reactive Avatar Studio** | Avatar SVG berlapis & PNGTuber reaktif mic/donasi/gift, Generator Prompt AI, Import SVG aman, dan kontrol ekspresi dari Stream Deck HP LAN (default mati di Performance Mode) |
+| **Pengaturan Perangkat Audio** | Pilih mikrofon input (live test meter) & speaker/headset output (`setSinkId` + tes suara) di modal Settings |
 | **OBS Overlays** | Browser Source terpisah: Meme/Media, Chat, Likes, dan Alert (latar transparan) |
 | **In-Game Chat Overlay** | Chat TikTok transparan di atas game tanpa monitor kedua (`Ctrl+Shift+O` tampil/sembunyi, `Ctrl+Shift+P` geser & ubah ukuran) |
 | **K/D Counter** | Penghitung Kill/Death/Win/Loss yang otomatis menghasilkan file `.txt` untuk OBS |
@@ -141,6 +160,7 @@ Buka **OBS Studio** → tambah **Browser Source** (resolusi disarankan **1920 ×
 | Chat Overlay | `http://127.0.0.1:3000/obs-chat.html` |
 | Likes Overlay | `http://127.0.0.1:3000/obs-likes` |
 | Gift & Follow Alert | `http://127.0.0.1:3000/obs-alerts.html` |
+| Avatar Reaktif (`512×512`) | `http://127.0.0.1:3000/obs-avatar.html` |
 
 > URL bisa disalin langsung dari dalam aplikasi. Untuk PC streaming kedua di jaringan Wi-Fi/LAN yang sama, gunakan URL ber-token dari menu **Hubungkan ke HP / LAN**.
 
