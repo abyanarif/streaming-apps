@@ -832,6 +832,8 @@ let _obsCardsCache = {};
 let _obsSourceStateCache = {};
 let _obsWsStatus = { enabled: false, connected: false, connecting: false, reconnecting: false, reason: 'disabled', error: null };
 let _obsWsState = { enabled: false, connected: false, currentScene: null, scenes: [], inputs: [], transitions: [] };
+let _obsWsHasSavedPassword = false;
+let _obsWsClearPassword = false;
 
 async function loadObsCardsCache() {
   try {
@@ -996,6 +998,33 @@ function renderObsWsStatus() {
   }
 }
 
+function resetObsWsPasswordVisibility() {
+  const pwEl = document.getElementById('obs-ws-password');
+  const btn = document.getElementById('obs-ws-pw-toggle');
+  if (pwEl) pwEl.type = 'password';
+  if (btn) {
+    if (typeof btn.setAttribute === 'function') {
+      btn.setAttribute('aria-pressed', 'false');
+      btn.setAttribute('aria-label', 'Tampilkan password');
+    }
+    btn.innerHTML = icon('eye');
+  }
+}
+
+function syncObsWsPasswordUI() {
+  const pwEl = document.getElementById('obs-ws-password');
+  const savedHint = document.getElementById('obs-ws-pw-saved');
+  const clearBtn = document.getElementById('obs-ws-pw-clear-btn');
+  const hasActiveSaved = _obsWsHasSavedPassword && !_obsWsClearPassword;
+  if (pwEl) {
+    pwEl.placeholder = hasActiveSaved
+      ? tDash('obs_ws_password_saved_ph', 'Password tersimpan (ketik untuk mengganti)')
+      : tDash('obs_ws_password_empty_ph', 'Masukkan password WebSocket OBS');
+  }
+  if (savedHint) savedHint.classList.toggle('hidden', !hasActiveSaved);
+  if (clearBtn) clearBtn.classList.toggle('hidden', !hasActiveSaved);
+}
+
 async function loadObsWsSettingsUI() {
   try {
     const [cfgRes, stateRes] = await Promise.all([
@@ -1010,8 +1039,12 @@ async function loadObsWsSettingsUI() {
       const autoEl = document.getElementById('obs-ws-autoconnect');
       if (hostEl && typeof d.host === 'string') hostEl.value = d.host;
       if (portEl && d.port) portEl.value = String(d.port);
-      if (pwEl && typeof d.password === 'string') pwEl.value = d.password;
+      _obsWsHasSavedPassword = Boolean(d.hasPassword);
+      _obsWsClearPassword = false;
+      if (pwEl) pwEl.value = '';
       if (autoEl) autoEl.checked = d.autoConnect === true;
+      resetObsWsPasswordVisibility();
+      syncObsWsPasswordUI();
     }
     if (stateRes.ok) {
       const st = await stateRes.json();
@@ -1040,7 +1073,7 @@ async function saveObsWsForm(e) {
 
   const host = String(hostEl.value || '').trim();
   const port = Number(portEl.value);
-  const password = pwEl ? String(pwEl.value) : '';
+  const typedPw = pwEl ? String(pwEl.value) : '';
   const autoConnect = Boolean(autoEl && autoEl.checked);
 
   if (!host) {
@@ -1052,20 +1085,36 @@ async function saveObsWsForm(e) {
     return false;
   }
 
+  const reqPayload = { enabled: true, host, port, autoConnect };
+  if (typedPw !== '') {
+    reqPayload.password = typedPw;
+  } else if (_obsWsClearPassword) {
+    reqPayload.password = '';
+    reqPayload.clearPassword = true;
+  } else if (_obsWsHasSavedPassword) {
+    reqPayload.password = '********';
+  } else {
+    reqPayload.password = '';
+  }
+
   setObsWsError('');
   if (saveBtn) { saveBtn.disabled = true; saveBtn.classList.add('btn-loading'); }
   try {
     const r = await fetch('/api/obs-ws/settings', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ enabled: true, host, port, password, autoConnect })
+      body: JSON.stringify(reqPayload)
     });
     const d = await r.json().catch(() => ({}));
     if (!r.ok || d.ok === false) {
       setObsWsError(d.error || 'Gagal menyimpan pengaturan OBS WebSocket.');
       return false;
     }
-    if (pwEl && typeof d.password === 'string') pwEl.value = d.password;
+    _obsWsHasSavedPassword = Boolean(d.hasPassword);
+    _obsWsClearPassword = false;
+    if (pwEl) pwEl.value = '';
+    resetObsWsPasswordVisibility();
+    syncObsWsPasswordUI();
     toast(tDash('obs_ws_saved_toast', 'Pengaturan OBS WebSocket tersimpan.'));
     return true;
   } catch (err) {
@@ -1132,6 +1181,16 @@ function toggleObsWsPasswordVisibility() {
   btn.innerHTML = icon(show ? 'eye-off' : 'eye');
 }
 
+function clearObsWsPasswordField() {
+  _obsWsHasSavedPassword = false;
+  _obsWsClearPassword = true;
+  const pwEl = document.getElementById('obs-ws-password');
+  if (pwEl) pwEl.value = '';
+  resetObsWsPasswordVisibility();
+  syncObsWsPasswordUI();
+  if (pwEl && typeof pwEl.focus === 'function') pwEl.focus();
+}
+
 document.getElementById('perf-obs-ws')?.addEventListener?.('change', () => savePerfSettings());
 document.getElementById('perf-youtube')?.addEventListener?.('change', () => savePerfSettings());
 document.getElementById('perf-donations')?.addEventListener?.('change', () => savePerfSettings());
@@ -1142,6 +1201,14 @@ document.getElementById('obs-ws-form')?.addEventListener?.('submit', saveObsWsFo
 document.getElementById('obs-ws-connect-btn')?.addEventListener?.('click', connectObsWsFromUI);
 document.getElementById('obs-ws-disconnect-btn')?.addEventListener?.('click', disconnectObsWsFromUI);
 document.getElementById('obs-ws-pw-toggle')?.addEventListener?.('click', toggleObsWsPasswordVisibility);
+document.getElementById('obs-ws-pw-clear-btn')?.addEventListener?.('click', clearObsWsPasswordField);
+document.getElementById('obs-ws-password')?.addEventListener?.('input', () => {
+  const pwEl = document.getElementById('obs-ws-password');
+  if (pwEl && pwEl.value !== '') _obsWsClearPassword = false;
+});
+window.addEventListener('ksk-lang-changed', () => {
+  syncObsWsPasswordUI();
+});
 
 loadObsCardsCache();
 

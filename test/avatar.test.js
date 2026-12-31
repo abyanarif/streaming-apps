@@ -603,6 +603,7 @@ describe('Reactive Avatar Studio (PNGTuber / SVG Avatar)', () => {
     // Electron static audit
     assert.ok(mainJs.includes('function readAvatarVoiceSource()'));
     assert.ok(mainJs.includes("perf.avatar === true && readAvatarVoiceSource() === 'local-mic'"));
+    assert.equal(mainJs.includes("perf.avatar === true && readAvatarVoiceSource() === 'local-mic' &&\n          (curPath === '/avatar' || curPath === '/avatar.html')"), false);
     assert.ok(mainJs.includes("mainWindow && !mainWindow.isDestroyed() && wc === mainWindow.webContents"));
     assert.ok(mainJs.includes("permission === 'clipboard-sanitized-write'"));
     assert.ok(mainJs.includes("permission === 'clipboard-write'"));
@@ -611,6 +612,21 @@ describe('Reactive Avatar Studio (PNGTuber / SVG Avatar)', () => {
     const kskUiSrc = fs.readFileSync(path.join(ROOT, 'ksk-ui.js'), 'utf8');
     assert.ok(kskUiSrc.includes('async function copyText('));
     assert.ok(kskUiSrc.includes("document.execCommand('copy')"));
+    assert.ok(kskUiSrc.includes('AV_MIC_ACTIVE_KEY'));
+    assert.ok(kskUiSrc.includes('setInterval('));
+    assert.equal(kskUiSrc.includes('requestAnimationFrame('), false);
+    assert.ok(kskUiSrc.includes('track.stop()'));
+    assert.ok(kskUiSrc.includes('_avMicCtx.close()'));
+    assert.ok(kskUiSrc.includes('if (!isLoopbackHost()) return { ok: false'));
+    assert.ok(mainJs.includes("app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')"));
+    assert.ok(mainJs.includes('backgroundThrottling: false'));
+    assert.ok(kskUiSrc.includes('avatarMic:'));
+    assert.ok(kskUiSrc.includes('_avMicSeq'));
+    assert.ok(kskUiSrc.includes("_avMicCtx.state === 'suspended'"));
+    const avJsCheck = fs.readFileSync(path.join(ROOT, 'public', 'js', 'pages', 'avatar.js'), 'utf8');
+    assert.ok(avJsCheck.includes("getElementById('av-mic-device')?.addEventListener('change'"));
+    assert.ok(avJsCheck.includes('persistVoiceSelection({ voiceSource: \'local-mic\', localMicDeviceId: devId })'));
+    assert.ok(avJsCheck.includes('const prevSelected = sel.value'));
 
     // Global Audio Device Settings static guardrails
     const audioSec = idxHtml.slice(idxHtml.indexOf('id="audio-device-settings-section"'), idxHtml.indexOf('<!-- OBS WebSocket (v5) -->'));

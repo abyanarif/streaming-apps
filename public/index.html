@@ -358,10 +358,12 @@
           <label class="input-label" for="obs-ws-password" data-i18n="obs_ws_password_label">Password</label>
           <div class="obs-ws-pw-row">
             <input type="password" id="obs-ws-password" class="input font-mono flex-1" placeholder="" autocomplete="new-password">
+            <button type="button" class="btn btn-secondary btn-compact hidden" id="obs-ws-pw-clear-btn" data-i18n="obs_ws_password_clear_btn">Hapus</button>
             <button type="button" class="btn btn-secondary btn-compact" id="obs-ws-pw-toggle" aria-label="Tampilkan password" aria-pressed="false">
               <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#eye"/></svg>
             </button>
           </div>
+          <div class="obs-ws-pw-saved hidden" id="obs-ws-pw-saved" data-i18n="obs_ws_password_saved_hint">Password tersimpan aman. Biarkan kosong jika kamu tidak ingin mengganti.</div>
           <div class="input-hint" data-i18n="obs_ws_password_hint">Kosongkan jika autentikasi WebSocket dimatikan di OBS.</div>
         </div>
         <div class="perf-row">

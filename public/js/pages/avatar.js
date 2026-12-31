@@ -44,14 +44,7 @@
   let _perfEnabled = false;
   let _editingCustomId = null;
   let _promptMode = 'png-1';
-
-  // Local mic analyser state (always cleaned up on source switch, perf OFF, pagehide/beforeunload)
-  let _micStream = null;
-  let _audioCtx = null;
-  let _micSourceNode = null;
-  let _analyserNode = null;
-  let _micRafId = null;
-  let _micLastEmit = 0;
+  let _settingsLoaded = false;
 
   function tAv(key, fallback) {
     if (typeof KSK !== 'undefined' && typeof KSK.t === 'function') {
@@ -145,7 +138,7 @@
     if (blinkBtn) blinkBtn.disabled = !_perfEnabled;
     const resetBtn = document.getElementById('av-btn-reset');
     if (resetBtn) resetBtn.disabled = !_perfEnabled;
-    if (!_perfEnabled) stopLocalMic();
+    if (_settingsLoaded && !_perfEnabled) stopLocalMic(true);
   }
 
   function updateMeterMarkers() {
@@ -670,15 +663,55 @@
     document.getElementById('av-obs-voice-box')?.classList.toggle('hidden', src !== 'obs-ws');
     document.getElementById('av-mic-voice-box')?.classList.toggle('hidden', src !== 'local-mic');
     if (src === 'obs-ws') {
-      stopLocalMic();
+      stopLocalMic(true);
     } else {
       enumerateMicDevices();
+      syncMicStatusFromEngine();
     }
+  }
+
+  function syncMicStatusFromEngine() {
+    if (typeof KSK !== 'undefined' && KSK.avatarMic && typeof KSK.avatarMic.getStatus === 'function') {
+      const st = KSK.avatarMic.getStatus();
+      if (st.active) {
+        setMicStatusUI('active', tAv('av_voice_mic_active', 'Mic aktif'));
+      } else if (st.state === 'error') {
+        setMicStatusUI('error', tAv('av_voice_mic_err', 'Gagal mengakses mikrofon. Pastikan izin mikrofon diberikan.'));
+      } else {
+        setMicStatusUI('stopped', tAv('av_voice_mic_stopped', 'Mic tidak aktif'));
+      }
+    }
+  }
+
+  async function persistVoiceSelection(patch) {
+    if (!_settings || !patch || typeof patch !== 'object') return false;
+    const nextVoice = patch.voiceSource === 'local-mic' ? 'local-mic' : 'obs-ws';
+    const nextDev = typeof patch.localMicDeviceId === 'string' ? patch.localMicDeviceId : (_settings.localMicDeviceId || '');
+    _settings.voiceSource = nextVoice;
+    _settings.localMicDeviceId = nextDev;
+    try {
+      const r = await fetch('/api/avatar/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          voiceSource: nextVoice,
+          localMicDeviceId: nextDev,
+        }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && d.settings) {
+        _settings.voiceSource = d.settings.voiceSource;
+        _settings.localMicDeviceId = d.settings.localMicDeviceId;
+        return true;
+      }
+    } catch {}
+    return false;
   }
 
   async function enumerateMicDevices(requestPermission = false) {
     const sel = document.getElementById('av-mic-device');
     if (!sel) return;
+    const prevSelected = sel.value || '';
     let audioInputs = [];
     if (window.KSKAudioDevices) {
       const res = await window.KSKAudioDevices.enumerateDevices({ requestPermission });
@@ -692,7 +725,7 @@
       return;
     }
     const globalIn = window.KSKAudioDevices ? window.KSKAudioDevices.getCachedSettings().inputDeviceId : '';
-    const cur = (_settings && _settings.localMicDeviceId) || globalIn || '';
+    const cur = (_settings && _settings.localMicDeviceId) || prevSelected || globalIn || '';
     sel.replaceChildren();
     const defOpt = document.createElement('option');
     defOpt.value = '';
@@ -706,6 +739,7 @@
       if (d.deviceId === cur) opt.selected = true;
       sel.appendChild(opt);
     });
+    if (cur && sel.value !== cur) sel.value = '';
   }
 
   function setMicStatusUI(state, text) {
@@ -722,30 +756,9 @@
     }
   }
 
-  function stopLocalMic() {
-    if (_micRafId) {
-      cancelAnimationFrame(_micRafId);
-      _micRafId = null;
-    }
-    if (_micSourceNode) {
-      try { _micSourceNode.disconnect(); } catch {}
-      _micSourceNode = null;
-    }
-    if (_analyserNode) {
-      try { _analyserNode.disconnect(); } catch {}
-      _analyserNode = null;
-    }
-    if (_micStream) {
-      try {
-        _micStream.getTracks().forEach(track => {
-          try { track.stop(); } catch {}
-        });
-      } catch {}
-      _micStream = null;
-    }
-    if (_audioCtx) {
-      try { _audioCtx.close().catch(() => {}); } catch {}
-      _audioCtx = null;
+  function stopLocalMic(userStopped = true) {
+    if (typeof KSK !== 'undefined' && KSK.avatarMic && typeof KSK.avatarMic.stop === 'function') {
+      KSK.avatarMic.stop({ userStopped: Boolean(userStopped) });
     }
     setMicStatusUI('stopped', tAv('av_voice_mic_stopped', 'Mic tidak aktif'));
   }
@@ -755,53 +768,23 @@
       showToast(tAv('deck_avatar_disabled_toast', 'Avatar Studio dimatikan di Performance Mode.'));
       return;
     }
-    stopLocalMic();
-    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+    if (typeof KSK === 'undefined' || !KSK.avatarMic || typeof KSK.avatarMic.start !== 'function') {
       setMicStatusUI('error', tAv('av_voice_mic_err', 'Gagal mengakses mikrofon.'));
       return;
     }
+    const sel = document.getElementById('av-mic-device');
     const globalIn = window.KSKAudioDevices ? window.KSKAudioDevices.getCachedSettings().inputDeviceId : '';
-    const devId = document.getElementById('av-mic-device')?.value || globalIn || '';
-    try {
-      _micStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          deviceId: devId ? { exact: devId } : undefined,
-          echoCancellation: false,
-          noiseSuppression: false,
-          autoGainControl: false,
-        },
-      });
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      _audioCtx = new AudioCtx();
-      _micSourceNode = _audioCtx.createMediaStreamSource(_micStream);
-      _analyserNode = _audioCtx.createAnalyser();
-      _analyserNode.fftSize = 512;
-      _analyserNode.smoothingTimeConstant = 0.45;
-      _micSourceNode.connect(_analyserNode);
-      const buf = new Float32Array(_analyserNode.fftSize);
-      setMicStatusUI('active', tAv('av_voice_mic_active', 'Mic aktif'));
-      enumerateMicDevices();
+    const devId = (sel && sel.value) || (_settings && _settings.localMicDeviceId) || globalIn || '';
 
-      const loop = (ts) => {
-        if (!_analyserNode || !_perfEnabled || (_settings && _settings.voiceSource !== 'local-mic')) {
-          stopLocalMic();
-          return;
-        }
-        _analyserNode.getFloatTimeDomainData(buf);
-        let sum = 0;
-        for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
-        const rms = Math.sqrt(sum / buf.length);
-        const db = rms > 0.0001 ? Math.max(-60, Math.min(0, 20 * Math.log10(rms))) : -60;
-        const level = Math.max(0, Math.min(1, (db + 60) / 60));
-        if (ts - _micLastEmit >= 40) {
-          _micLastEmit = ts;
-          socket.emit('avatar-voice-input', { db, level });
-        }
-        _micRafId = requestAnimationFrame(loop);
-      };
-      _micRafId = requestAnimationFrame(loop);
-    } catch {
-      stopLocalMic();
+    // Persist voiceSource & localMicDeviceId BEFORE starting so server accepts avatar-voice-input immediately.
+    await persistVoiceSelection({ voiceSource: 'local-mic', localMicDeviceId: devId });
+    const res = await KSK.avatarMic.start(devId);
+    if (res && res.reason === 'superseded') return;
+    if (res && res.ok) {
+      if (_settings) _settings.localMicDeviceId = res.deviceId || '';
+      setMicStatusUI('active', tAv('av_voice_mic_active', 'Mic aktif'));
+      await enumerateMicDevices(false);
+    } else {
       setMicStatusUI('error', tAv('av_voice_mic_err', 'Gagal mengakses mikrofon. Pastikan izin mikrofon diberikan.'));
     }
   }
@@ -1450,13 +1433,30 @@
   document.querySelectorAll('.av-source-pill').forEach(btn => {
     btn.addEventListener('click', () => {
       if (!_settings) return;
-      _settings.voiceSource = btn.dataset.voiceSrc === 'local-mic' ? 'local-mic' : 'obs-ws';
+      const nextSrc = btn.dataset.voiceSrc === 'local-mic' ? 'local-mic' : 'obs-ws';
+      _settings.voiceSource = nextSrc;
       syncVoiceSourceUI();
+      persistVoiceSelection({
+        voiceSource: nextSrc,
+        localMicDeviceId: _settings.localMicDeviceId || '',
+      });
     });
   });
 
+  document.getElementById('av-mic-device')?.addEventListener('change', async (e) => {
+    if (!_settings) return;
+    const nextDev = String(e.target.value || '');
+    _settings.localMicDeviceId = nextDev;
+    await persistVoiceSelection({ voiceSource: 'local-mic', localMicDeviceId: nextDev });
+    if (typeof KSK !== 'undefined' && KSK.avatarMic && KSK.avatarMic.isActive() &&
+        KSK.avatarMic.getStatus().deviceId !== nextDev) {
+      await startLocalMic();
+    }
+  });
+
   document.getElementById('av-mic-toggle-btn')?.addEventListener('click', () => {
-    if (_micStream) stopLocalMic();
+    const active = typeof KSK !== 'undefined' && KSK.avatarMic && KSK.avatarMic.isActive();
+    if (active) stopLocalMic(true);
     else startLocalMic();
   });
   document.getElementById('av-mic-refresh-btn')?.addEventListener('click', async () => {
@@ -1573,9 +1573,10 @@
     renderRulesList();
   });
 
-  // Strict mic cleanup when leaving page or hiding tab
-  window.addEventListener('pagehide', stopLocalMic);
-  window.addEventListener('beforeunload', stopLocalMic);
+  // Sync UI state with shared KSK.avatarMic engine (keeps mic alive across pages & tabs)
+  window.addEventListener('ksk-avatar-mic-status', () => {
+    syncMicStatusFromEngine();
+  });
 
   // Socket events
   socket.on('avatar-state', (state) => {
@@ -1666,6 +1667,7 @@
       if (setRes && setRes.ok) {
         _settings = await setRes.json();
         _perfEnabled = _settings.perfEnabled === true;
+        _settingsLoaded = true;
       }
       if (stRes && stRes.ok) {
         _pubState = await stRes.json();

@@ -63,6 +63,8 @@ const _startupPerf = loadPerfSettings();
 if (_startupPerf.disableGpu === true) {
   app.disableHardwareAcceleration();
 }
+// Allow loopback AudioContext (Avatar local mic auto-resume) without requiring a fresh user gesture per page.
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 // ── STATE ───────────────────────────────────────────────
 let mainWindow = null;
@@ -281,6 +283,7 @@ function createWindow() {
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
+      backgroundThrottling: false,
       preload: path.join(__dirname, 'preload.js'),
     },
     show: false,
@@ -393,8 +396,7 @@ function shouldKeepMainWindowAliveOnTray() {
   try {
     if (mainWindow && !mainWindow.isDestroyed()) {
       const curPath = new URL(mainWindow.webContents.getURL()).pathname;
-      if (perf.avatar === true && readAvatarVoiceSource() === 'local-mic' &&
-          (curPath === '/avatar' || curPath === '/avatar.html')) {
+      if (perf.avatar === true && readAvatarVoiceSource() === 'local-mic') {
         return true;
       }
       if (curPath === '/live' || curPath === '/tiktok' || curPath === '/tiktok.html') {
