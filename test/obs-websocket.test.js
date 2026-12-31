@@ -594,5 +594,10 @@ globalThis.__obs = {
     for (const sym of ['eye-off', 'layers', 'maximize', 'mic-off', 'minimize', 'rotate-ccw']) {
       assert.ok(sprite.includes(`id="${sym}"`), `Missing sprite symbol: ${sym}`);
     }
+
+    // Regression guard: never write masked "********" back into #obs-ws-password input value
+    assert.equal(dashJs.includes('pwEl.value = d.password'), false, 'dashboard.js must not write masked d.password into input.value');
+    assert.match(idxHtml, /id="obs-ws-pw-clear-btn"(?![^>]*on(?:click|change|input)=)/i);
+    assert.match(idxHtml, /id="obs-ws-pw-saved"/i);
   });
 });

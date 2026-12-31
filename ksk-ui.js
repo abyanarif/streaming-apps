@@ -1053,6 +1053,260 @@ const KSK = (() => {
     });
   }
 
+  // ── Shared Local Mic Engine for Avatar Studio (loopback-only, lazy) ──
+  const AV_MIC_ACTIVE_KEY = 'ksk_av_local_mic_active';
+  let _avMicStream = null;
+  let _avMicCtx = null;
+  let _avMicSrc = null;
+  let _avMicAnalyser = null;
+  let _avMicTimer = null;
+  let _avMicState = 'stopped';
+  let _avMicDeviceId = '';
+  let _avMicSeq = 0;
+  let _avMicGuardsBound = false;
+  let _avMicResumeBound = false;
+
+  function unbindAvMicGestureResume() {
+    if (!_avMicResumeBound || typeof window === 'undefined' || typeof window.removeEventListener !== 'function') return;
+    _avMicResumeBound = false;
+    window.removeEventListener('pointerdown', onAvMicGestureResume);
+    window.removeEventListener('keydown', onAvMicGestureResume);
+  }
+
+  function onAvMicGestureResume() {
+    if (_avMicCtx && _avMicCtx.state === 'suspended' && typeof _avMicCtx.resume === 'function') {
+      try { _avMicCtx.resume().catch(() => {}); } catch {}
+    }
+    if (!_avMicCtx || _avMicCtx.state === 'running') {
+      unbindAvMicGestureResume();
+    }
+  }
+
+  function bindAvMicGestureResume() {
+    if (_avMicResumeBound || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+    _avMicResumeBound = true;
+    window.addEventListener('pointerdown', onAvMicGestureResume);
+    window.addEventListener('keydown', onAvMicGestureResume);
+  }
+
+  function emitAvMicStatus(state, extra) {
+    _avMicState = state;
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('ksk-avatar-mic-status', {
+        detail: {
+          state,
+          active: Boolean(_avMicStream && state === 'active'),
+          deviceId: _avMicDeviceId,
+          ...(extra || {}),
+        },
+      }));
+    }
+  }
+
+  function stopAvMic(opts) {
+    const userStopped = Boolean(opts && opts.userStopped);
+    const keepState = Boolean(opts && opts.keepState);
+    if (!keepState || userStopped) {
+      _avMicSeq++;
+    }
+    unbindAvMicGestureResume();
+    if (_avMicTimer) {
+      clearInterval(_avMicTimer);
+      _avMicTimer = null;
+    }
+    if (_avMicSrc) {
+      try { _avMicSrc.disconnect(); } catch {}
+      _avMicSrc = null;
+    }
+    if (_avMicAnalyser) {
+      try { _avMicAnalyser.disconnect(); } catch {}
+      _avMicAnalyser = null;
+    }
+    if (_avMicStream) {
+      try {
+        _avMicStream.getTracks().forEach(track => {
+          try { track.stop(); } catch {}
+        });
+      } catch {}
+      _avMicStream = null;
+    }
+    if (_avMicCtx) {
+      try { _avMicCtx.close().catch(() => {}); } catch {}
+      _avMicCtx = null;
+    }
+    if (userStopped && typeof localStorage !== 'undefined') {
+      try { localStorage.removeItem(AV_MIC_ACTIVE_KEY); } catch {}
+    }
+    if (!keepState) {
+      emitAvMicStatus('stopped');
+    }
+  }
+
+  function bindAvMicGuards() {
+    if (_avMicGuardsBound) return;
+    _avMicGuardsBound = true;
+    const s = window.socket || (typeof io === 'function' ? (window.socket = io()) : null);
+    if (s && typeof s.on === 'function') {
+      s.on('perf-settings-updated', (cfg) => {
+        if (cfg && cfg.avatar !== true) stopAvMic({ userStopped: true });
+      });
+      s.on('avatar-settings-updated', (cfg) => {
+        if (!cfg || typeof cfg !== 'object') return;
+        if (cfg.perfEnabled !== true || cfg.voiceSource !== 'local-mic') {
+          stopAvMic({ userStopped: true });
+          return;
+        }
+        const nextDev = typeof cfg.localMicDeviceId === 'string' ? cfg.localMicDeviceId : '';
+        if (_avMicStream && _avMicState === 'active' && nextDev !== _avMicDeviceId) {
+          startAvMic(nextDev);
+        }
+      });
+      s.on('avatar-state', (st) => {
+        if (!st || typeof st !== 'object') return;
+        if (st.enabled !== true || (st.voiceSource && st.voiceSource !== 'local-mic')) {
+          stopAvMic({ userStopped: true });
+        }
+      });
+    }
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('pagehide', () => stopAvMic({ userStopped: false, keepState: true }));
+      window.addEventListener('beforeunload', () => stopAvMic({ userStopped: false, keepState: true }));
+    }
+  }
+
+  async function startAvMic(deviceId) {
+    if (!isLoopbackHost()) return { ok: false, reason: 'lan' };
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+      emitAvMicStatus('error', { reason: 'unsupported' });
+      return { ok: false, reason: 'unsupported' };
+    }
+    bindAvMicGuards();
+    const mySeq = ++_avMicSeq;
+    const wantedId = typeof deviceId === 'string' ? deviceId.trim() : '';
+    let resolvedId = wantedId;
+    stopAvMic({ userStopped: false, keepState: true });
+    try {
+      let stream = null;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            deviceId: wantedId ? { exact: wantedId } : undefined,
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false,
+          },
+        });
+      } catch (err) {
+        if (mySeq !== _avMicSeq) return { ok: false, reason: 'superseded' };
+        if (wantedId && (err && (err.name === 'OverconstrainedError' || err.name === 'NotFoundError'))) {
+          resolvedId = '';
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: false,
+              noiseSuppression: false,
+              autoGainControl: false,
+            },
+          });
+        } else {
+          throw err;
+        }
+      }
+      if (mySeq !== _avMicSeq) {
+        try { stream.getTracks().forEach(t => { try { t.stop(); } catch {} }); } catch {}
+        return { ok: false, reason: 'superseded' };
+      }
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AudioCtx();
+      if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+        try { await ctx.resume(); } catch {}
+      }
+      if (mySeq !== _avMicSeq) {
+        try { stream.getTracks().forEach(t => { try { t.stop(); } catch {} }); } catch {}
+        try { ctx.close().catch(() => {}); } catch {}
+        return { ok: false, reason: 'superseded' };
+      }
+      const srcNode = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 512;
+      analyser.smoothingTimeConstant = 0.45;
+      srcNode.connect(analyser);
+
+      _avMicStream = stream;
+      _avMicCtx = ctx;
+      _avMicSrc = srcNode;
+      _avMicAnalyser = analyser;
+      _avMicDeviceId = resolvedId;
+      if (ctx.state === 'suspended') {
+        bindAvMicGestureResume();
+      }
+      if (typeof localStorage !== 'undefined') {
+        try { localStorage.setItem(AV_MIC_ACTIVE_KEY, '1'); } catch {}
+      }
+
+      const buf = new Float32Array(analyser.fftSize);
+      const sock = window.socket || (typeof io === 'function' ? (window.socket = io()) : null);
+      _avMicTimer = setInterval(() => {
+        if (!_avMicAnalyser || !_avMicStream) {
+          stopAvMic({ userStopped: false });
+          return;
+        }
+        if (_avMicCtx && _avMicCtx.state === 'suspended') {
+          if (typeof _avMicCtx.resume === 'function') {
+            try { _avMicCtx.resume().catch(() => {}); } catch {}
+          }
+          bindAvMicGestureResume();
+          return;
+        }
+        _avMicAnalyser.getFloatTimeDomainData(buf);
+        let sum = 0;
+        for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+        const rms = Math.sqrt(sum / buf.length);
+        const db = rms > 0.0001 ? Math.max(-60, Math.min(0, 20 * Math.log10(rms))) : -60;
+        const level = Math.max(0, Math.min(1, (db + 60) / 60));
+        if (sock && typeof sock.emit === 'function') {
+          sock.emit('avatar-voice-input', { db, level });
+        }
+      }, 40);
+
+      emitAvMicStatus('active', { fallbackDefault: wantedId !== '' && resolvedId === '' });
+      return { ok: true, deviceId: resolvedId };
+    } catch {
+      if (mySeq !== _avMicSeq) return { ok: false, reason: 'superseded' };
+      stopAvMic({ userStopped: true, keepState: true });
+      emitAvMicStatus('error', { reason: 'denied' });
+      return { ok: false, reason: 'denied' };
+    }
+  }
+
+  async function autoResumeAvMic() {
+    if (!isLoopbackHost()) return;
+    if (typeof localStorage === 'undefined') return;
+    let shouldResume = false;
+    try { shouldResume = localStorage.getItem(AV_MIC_ACTIVE_KEY) === '1'; } catch {}
+    if (!shouldResume) return;
+    bindAvMicGuards();
+    try {
+      const r = await fetch('/api/avatar/settings');
+      if (!r.ok) return;
+      const s = await r.json();
+      if (!s || s.perfEnabled !== true || s.voiceSource !== 'local-mic') {
+        try { localStorage.removeItem(AV_MIC_ACTIVE_KEY); } catch {}
+        return;
+      }
+      let devId = typeof s.localMicDeviceId === 'string' ? s.localMicDeviceId : '';
+      if (!devId) {
+        try {
+          const ar = await fetch('/api/audio-settings');
+          if (ar.ok) {
+            const ad = await ar.json();
+            if (ad && typeof ad.inputDeviceId === 'string') devId = ad.inputDeviceId;
+          }
+        } catch {}
+      }
+      await startAvMic(devId);
+    } catch {}
+  }
+
   // ── Public Init ───────────────────────────────────────────────────
   async function init(activePage) {
     _activePage = activePage || 'dashboard';
@@ -1063,6 +1317,7 @@ const KSK = (() => {
     injectShell();
     applyPageStrings();
     initTikTokStatus();
+    autoResumeAvMic();
   }
 
   window.openConnect = openConnect;
@@ -1079,6 +1334,16 @@ const KSK = (() => {
     closeConnect,
     refreshConnectModal,
     isConnectOpen,
-    copyText
+    copyText,
+    avatarMic: {
+      start: startAvMic,
+      stop: stopAvMic,
+      isActive: () => Boolean(_avMicStream && _avMicState === 'active'),
+      getStatus: () => ({
+        active: Boolean(_avMicStream && _avMicState === 'active'),
+        state: _avMicState,
+        deviceId: _avMicDeviceId,
+      }),
+    },
   };
 })();

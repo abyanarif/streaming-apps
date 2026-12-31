@@ -794,10 +794,19 @@
   align-items: center;
   gap: var(--s-2);
 }
+.obs-ws-pw-row .input {
+  min-width: 0;
+}
 .obs-ws-pw-row .btn-compact {
   height: 40px;
   min-width: 40px;
   padding: 0 var(--s-2);
+  flex-shrink: 0;
+}
+.obs-ws-pw-saved {
+  font-size: 11px;
+  color: var(--success);
+  margin-top: 2px;
 }
 .obs-ws-actions {
   display: flex;
