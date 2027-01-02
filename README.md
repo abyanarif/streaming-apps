@@ -4,20 +4,30 @@
 
 > **Tidak perlu install Node.js atau buka terminal.** Download installer `.exe`, klik dua kali, install, langsung pakai.
 
-[![Download v0.0.13](https://img.shields.io/badge/Download-v0.0.13%20(.exe)-2563eb?style=for-the-badge)](https://github.com/abyanarif/streaming-apps/releases/latest)
+[![Download v0.0.14](https://img.shields.io/badge/Download-v0.0.14%20(.exe)-2563eb?style=for-the-badge)](https://github.com/abyanarif/streaming-apps/releases/latest)
 
 ---
 
 ## Download & Install (Untuk Pemula)
 
 1. Buka halaman [**Releases Terbaru**](https://github.com/abyanarif/streaming-apps/releases/latest).
-2. Di bagian **Assets**, klik file installer berakhiran **`.exe`** (contoh: `Stream.Kit.AIO.Setup.0.0.13.exe` atau `Stream-Kit-AIO-Setup-0.0.13.exe`).
+2. Di bagian **Assets**, klik file installer berakhiran **`.exe`** (contoh: `Stream.Kit.AIO.Setup.0.0.14.exe` atau `Stream-Kit-AIO-Setup-0.0.14.exe`).
 3. Klik dua kali file yang sudah diunduh.
    - Jika muncul peringatan **Windows SmartScreen** (*"Windows protected your PC"*), ini normal untuk aplikasi open-source yang belum memakai sertifikat code-signing berbayar. Klik **More info** lalu **Run anyway**.
 4. Ikuti wizard instalasi (**Next → Next → Install**).
 5. Buka **Stream Kit AIO** dari shortcut **Desktop** atau **Start Menu**.
 
-> **Catatan upgrade dari v0.0.2 – v0.0.12:** Tutup aplikasi lama terlebih dahulu (klik kanan ikon di **system tray** pojok kanan bawah → **Keluar**) sebelum menjalankan installer v0.0.13. Seluruh data media dan pengaturanmu di `%APPDATA%\Stream Kit AIO` tetap aman.
+> **Catatan upgrade dari v0.0.2 – v0.0.13:** Tutup aplikasi lama terlebih dahulu (klik kanan ikon di **system tray** pojok kanan bawah → **Keluar**) sebelum menjalankan installer v0.0.14. Seluruh data media dan pengaturanmu di `%APPDATA%\Stream Kit AIO` tetap aman.
+
+---
+
+## Perbaikan Patch v0.0.14
+
+- **Perbaikan Modal & Grid Deck Settings** —
+  - `dialog.modal` kini memakai `height: fit-content`, `backdrop-filter: blur(...)` pada modal/overlay/dropdown/backdrop dihapus untuk mengurangi beban GPU, dan kontras `--backdrop` disesuaikan.
+  - Toggle di **Deck Settings** (`#settings-modal`) dipindah ke `data-toggle-for` dengan `flushSaveSettings()` saat modal ditutup agar perubahan langsung tersimpan tanpa race.
+  - Sel grid ukuran Deck (`.dk-gsz-cell.selected` dan `.hover`) kini lebih kontras saat dipilih.
+- **Dokumentasi Fitur LAN** — Menambahkan [docs/LAN_CONNECT.md](docs/LAN_CONNECT.md) yang menjelaskan mekanisme binding `0.0.0.0`, pemilihan adapter IP, QR/kode pairing 6 digit, allowlist, dan diagnostik LAN.
 
 ---
 
