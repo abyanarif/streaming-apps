@@ -4,20 +4,35 @@
 
 > **Tidak perlu install Node.js atau buka terminal.** Download installer `.exe`, klik dua kali, install, langsung pakai.
 
-[![Download v0.0.14](https://img.shields.io/badge/Download-v0.0.14%20(.exe)-2563eb?style=for-the-badge)](https://github.com/abyanarif/streaming-apps/releases/latest)
+[![Download v0.0.15](https://img.shields.io/badge/Download-v0.0.15%20(.exe)-2563eb?style=for-the-badge)](https://github.com/abyanarif/streaming-apps/releases/latest)
 
 ---
 
 ## Download & Install (Untuk Pemula)
 
 1. Buka halaman [**Releases Terbaru**](https://github.com/abyanarif/streaming-apps/releases/latest).
-2. Di bagian **Assets**, klik file installer berakhiran **`.exe`** (contoh: `Stream.Kit.AIO.Setup.0.0.14.exe` atau `Stream-Kit-AIO-Setup-0.0.14.exe`).
+2. Di bagian **Assets**, klik file installer berakhiran **`.exe`** (contoh: `Stream.Kit.AIO.Setup.0.0.15.exe` atau `Stream-Kit-AIO-Setup-0.0.15.exe`).
 3. Klik dua kali file yang sudah diunduh.
    - Jika muncul peringatan **Windows SmartScreen** (*"Windows protected your PC"*), ini normal untuk aplikasi open-source yang belum memakai sertifikat code-signing berbayar. Klik **More info** lalu **Run anyway**.
 4. Ikuti wizard instalasi (**Next → Next → Install**).
 5. Buka **Stream Kit AIO** dari shortcut **Desktop** atau **Start Menu**.
 
-> **Catatan upgrade dari v0.0.2 – v0.0.13:** Tutup aplikasi lama terlebih dahulu (klik kanan ikon di **system tray** pojok kanan bawah → **Keluar**) sebelum menjalankan installer v0.0.14. Seluruh data media dan pengaturanmu di `%APPDATA%\Stream Kit AIO` tetap aman.
+> **Catatan upgrade dari v0.0.2 – v0.0.14:** Tutup aplikasi lama terlebih dahulu (klik kanan ikon di **system tray** pojok kanan bawah → **Keluar**) sebelum menjalankan installer v0.0.15. Seluruh data media dan pengaturanmu di `%APPDATA%\Stream Kit AIO` tetap aman.
+
+---
+
+## Yang Baru di v0.0.15
+
+- **OBS Overlay Leaderboard Top Like & Top Gift (Terpisah & Gabungan)** —
+  - URL bersih khusus OBS & LAN 2-PC: **`/obs-top-like`**, **`/obs-top-gift`**, dan **`/obs-leaderboard`** (berdampingan atau rotasi otomatis).
+  - **8 tema** adaptasi dari chat overlay (`bersih`, `neon`, `tegas`, `radio`, `paketdata`, `retro`, `cozy`, `karcis`) dengan pengaturan independen per panel (tema, opasitas, ukuran teks, batas peringkat Top 3/5/10, judul, foto profil).
+  - Deduplikasi **gift combo** berbasis delta `repeatCount` sehingga koin tidak pernah terhitung ganda, lengkap dengan aksi **Tes** dan **Reset** terpisah per panel.
+- **Sistem Subathon Timer (`/obs-subathon`)** —
+  - Tersedia di dalam **tab Donasi** dengan toggle **Aktifkan Subathon**, terhubung ke **Saweria**, **SociaBuzz**, dan **TikTok Gift (koin)** (anti-dobel combo).
+  - **3 mode hitung kelipatan:** `Kelipatan penuh (floor)`, `Akumulasi sisa (celengan)`, dan `Proporsional (exact)`, lengkap dengan pengali bonus (`1x`, `1.5x`, `2x`), batas maks tambahan, dan kalkulator pratinjau langsung.
+  - **Waktu awal kustom (Jam / Menit / Detik)** + tombol preset (`30 mnt`, `1 jam`, `2 jam`, `3 jam`) & tombol **Terapkan waktu awal**.
+  - **Animasi penambahan di OBS** (floating `+MM:SS`, punch jam utama, count-up roll, toast donatur, 8 tema, peringatan `< 5 menit`), **sistem tes dua mode** (aman tanpa mengubah timer atau nyata), serta tombol reset **Hold-to-Confirm** (1,2 detik) + popup konfirmasi ganda.
+  - Perbaikan label menjadi **Tema Subaton**.
 
 ---
 
