@@ -421,11 +421,24 @@ function saveSettings() {
   if (_isLan) return;
   clearTimeout(settingsSaveTimer);
   settingsSaveTimer = setTimeout(() => {
+    settingsSaveTimer = null;
     fetch('/api/deck-settings', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(settings)
     }).catch(() => {});
   }, 300);
+}
+function flushSaveSettings(force = false) {
+  if (_isLan) return;
+  if (!force && !settingsSaveTimer) return;
+  if (settingsSaveTimer) {
+    clearTimeout(settingsSaveTimer);
+    settingsSaveTimer = null;
+  }
+  fetch('/api/deck-settings', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(settings)
+  }).catch(() => {});
 }
 
 /* ── LOAD FILES ──────────────────────────────────────────── */
@@ -871,62 +884,91 @@ async function trigger(name) {
 /* ── SETTINGS PANEL ──────────────────────────────────────── */
 const settingsModal = document.getElementById('settings-modal');
 function openSettings() { buildGszGrid(); updateToggle(); applyShortcutVisibility(); settingsModal.showModal(); }
-function closeSettings() { settingsModal.close(); }
-settingsModal.addEventListener('click', e => { if (e.target === settingsModal) closeSettings(); });
+function closeSettings() { flushSaveSettings(); settingsModal.close(); }
+settingsModal.addEventListener('click', e => {
+  if (e.target === settingsModal) { closeSettings(); return; }
+  const row = e.target.closest('.dk-toggle-row[data-toggle-for]');
+  if (!row || e.target.closest('label.toggle')) return;
+  const input = document.getElementById(row.dataset.toggleFor);
+  if (!input || input.disabled) return;
+  input.checked = !input.checked;
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+});
 
 let hoverCols = 4, hoverRows = 4;
+let _gszCells = [];
+let _lastHoverR = 0, _lastHoverC = 0;
 function buildGszGrid() {
   const g = document.getElementById('gsz-grid');
-  let html = '';
-  for (let r = 1; r <= 6; r++) {
-    for (let c = 1; c <= 8; c++) {
-      html += `<div class="dk-gsz-cell${(r <= (settings.rows || 4) && c <= (settings.cols || 4)) ? ' hover' : ''}"
-        data-r="${r}" data-c="${c}"></div>`;
+  const cols = settings.cols || 4, rows = settings.rows || 4;
+  if (!_gszCells.length) {
+    let html = '';
+    for (let r = 1; r <= 6; r++) {
+      for (let c = 1; c <= 8; c++) {
+        html += `<div class="dk-gsz-cell" data-r="${r}" data-c="${c}"></div>`;
+      }
     }
+    g.innerHTML = html;
+    _gszCells = Array.from(g.querySelectorAll('.dk-gsz-cell')).map(el => ({
+      el, r: +el.dataset.r, c: +el.dataset.c
+    }));
   }
-  g.innerHTML = html;
-  document.getElementById('gsz-label').textContent = `${settings.cols || 4} \u00d7 ${settings.rows || 4}`;
+  for (let i = 0; i < _gszCells.length; i++) {
+    const item = _gszCells[i];
+    item.el.classList.toggle('selected', item.r <= rows && item.c <= cols);
+    item.el.classList.remove('hover');
+  }
+  _lastHoverR = 0; _lastHoverC = 0;
+  document.getElementById('gsz-label').textContent = `${cols} \u00d7 ${rows}`;
 }
 document.getElementById('gsz-grid').addEventListener('mouseover', e => {
   const cell = e.target.closest('.dk-gsz-cell');
   if (!cell) return;
   const r = +cell.dataset.r, c = +cell.dataset.c;
-  document.querySelectorAll('.dk-gsz-cell').forEach(el => {
-    el.classList.toggle('hover', +el.dataset.r <= r && +el.dataset.c <= c);
-  });
+  if (r === _lastHoverR && c === _lastHoverC) return;
+  _lastHoverR = r; _lastHoverC = c;
+  for (let i = 0; i < _gszCells.length; i++) {
+    const item = _gszCells[i];
+    item.el.classList.toggle('hover', item.r <= r && item.c <= c);
+  }
   document.getElementById('gsz-label').textContent = `${c} \u00d7 ${r}`;
 });
 document.getElementById('gsz-grid').addEventListener('mouseleave', () => {
-  document.querySelectorAll('.dk-gsz-cell').forEach(el => {
-    el.classList.toggle('hover', +el.dataset.r <= (settings.rows || 4) && +el.dataset.c <= (settings.cols || 4));
-  });
-  document.getElementById('gsz-label').textContent = `${settings.cols || 4} \u00d7 ${settings.rows || 4}`;
+  if (_lastHoverR === 0 && _lastHoverC === 0) return;
+  _lastHoverR = 0; _lastHoverC = 0;
+  const cols = settings.cols || 4, rows = settings.rows || 4;
+  for (let i = 0; i < _gszCells.length; i++) {
+    _gszCells[i].el.classList.remove('hover');
+  }
+  document.getElementById('gsz-label').textContent = `${cols} \u00d7 ${rows}`;
 });
 document.getElementById('gsz-grid').addEventListener('click', e => {
   const cell = e.target.closest('.dk-gsz-cell');
   if (!cell) return;
   settings.cols = +cell.dataset.c; settings.rows = +cell.dataset.r;
-  saveSettings(); buildGszGrid(); applyGridSize(); updateCounterDisplay();
+  flushSaveSettings(true); buildGszGrid(); applyGridSize(); updateCounterDisplay();
 });
 
-function toggleHideAll() {
-  settings.hideAll = !settings.hideAll;
+function toggleHideAll(forceVal) {
+  const prevTab = curTab;
+  settings.hideAll = typeof forceVal === 'boolean' ? forceVal : !settings.hideAll;
   if (settings.hideAll && curTab === 'all') {
     const tabs = settings.tabs || [];
     curTab = tabs.length ? tabs[0].id : 'all';
   }
-  saveSettings(); updateToggle(); renderTabs(); render();
+  flushSaveSettings(true); updateToggle(); renderTabs();
+  if (curTab !== prevTab) render();
 }
-function toggleHideMobileUI() {
-  settings.hideMobileUI = !settings.hideMobileUI;
-  saveSettings(); updateToggle(); applyMobileClean();
+function toggleHideMobileUI(forceVal) {
+  settings.hideMobileUI = typeof forceVal === 'boolean' ? forceVal : !settings.hideMobileUI;
+  flushSaveSettings(true); updateToggle(); applyMobileClean();
 }
 function applyMobileClean() {
   document.querySelector('.dk-main').classList.toggle('mobile-clean', !!settings.hideMobileUI);
 }
-function toggleShowShortcuts() {
-  settings.showShortcuts = !settings.showShortcuts;
-  saveSettings(); updateToggle(); render();
+function toggleShowShortcuts(forceVal) {
+  settings.showShortcuts = typeof forceVal === 'boolean' ? forceVal : !settings.showShortcuts;
+  flushSaveSettings(true); updateToggle();
 }
 function updateToggle() {
   document.getElementById('hide-all-toggle').checked = !!settings.hideAll;
@@ -951,14 +993,18 @@ function applyShortcutVisibility() {
   const deckToggle = document.getElementById('deck-sc-toggle');
   if (deckToggle) deckToggle.checked = enabled;
 }
-function toggleShortcutFromDeck() {
-  const newVal = !isShortcutEnabled();
+function toggleShortcutFromDeck(forceVal) {
+  const newVal = typeof forceVal === 'boolean' ? forceVal : !isShortcutEnabled();
   localStorage.setItem('shortcuts_enabled', String(newVal));
   applyShortcutVisibility(); updateGlobalKeyListeners();
   try { new BroadcastChannel('ksk').postMessage({ type: 'shortcuts_toggle', enabled: newVal }); } catch {}
   try { if (window.kskElectron && window.kskElectron.setShortcutEnabled) window.kskElectron.setShortcutEnabled(newVal); } catch {}
   toast(newVal ? 'Shortcut aktif' : 'Shortcut dimatikan');
 }
+document.getElementById('hide-all-toggle')?.addEventListener('change', e => toggleHideAll(e.target.checked));
+document.getElementById('hide-mobile-toggle')?.addEventListener('change', e => toggleHideMobileUI(e.target.checked));
+document.getElementById('show-shortcuts-toggle')?.addEventListener('change', e => toggleShowShortcuts(e.target.checked));
+document.getElementById('deck-sc-toggle')?.addEventListener('change', e => toggleShortcutFromDeck(e.target.checked));
 
 /* ── TAB PANEL ───────────────────────────────────────────── */
 const tabModal = document.getElementById('tab-modal');
@@ -2252,7 +2298,7 @@ document.querySelector('.dk-gwrap').addEventListener('touchmove', () => { clearT
 /* ── INIT ────────────────────────────────────────────────── */
 (async () => {
   await loadSettingsFromServer();
-  applyGridSize(); applyMobileClean(); applyShortcutVisibility();
+  applyGridSize(); applyMobileClean(); updateToggle(); applyShortcutVisibility();
   await loadCounters();
   await loadObsState();
   await loadAvatarState();
@@ -2270,14 +2316,31 @@ document.querySelector('.dk-gwrap').addEventListener('touchmove', () => { clearT
   }
 
   socket.on('deck-settings-updated', (data) => {
+    const prev = settings;
+    const next = { ...defSettings(), ...data };
+    if (JSON.stringify(next) === JSON.stringify(prev)) return;
+    const structureChanged =
+      prev.hideAll !== next.hideAll ||
+      JSON.stringify(prev.tabs) !== JSON.stringify(next.tabs) ||
+      JSON.stringify(prev.globalOrder) !== JSON.stringify(next.globalOrder) ||
+      JSON.stringify(prev.obsCards) !== JSON.stringify(next.obsCards) ||
+      JSON.stringify(prev.avatarCards) !== JSON.stringify(next.avatarCards) ||
+      JSON.stringify(prev.shortcuts) !== JSON.stringify(next.shortcuts) ||
+      JSON.stringify(prev.counterColors) !== JSON.stringify(next.counterColors);
     const wasTab = curTab;
-    settings = { ...defSettings(), ...data };
+    settings = next;
     const keepVirtualObs = wasTab === '__obs__' && obsState.enabled === true;
     const keepVirtualAv = wasTab === '__avatar__' && avatarState.enabled === true;
     if (!keepVirtualObs && !keepVirtualAv && !settings.tabs.find(t => t.id === wasTab)) {
       curTab = settings.hideAll ? (settings.tabs[0]?.id || 'all') : 'all';
     }
-    renderTabs(); render(); applyMobileClean(); updateCounterDisplay();
+    if (structureChanged || curTab !== wasTab) {
+      renderTabs(); render();
+    } else {
+      applyGridSize();
+    }
+    applyMobileClean(); updateToggle(); updateCounterDisplay();
+    if (settingsModal && settingsModal.open) buildGszGrid();
   });
 
   socket.on('obs-ws-status', (data) => {

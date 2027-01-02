@@ -450,7 +450,7 @@ dialog.modal {
   position: fixed;
   inset: 0;
   width: min(560px, calc(100vw - var(--s-6)));
-  height: auto;
+  height: fit-content;
   max-height: calc(100vh - var(--s-7));
   margin: auto;
   padding: 0;
@@ -466,7 +466,6 @@ dialog.modal {
 }
 dialog.modal::backdrop {
   background: var(--backdrop);
-  backdrop-filter: blur(4px);
 }
 dialog.modal:not([open]) {
   display: none !important;

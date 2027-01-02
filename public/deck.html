@@ -85,14 +85,14 @@
     </div>
     <div>
       <div class="dk-fl">Tab "All"</div>
-      <div class="dk-toggle-row" onclick="toggleHideAll()">
+      <div class="dk-toggle-row" data-toggle-for="hide-all-toggle">
         <span>Hide "All" tab</span>
         <label class="toggle"><input type="checkbox" id="hide-all-toggle"><span class="toggle-track"></span></label>
       </div>
     </div>
     <div>
       <div class="dk-fl">Mobile</div>
-      <div class="dk-toggle-row" onclick="toggleHideMobileUI()">
+      <div class="dk-toggle-row" data-toggle-for="hide-mobile-toggle">
         <span>Hide menu on mobile</span>
         <label class="toggle"><input type="checkbox" id="hide-mobile-toggle"><span class="toggle-track"></span></label>
       </div>
@@ -100,7 +100,7 @@
     </div>
     <div id="shortcut-display-section">
       <div class="dk-fl">Shortcut Display</div>
-      <div class="dk-toggle-row" onclick="toggleShowShortcuts()">
+      <div class="dk-toggle-row" data-toggle-for="show-shortcuts-toggle">
         <span>Tampilkan shortcut di card</span>
         <label class="toggle"><input type="checkbox" id="show-shortcuts-toggle"><span class="toggle-track"></span></label>
       </div>
@@ -108,7 +108,7 @@
     </div>
     <div>
       <div class="dk-fl">Keyboard Shortcut</div>
-      <div class="dk-toggle-row" id="deck-sc-toggle-row" onclick="toggleShortcutFromDeck()">
+      <div class="dk-toggle-row" id="deck-sc-toggle-row" data-toggle-for="deck-sc-toggle">
         <span>Aktifkan keyboard shortcut</span>
         <label class="toggle"><input type="checkbox" id="deck-sc-toggle"><span class="toggle-track"></span></label>
       </div>
