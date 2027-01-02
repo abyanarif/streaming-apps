@@ -415,7 +415,6 @@ body {
   border-radius: var(--r-md);
   padding: var(--s-2);
   box-shadow: var(--shadow-pop);
-  backdrop-filter: blur(16px);
   z-index: 60;
 }
 .ksk-obs-dd.open { display: block; }
@@ -501,7 +500,6 @@ body {
   position: fixed;
   inset: 0;
   background: var(--backdrop);
-  backdrop-filter: blur(3px);
   z-index: 45;
   opacity: 0;
   transition: opacity 220ms var(--ease);

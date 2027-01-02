@@ -542,7 +542,6 @@
   position: fixed;
   inset: 0;
   background: var(--backdrop);
-  backdrop-filter: blur(10px);
   z-index: 9999;
   display: flex;
   align-items: center;

@@ -589,4 +589,47 @@ describe('Direct 1-click sidebar links for K/D Counter and About', () => {
       assert.deepEqual(replaced, ['/'], `Expected history.replaceState to '/' for ${c.search}`);
     }
   });
+
+  it('guards Deck Settings modal sizing, toggle wiring, and grid selection CSS', () => {
+    const componentsCss = fs.readFileSync(path.join(ROOT, 'public', 'css', 'components.css'), 'utf8');
+    const deckHtml = fs.readFileSync(path.join(ROOT, 'public', 'deck.html'), 'utf8');
+    const deckCss = fs.readFileSync(path.join(ROOT, 'public', 'css', 'pages', 'deck.css'), 'utf8');
+    const deckJs = fs.readFileSync(DECK_JS_PATH, 'utf8');
+
+    const dialogBlock = componentsCss.match(/dialog\.modal\s*\{[\s\S]*?\}/);
+    assert.ok(dialogBlock, 'Expected dialog.modal rule in components.css');
+    assert.match(dialogBlock[0], /height:\s*fit-content\s*;/);
+    assert.doesNotMatch(dialogBlock[0], /height:\s*auto\s*;/);
+
+    const settingsModalHtml = deckHtml.match(/<dialog[^>]*id="settings-modal"[\s\S]*?<\/dialog>/);
+    assert.ok(settingsModalHtml, 'Expected #settings-modal in deck.html');
+    const toggleRows = settingsModalHtml[0].match(/<div[^>]*class="dk-toggle-row"[^>]*>/g) || [];
+    assert.equal(toggleRows.length, 4, 'Expected 4 .dk-toggle-row controls in #settings-modal');
+    for (const row of toggleRows) {
+      assert.doesNotMatch(row, /\bonclick\s*=/i, `Inline onclick found on toggle row: ${row}`);
+      assert.match(row, /\bdata-toggle-for="[^"]+"/);
+    }
+
+    const gszSelected = deckCss.match(/\.dk-gsz-cell\.selected\s*\{[\s\S]*?\}/);
+    const gszHover = deckCss.match(/\.dk-gsz-cell\.hover\s*\{[\s\S]*?\}/);
+    assert.ok(gszSelected, 'Expected .dk-gsz-cell.selected rule in deck.css');
+    assert.ok(gszHover, 'Expected .dk-gsz-cell.hover rule in deck.css');
+    assert.doesNotMatch(gszSelected[0], /#[0-9a-fA-F]{3,8}/);
+    assert.doesNotMatch(gszHover[0], /#[0-9a-fA-F]{3,8}/);
+
+    assert.match(deckJs, /function\s+flushSaveSettings\s*\(/);
+    assert.match(deckJs, /await\s+loadSettingsFromServer\(\);\s*[\s\S]{0,120}updateToggle\(\);/);
+    assert.match(deckJs, /deck-settings-updated[\s\S]{0,1500}updateToggle\(\)/);
+    assert.match(deckJs, /e\.target\.closest\('label\.toggle'\)/);
+
+    const shellCss = fs.readFileSync(SHELL_CSS_PATH, 'utf8');
+    const dashboardCss = fs.readFileSync(path.join(ROOT, 'public', 'css', 'pages', 'dashboard.css'), 'utf8');
+    assert.doesNotMatch(componentsCss, /backdrop-filter/i);
+    assert.doesNotMatch(shellCss, /backdrop-filter/i);
+    assert.doesNotMatch(dashboardCss, /backdrop-filter/i);
+
+    const gszCell = deckCss.match(/\.dk-gsz-cell\s*\{[\s\S]*?\}/);
+    assert.ok(gszCell, 'Expected .dk-gsz-cell rule in deck.css');
+    assert.doesNotMatch(gszCell[0], /transition:\s*all/i);
+  });
 });

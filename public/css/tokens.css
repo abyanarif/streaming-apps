@@ -34,7 +34,7 @@
   /* Elevation */
   --glow: 0 8px 32px rgb(124 58 237 / .35);
   --shadow-pop: 0 16px 48px rgb(10 5 24 / .6);
-  --backdrop: rgb(10 5 24 / .65);
+  --backdrop: rgb(10 5 24 / .76);
 
   /* Radii */
   --r-sm: 8px;
@@ -78,5 +78,5 @@
   --danger: #B03A18;
   --glow: 0 8px 24px rgb(124 58 237 / .22);
   --shadow-pop: 0 16px 40px rgb(28 18 51 / .18);
-  --backdrop: rgb(28 18 51 / .45);
+  --backdrop: rgb(28 18 51 / .52);
 }
