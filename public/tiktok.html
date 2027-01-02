@@ -11,6 +11,8 @@
 <link rel="stylesheet" href="/css/shell.css">
 <link rel="stylesheet" href="/css/pages/tiktok.css">
 <link rel="stylesheet" href="/css/chat-themes.css">
+<link rel="stylesheet" href="/css/pages/obs-leaderboard.css">
+<link rel="stylesheet" href="/css/pages/obs-subathon.css">
 </head>
 <body>
 <nav id="ksk-sidebar"></nav>
@@ -615,6 +617,189 @@
             </div>
           </div>
 
+          <div class="tt-card" id="lb-settings-card">
+            <div class="tt-card-body">
+              <div class="tt-card-title-row">
+                <h2 class="tt-section-title" data-i18n="tt_lb_title">Leaderboard Top Like &amp; Top Gift (OBS)</h2>
+              </div>
+              <p class="tt-hint" data-i18n="tt_lb_hint">Atur Top Like dan Top Gift secara terpisah dengan tema, ukuran, dan URL OBS sendiri, atau gabungkan keduanya. Gift combo dihitung akurat tanpa dobel.</p>
+
+              <div class="lb-scope-bar" role="tablist" aria-label="Pilih overlay leaderboard">
+                <button type="button" class="theme-cat-btn lb-scope-btn active" role="tab" id="lb-scope-likes" data-lb-scope="likes" aria-selected="true" data-i18n="tt_lb_scope_likes">Top Like</button>
+                <button type="button" class="theme-cat-btn lb-scope-btn" role="tab" id="lb-scope-gifts" data-lb-scope="gifts" aria-selected="false" data-i18n="tt_lb_scope_gifts">Top Gift</button>
+                <button type="button" class="theme-cat-btn lb-scope-btn" role="tab" id="lb-scope-combined" data-lb-scope="combined" aria-selected="false" data-i18n="tt_lb_scope_combined">Gabungan</button>
+              </div>
+
+              <div id="lb-board-fields">
+                <div class="tt-overlay-member-opt">
+                  <label class="tt-toggle-wrap">
+                    <span class="tt-toggle-lbl" id="lb-board-enabled-lbl" data-i18n="tt_lb_enable_likes">Aktifkan Top Like</span>
+                    <span class="toggle"><input type="checkbox" id="tgl-lb-board-enabled" checked><span class="toggle-track"></span></span>
+                  </label>
+                </div>
+
+                <div class="tt-field">
+                  <span class="tt-lbl" data-i18n="tt_lb_theme_label">Tema leaderboard</span>
+                  <div class="lb-theme-grid" role="group" aria-label="Pilih tema leaderboard">
+                    <button type="button" class="theme-btn lb-theme-btn active" data-lb-theme="bersih">
+                      <div class="theme-preview" data-preview="bersih">Aa Bb</div>
+                      <span data-i18n="tt_theme_bersih">Bersih</span>
+                    </button>
+                    <button type="button" class="theme-btn lb-theme-btn" data-lb-theme="neon">
+                      <div class="theme-preview" data-preview="neon">Aa Bb</div>
+                      <span data-i18n="tt_theme_neon">Neon</span>
+                    </button>
+                    <button type="button" class="theme-btn lb-theme-btn" data-lb-theme="tegas">
+                      <div class="theme-preview" data-preview="tegas">Aa Bb</div>
+                      <span data-i18n="tt_theme_tegas">Tegas</span>
+                    </button>
+                    <button type="button" class="theme-btn lb-theme-btn" data-lb-theme="radio">
+                      <div class="theme-preview" data-preview="radio">Aa Bb</div>
+                      <span data-i18n="tt_theme_radio">Radio</span>
+                    </button>
+                    <button type="button" class="theme-btn lb-theme-btn" data-lb-theme="paketdata">
+                      <div class="theme-preview" data-preview="paketdata">Aa Bb</div>
+                      <span data-i18n="tt_theme_paketdata">Paket Data</span>
+                    </button>
+                    <button type="button" class="theme-btn lb-theme-btn" data-lb-theme="retro">
+                      <div class="theme-preview" data-preview="retro">Aa Bb</div>
+                      <span data-i18n="tt_theme_retro">Retro</span>
+                    </button>
+                    <button type="button" class="theme-btn lb-theme-btn" data-lb-theme="cozy">
+                      <div class="theme-preview" data-preview="cozy">Aa Bb</div>
+                      <span data-i18n="tt_theme_cozy">Cozy</span>
+                    </button>
+                    <button type="button" class="theme-btn lb-theme-btn" data-lb-theme="karcis">
+                      <div class="theme-preview" data-preview="karcis">Aa Bb</div>
+                      <span data-i18n="tt_theme_karcis">Karcis</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="tt-grid-3">
+                  <div class="tt-field">
+                    <label class="tt-lbl" for="lb-board-top" data-i18n="tt_lb_top_count">Jumlah peringkat</label>
+                    <select class="input tt-field-input" id="lb-board-top">
+                      <option value="3">Top 3</option>
+                      <option value="5" selected>Top 5</option>
+                      <option value="10">Top 10</option>
+                    </select>
+                  </div>
+                  <div class="tt-field">
+                    <label class="tt-lbl" for="lb-board-fs" data-i18n="tt_overlay_font_size">Ukuran teks</label>
+                    <input type="number" class="input tt-field-input" id="lb-board-fs" value="14" min="11" max="22">
+                  </div>
+                  <div class="tt-field">
+                    <label class="tt-lbl" for="lb-board-op"><span data-i18n="tt_overlay_opacity">Opasitas</span> (<span class="tabnum" id="lb-board-op-val">88%</span>)</label>
+                    <input type="range" class="tt-range" id="lb-board-op" min="0.3" max="1" step="0.02" value="0.88">
+                  </div>
+                </div>
+
+                <div class="tt-field">
+                  <label class="tt-lbl" for="lb-board-title" data-i18n="tt_lb_board_title_label">Judul panel</label>
+                  <input type="text" class="input tt-field-input" id="lb-board-title" value="Top Like" maxlength="40">
+                </div>
+
+                <div class="tt-overlay-member-opt">
+                  <label class="tt-toggle-wrap">
+                    <span class="tt-toggle-lbl" data-i18n="tt_lb_show_total">Tampilkan total like / koin di header</span>
+                    <span class="toggle"><input type="checkbox" id="tgl-lb-board-total" checked><span class="toggle-track"></span></span>
+                  </label>
+                </div>
+                <div class="tt-overlay-member-opt">
+                  <label class="tt-toggle-wrap">
+                    <span class="tt-toggle-lbl" data-i18n="tt_lb_show_avatar">Tampilkan foto profil di peringkat</span>
+                    <span class="toggle"><input type="checkbox" id="tgl-lb-board-avatar"><span class="toggle-track"></span></span>
+                  </label>
+                </div>
+                <div class="tt-overlay-member-opt">
+                  <label class="tt-toggle-wrap">
+                    <span class="tt-toggle-lbl" data-i18n="tt_lb_hide_empty">Sembunyikan panel saat belum ada data</span>
+                    <span class="toggle"><input type="checkbox" id="tgl-lb-board-hide-empty"><span class="toggle-track"></span></span>
+                  </label>
+                </div>
+              </div>
+
+              <div id="lb-combined-fields" class="hidden">
+                <div class="tt-overlay-member-opt">
+                  <label class="tt-toggle-wrap">
+                    <span class="tt-toggle-lbl" data-i18n="tt_lb_active">Aktifkan leaderboard</span>
+                    <span class="toggle"><input type="checkbox" id="tgl-lb-ov" checked><span class="toggle-track"></span></span>
+                  </label>
+                </div>
+                <div class="tt-grid-2">
+                  <div class="tt-field">
+                    <label class="tt-lbl" for="lb-mode" data-i18n="tt_lb_mode_label">Mode gabungan</label>
+                    <select class="input tt-field-input" id="lb-mode">
+                      <option value="both" data-i18n="tt_lb_mode_both">Berdampingan (Like &amp; Gift)</option>
+                      <option value="rotate" data-i18n="tt_lb_mode_rotate">Bergantian otomatis</option>
+                    </select>
+                  </div>
+                  <div class="tt-field">
+                    <label class="tt-lbl" for="lb-rotate-sec" data-i18n="tt_lb_rotate_sec">Jeda ganti (detik)</label>
+                    <input type="number" class="input tt-field-input" id="lb-rotate-sec" value="8" min="3" max="60">
+                  </div>
+                </div>
+                <div class="tt-actions">
+                  <button type="button" class="btn btn-compact btn-secondary" id="btn-lb-sync-style">
+                    <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#copy"/></svg>
+                    <span data-i18n="tt_lb_sync_style">Samakan gaya Top Like ke Top Gift</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="theme-preview-box">
+                <div class="theme-preview-head">
+                  <span class="tt-lbl" data-i18n="tt_lb_preview_label">Pratinjau langsung</span>
+                  <div class="theme-bg-toggle" role="group" aria-label="Latar pratinjau leaderboard">
+                    <button type="button" class="theme-cat-btn active" id="btn-lb-prev-dark" data-i18n="tt_theme_bg_dark">Gelap</button>
+                    <button type="button" class="theme-cat-btn" id="btn-lb-prev-light" data-i18n="tt_theme_bg_light">Terang</button>
+                  </div>
+                </div>
+                <div class="theme-preview-stage lb-preview-stage" id="lb-preview-stage" data-bg="dark">
+                  <div id="lb-live-preview" class="lb-root lb-preview-root" data-mode="likes"></div>
+                </div>
+              </div>
+
+              <div class="obs-size-bar">
+                <span class="tt-lbl" data-i18n="tt_lb_url_label">URL OBS Browser Source</span>
+                <div class="obs-url-bar">
+                  <code class="font-mono" id="obs-lb-url-disp">/obs-top-like</code>
+                  <span class="obs-size-badge tabnum" id="obs-lb-size-disp">340 × 340 px</span>
+                  <button type="button" class="btn btn-compact btn-secondary" id="btn-copy-obs-lb-active">
+                    <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#copy"/></svg>
+                    <span data-i18n="tt_lb_copy_url">Salin URL OBS</span>
+                  </button>
+                </div>
+                <div class="lb-url-quick">
+                  <button type="button" class="btn btn-compact btn-ghost" id="btn-copy-obs-lb-likes">
+                    <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#copy"/></svg>
+                    <span data-i18n="tt_lb_copy_likes">Salin Top Like</span>
+                  </button>
+                  <button type="button" class="btn btn-compact btn-ghost" id="btn-copy-obs-lb-gifts">
+                    <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#copy"/></svg>
+                    <span data-i18n="tt_lb_copy_gifts">Salin Top Gift</span>
+                  </button>
+                  <button type="button" class="btn btn-compact btn-ghost" id="btn-copy-obs-lb">
+                    <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#copy"/></svg>
+                    <span data-i18n="tt_lb_copy_combined">Salin Gabungan</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="tt-actions">
+                <button type="button" class="btn btn-compact btn-ghost tt-btn-accent" id="btn-test-lb">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#play"/></svg>
+                  <span id="btn-test-lb-lbl" data-i18n="tt_lb_test_likes">Tes Top Like</span>
+                </button>
+                <button type="button" class="btn btn-compact btn-secondary" id="btn-reset-lb">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#rotate-ccw"/></svg>
+                  <span id="btn-reset-lb-lbl" data-i18n="tt_lb_reset_likes">Reset Top Like</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
           <div class="tt-card">
             <div class="tt-card-body">
               <h2 class="tt-section-title" data-i18n="tt_ingame_title">Chat overlay in-game</h2>
@@ -933,6 +1118,303 @@
               </div>
             </div>
           </div>
+
+          <!-- SUBATHON TIMER CARD (ALWAYS AVAILABLE) -->
+          <div class="tt-card" id="subathon-card">
+            <div class="tt-card-body">
+              <div class="tt-card-title-row">
+                <h2 class="tt-section-title" data-i18n="sub_title">Subathon Timer (OBS)</h2>
+                <label class="tt-toggle-wrap">
+                  <span class="tt-toggle-lbl" data-i18n="sub_enable_toggle">Aktifkan Subathon</span>
+                  <span class="toggle"><input type="checkbox" id="tgl-sub-enabled"><span class="toggle-track"></span></span>
+                </label>
+              </div>
+              <p class="tt-hint" data-i18n="sub_hint">Timer hitung mundur otomatis bertambah dari kelipatan donasi Saweria, SociaBuzz, dan TikTok Gift (koin) dengan animasi di OBS.</p>
+
+              <div id="sub-body" class="hidden">
+                <div class="yt-perf-inline hidden" id="sub-bridge-warn" role="status">
+                  <div class="yt-perf-inline-copy">
+                    <span class="tt-hint" data-i18n="sub_bridge_warn">Saweria/SociaBuzz belum memakai mode Integrasi Lokal. Agar donasi otomatis menambah timer, aktifkan Engine Donasi lalu pilih mode Integrasi Lokal di atas.</span>
+                  </div>
+                </div>
+
+                <!-- Live Controls -->
+                <div class="sub-control-box">
+                  <div class="sub-control-head">
+                    <div>
+                      <div class="sub-clock-readout tabnum" id="sub-live-clock">01:00:00</div>
+                      <div class="sub-meta-line">
+                        <span class="sub-badge" id="sub-status-badge" data-state="idle">Siap</span>
+                        <span class="tt-hint tabnum" id="sub-total-added"></span>
+                        <span class="tt-hint tabnum" id="sub-carryover-info"></span>
+                      </div>
+                    </div>
+                    <div class="tt-actions">
+                      <button type="button" class="btn btn-compact btn-primary" id="btn-sub-start">
+                        <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#play"/></svg>
+                        <span id="btn-sub-start-lbl" data-i18n="sub_start_btn">Mulai</span>
+                      </button>
+                      <button type="button" class="btn btn-compact btn-secondary" id="btn-sub-pause">
+                        <span data-i18n="sub_pause_btn">Jeda</span>
+                      </button>
+                      <button type="button" class="btn btn-compact btn-ghost sub-hold-btn" id="btn-sub-reset">
+                        <span class="sub-hold-fill" aria-hidden="true"></span>
+                        <span class="sub-hold-content">
+                          <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#rotate-ccw"/></svg>
+                          <span id="btn-sub-reset-lbl" data-i18n="sub_reset_hold_btn">Tahan untuk reset</span>
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                  <div class="sub-quick-adjust">
+                    <button type="button" class="btn btn-compact btn-secondary" data-sub-adjust="60">+1 mnt</button>
+                    <button type="button" class="btn btn-compact btn-secondary" data-sub-adjust="300">+5 mnt</button>
+                    <button type="button" class="btn btn-compact btn-secondary" data-sub-adjust="900">+15 mnt</button>
+                    <button type="button" class="btn btn-compact btn-ghost" data-sub-adjust="-300">-5 mnt</button>
+                  </div>
+                </div>
+
+                <!-- Base Duration & Rounding -->
+                <div class="tt-grid-3">
+                  <div class="tt-field">
+                    <label class="tt-lbl" for="sub-init-h" data-i18n="sub_init_h">Durasi awal (jam)</label>
+                    <input type="number" class="input tt-field-input" id="sub-init-h" value="1" min="0" max="720">
+                  </div>
+                  <div class="tt-field">
+                    <label class="tt-lbl" for="sub-init-m" data-i18n="sub_init_m">Durasi awal (menit)</label>
+                    <input type="number" class="input tt-field-input" id="sub-init-m" value="0" min="0" max="59">
+                  </div>
+                  <div class="tt-field">
+                    <label class="tt-lbl" for="sub-init-s" data-i18n="sub_init_s">Durasi awal (detik)</label>
+                    <input type="number" class="input tt-field-input" id="sub-init-s" value="0" min="0" max="59">
+                  </div>
+                </div>
+                <div class="sub-init-presets">
+                  <button type="button" class="btn btn-compact btn-ghost" data-sub-init-preset="1800">30 mnt</button>
+                  <button type="button" class="btn btn-compact btn-ghost" data-sub-init-preset="3600">1 jam</button>
+                  <button type="button" class="btn btn-compact btn-ghost" data-sub-init-preset="7200">2 jam</button>
+                  <button type="button" class="btn btn-compact btn-ghost" data-sub-init-preset="10800">3 jam</button>
+                  <button type="button" class="btn btn-compact btn-secondary" id="btn-sub-apply-init" data-i18n="sub_init_apply">Terapkan waktu awal</button>
+                </div>
+                <div class="tt-field">
+                  <label class="tt-lbl" for="sub-cap-h" data-i18n="sub_cap_h">Batas maks tambahan (jam)</label>
+                  <input type="number" class="input tt-field-input" id="sub-cap-h" value="0" min="0" max="720">
+                  <p class="tt-hint" data-i18n="sub_cap_hint">Isi 0 untuk tanpa batas.</p>
+                </div>
+
+                <div class="tt-grid-2">
+                  <div class="tt-field">
+                    <label class="tt-lbl" for="sub-rounding" data-i18n="sub_rounding_label">Mode hitung kelipatan</label>
+                    <select class="input tt-field-input" id="sub-rounding">
+                      <option value="floor" data-i18n="sub_rounding_floor">Kelipatan penuh (floor)</option>
+                      <option value="carryover" data-i18n="sub_rounding_carryover">Akumulasi sisa (celengan)</option>
+                      <option value="exact" data-i18n="sub_rounding_exact">Proporsional (exact)</option>
+                    </select>
+                  </div>
+                  <div class="tt-field">
+                    <label class="tt-lbl" for="sub-multiplier" data-i18n="sub_multiplier_label">Pengali bonus (multiplier)</label>
+                    <select class="input tt-field-input" id="sub-multiplier">
+                      <option value="1">1x (Normal)</option>
+                      <option value="1.5">1.5x (Hype)</option>
+                      <option value="2">2x (Double Time)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <!-- Sources & Multiple Rules -->
+                <div class="sub-sources-box">
+                  <span class="tt-lbl" data-i18n="sub_sources_title">Sumber &amp; aturan kelipatan</span>
+                  <div class="sub-source-toggles">
+                    <label class="tt-toggle-wrap">
+                      <span class="tt-toggle-lbl" data-i18n="sub_src_saweria">Saweria</span>
+                      <span class="toggle"><input type="checkbox" id="tgl-sub-src-saweria" checked><span class="toggle-track"></span></span>
+                    </label>
+                    <label class="tt-toggle-wrap">
+                      <span class="tt-toggle-lbl" data-i18n="sub_src_sociabuzz">SociaBuzz</span>
+                      <span class="toggle"><input type="checkbox" id="tgl-sub-src-sociabuzz" checked><span class="toggle-track"></span></span>
+                    </label>
+                    <label class="tt-toggle-wrap">
+                      <span class="tt-toggle-lbl" data-i18n="sub_src_tiktok">TikTok Gift</span>
+                      <span class="toggle"><input type="checkbox" id="tgl-sub-src-tiktok" checked><span class="toggle-track"></span></span>
+                    </label>
+                  </div>
+
+                  <div class="tt-grid-3">
+                    <div class="tt-field">
+                      <label class="tt-lbl" for="sub-don-unit" data-i18n="sub_don_unit_idr">Kelipatan Donasi (Rp)</label>
+                      <input type="number" class="input tt-field-input" id="sub-don-unit" value="10000" min="1000" step="1000">
+                    </div>
+                    <div class="tt-field">
+                      <label class="tt-lbl" for="sub-don-min" data-i18n="sub_add_min">Tambah menit</label>
+                      <input type="number" class="input tt-field-input" id="sub-don-min" value="1" min="0" max="1440">
+                    </div>
+                    <div class="tt-field">
+                      <label class="tt-lbl" for="sub-don-sec" data-i18n="sub_add_sec">Tambah detik</label>
+                      <input type="number" class="input tt-field-input" id="sub-don-sec" value="0" min="0" max="59">
+                    </div>
+                  </div>
+                  <p class="sub-calc-bar tabnum" id="sub-don-calc-preview"></p>
+
+                  <div class="tt-grid-3">
+                    <div class="tt-field">
+                      <label class="tt-lbl" for="sub-gift-unit" data-i18n="sub_gift_unit_coins">Kelipatan TikTok Gift (koin)</label>
+                      <input type="number" class="input tt-field-input" id="sub-gift-unit" value="100" min="1" step="10">
+                    </div>
+                    <div class="tt-field">
+                      <label class="tt-lbl" for="sub-gift-min" data-i18n="sub_add_min">Tambah menit</label>
+                      <input type="number" class="input tt-field-input" id="sub-gift-min" value="1" min="0" max="1440">
+                    </div>
+                    <div class="tt-field">
+                      <label class="tt-lbl" for="sub-gift-sec" data-i18n="sub_add_sec">Tambah detik</label>
+                      <input type="number" class="input tt-field-input" id="sub-gift-sec" value="0" min="0" max="59">
+                    </div>
+                  </div>
+                  <p class="sub-calc-bar tabnum" id="sub-gift-calc-preview"></p>
+                </div>
+
+                <!-- Behavior toggles -->
+                <div class="tt-overlay-member-opt">
+                  <label class="tt-toggle-wrap">
+                    <span class="tt-toggle-lbl" data-i18n="sub_behavior_while_paused">Tetap tambah waktu saat timer dijeda</span>
+                    <span class="toggle"><input type="checkbox" id="tgl-sub-while-paused"><span class="toggle-track"></span></span>
+                  </label>
+                </div>
+                <div class="tt-overlay-member-opt">
+                  <label class="tt-toggle-wrap">
+                    <span class="tt-toggle-lbl" data-i18n="sub_behavior_auto_pause">Otomatis jeda saat aplikasi restart</span>
+                    <span class="toggle"><input type="checkbox" id="tgl-sub-auto-pause-restart" checked><span class="toggle-track"></span></span>
+                  </label>
+                </div>
+                <div class="tt-overlay-member-opt">
+                  <label class="tt-toggle-wrap">
+                    <span class="tt-toggle-lbl" data-i18n="sub_behavior_revive">Hidupkan lagi timer jika donasi masuk setelah selesai</span>
+                    <span class="toggle"><input type="checkbox" id="tgl-sub-revive"><span class="toggle-track"></span></span>
+                  </label>
+                </div>
+
+                <!-- Theme & Overlay Preview -->
+                <div class="tt-field">
+                  <span class="tt-lbl" data-i18n="sub_theme_label">Tema Subaton</span>
+                  <div class="lb-theme-grid" role="group" aria-label="Pilih tema subathon">
+                    <button type="button" class="theme-btn sub-theme-btn active" data-sub-theme="bersih">
+                      <div class="theme-preview" data-preview="bersih">Aa Bb</div>
+                      <span data-i18n="tt_theme_bersih">Bersih</span>
+                    </button>
+                    <button type="button" class="theme-btn sub-theme-btn" data-sub-theme="neon">
+                      <div class="theme-preview" data-preview="neon">Aa Bb</div>
+                      <span data-i18n="tt_theme_neon">Neon</span>
+                    </button>
+                    <button type="button" class="theme-btn sub-theme-btn" data-sub-theme="tegas">
+                      <div class="theme-preview" data-preview="tegas">Aa Bb</div>
+                      <span data-i18n="tt_theme_tegas">Tegas</span>
+                    </button>
+                    <button type="button" class="theme-btn sub-theme-btn" data-sub-theme="radio">
+                      <div class="theme-preview" data-preview="radio">Aa Bb</div>
+                      <span data-i18n="tt_theme_radio">Radio</span>
+                    </button>
+                    <button type="button" class="theme-btn sub-theme-btn" data-sub-theme="paketdata">
+                      <div class="theme-preview" data-preview="paketdata">Aa Bb</div>
+                      <span data-i18n="tt_theme_paketdata">Paket Data</span>
+                    </button>
+                    <button type="button" class="theme-btn sub-theme-btn" data-sub-theme="retro">
+                      <div class="theme-preview" data-preview="retro">Aa Bb</div>
+                      <span data-i18n="tt_theme_retro">Retro</span>
+                    </button>
+                    <button type="button" class="theme-btn sub-theme-btn" data-sub-theme="cozy">
+                      <div class="theme-preview" data-preview="cozy">Aa Bb</div>
+                      <span data-i18n="tt_theme_cozy">Cozy</span>
+                    </button>
+                    <button type="button" class="theme-btn sub-theme-btn" data-sub-theme="karcis">
+                      <div class="theme-preview" data-preview="karcis">Aa Bb</div>
+                      <span data-i18n="tt_theme_karcis">Karcis</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="tt-grid-3">
+                  <div class="tt-field">
+                    <label class="tt-lbl" for="sub-ov-title" data-i18n="sub_ov_title_label">Judul timer</label>
+                    <input type="text" class="input tt-field-input" id="sub-ov-title" value="SUBATHON" maxlength="40">
+                  </div>
+                  <div class="tt-field">
+                    <label class="tt-lbl" for="sub-ov-fs" data-i18n="sub_ov_fs_label">Ukuran jam (px)</label>
+                    <input type="number" class="input tt-field-input" id="sub-ov-fs" value="48" min="24" max="96">
+                  </div>
+                  <div class="tt-field">
+                    <label class="tt-lbl" for="sub-ov-op"><span data-i18n="tt_overlay_opacity">Opasitas</span> (<span class="tabnum" id="sub-ov-op-val">90%</span>)</label>
+                    <input type="range" class="tt-range" id="sub-ov-op" min="0.3" max="1" step="0.02" value="0.9">
+                  </div>
+                </div>
+
+                <div class="tt-overlay-member-opt">
+                  <label class="tt-toggle-wrap">
+                    <span class="tt-toggle-lbl" data-i18n="sub_ov_show_donor">Tampilkan nama donatur / gifter saat waktu bertambah</span>
+                    <span class="toggle"><input type="checkbox" id="tgl-sub-show-donor" checked><span class="toggle-track"></span></span>
+                  </label>
+                </div>
+                <div class="tt-overlay-member-opt">
+                  <label class="tt-toggle-wrap">
+                    <span class="tt-toggle-lbl" data-i18n="sub_ov_show_status">Tampilkan badge status (LIVE / JEDA / SELESAI)</span>
+                    <span class="toggle"><input type="checkbox" id="tgl-sub-show-status" checked><span class="toggle-track"></span></span>
+                  </label>
+                </div>
+
+                <div class="theme-preview-box">
+                  <div class="theme-preview-head">
+                    <span class="tt-lbl" data-i18n="sub_preview_label">Pratinjau overlay</span>
+                    <div class="theme-bg-toggle" role="group" aria-label="Latar pratinjau subathon">
+                      <button type="button" class="theme-cat-btn active" id="btn-sub-prev-dark" data-i18n="tt_theme_bg_dark">Gelap</button>
+                      <button type="button" class="theme-cat-btn" id="btn-sub-prev-light" data-i18n="tt_theme_bg_light">Terang</button>
+                    </div>
+                  </div>
+                  <div class="theme-preview-stage sub-preview-stage" id="sub-preview-stage" data-bg="dark">
+                    <div id="sub-live-preview" class="sub-root"></div>
+                  </div>
+                </div>
+
+                <div class="obs-size-bar">
+                  <span class="tt-lbl" data-i18n="sub_url_label">URL OBS Browser Source Subathon</span>
+                  <div class="obs-url-bar">
+                    <code class="font-mono" id="obs-sub-url-disp">/obs-subathon</code>
+                    <span class="obs-size-badge tabnum">420 × 180 px</span>
+                    <button type="button" class="btn btn-compact btn-secondary" id="btn-copy-obs-sub">
+                      <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#copy"/></svg>
+                      <span data-i18n="sub_copy_url">Salin URL OBS</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Test System -->
+                <div class="sub-test-box">
+                  <span class="tt-lbl" data-i18n="sub_test_title">Sistem tes subathon</span>
+                  <div class="tt-grid-2">
+                    <div class="tt-field">
+                      <label class="tt-lbl" for="sub-test-source" data-i18n="sub_test_source">Sumber tes</label>
+                      <select class="input tt-field-input" id="sub-test-source">
+                        <option value="saweria">Saweria (Rp)</option>
+                        <option value="sociabuzz">SociaBuzz (Rp)</option>
+                        <option value="tiktok-gift">TikTok Gift (koin)</option>
+                      </select>
+                    </div>
+                    <div class="tt-field">
+                      <label class="tt-lbl" for="sub-test-amount" data-i18n="sub_test_amount">Nominal / koin tes</label>
+                      <input type="number" class="input tt-field-input" id="sub-test-amount" value="25000" min="1">
+                    </div>
+                  </div>
+                  <label class="tt-toggle-wrap">
+                    <span class="tt-toggle-lbl" data-i18n="sub_test_apply">Tambahkan ke timer berjalan (nonaktifkan untuk tes animasi aman)</span>
+                    <span class="toggle"><input type="checkbox" id="tgl-sub-test-apply"><span class="toggle-track"></span></span>
+                  </label>
+                  <div class="tt-actions">
+                    <button type="button" class="btn btn-compact btn-primary" id="btn-sub-test">
+                      <svg class="icon icon-sm" aria-hidden="true"><use href="/icons/sprite.svg#play"/></svg>
+                      <span data-i18n="sub_test_btn">Tes Subathon</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         </section>
 
         <div class="tt-save-bar">
@@ -1023,12 +1505,27 @@
 </div>
 </div><!-- #ksk-content -->
 
+<dialog class="modal" id="sub-reset-modal" aria-labelledby="sub-reset-modal-title">
+  <div class="modal-header">
+    <h2 id="sub-reset-modal-title" data-i18n="sub_reset_modal_title">Konfirmasi Reset Subathon</h2>
+  </div>
+  <div class="modal-body">
+    <p class="tt-hint" data-i18n="sub_reset_modal_desc">Yakin ingin mereset timer Subathon ke waktu awal? Semua akumulasi tambahan, statistik sesi, dan celengan sisa akan dikosongkan.</p>
+  </div>
+  <div class="modal-footer">
+    <button type="button" class="btn btn-secondary" id="btn-sub-reset-cancel" data-i18n="sub_reset_modal_cancel">Batal</button>
+    <button type="button" class="btn btn-danger" id="btn-sub-reset-confirm" data-i18n="sub_reset_modal_confirm">Ya, reset Subathon</button>
+  </div>
+</dialog>
+
 <audio id="live-alert-audio" preload="none"></audio>
 <script src="/socket.io/socket.io.js"></script>
 <script src="/ksk-ui.js"></script>
 <script src="/js/audio-devices.js"></script>
 <script src="/js/chat-member.js"></script>
 <script src="/js/chat-avatar.js"></script>
+<script src="/js/pages/obs-leaderboard.js"></script>
+<script src="/js/pages/obs-subathon.js"></script>
 <script src="/js/pages/tiktok.js"></script>
 </body>
 </html>
