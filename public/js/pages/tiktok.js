@@ -38,7 +38,43 @@ let obsStateCache = { scenes: [], inputs: [] };
 let media = [];
 let cmdsRendered = false;
 let selectedTheme = 'bersih';
+let activeLbScope = 'likes';
+let lbDraft = createDefaultLbDraft();
+let selectedSubTheme = 'bersih';
+let subathonState = null;
+let subathonPreview = null;
+let subathonClockTimer = null;
 let selectedObsSize = { w: 400, h: 500 };
+
+function createDefaultLbDraft() {
+  return {
+    enabled: true,
+    displayMode: 'both',
+    rotateSeconds: 8,
+    likes: {
+      enabled: true,
+      theme: 'bersih',
+      topCount: 5,
+      showTotal: true,
+      showAvatar: false,
+      hideEmpty: false,
+      opacity: 0.88,
+      fontSize: 14,
+      title: 'Top Like'
+    },
+    gifts: {
+      enabled: true,
+      theme: 'bersih',
+      topCount: 5,
+      showTotal: true,
+      showAvatar: false,
+      hideEmpty: false,
+      opacity: 0.88,
+      fontSize: 14,
+      title: 'Top Gift'
+    }
+  };
+}
 let ttState = { connected: false, username: '', roomId: null, viewers: 0 };
 let ytState = { enabled: false, connected: false, connecting: false, target: '', videoId: null, channelTitle: '', viewers: 0, reason: 'disabled', error: null };
 let liveViewers = { total: 0, tiktok: 0, youtube: 0 };
@@ -619,6 +655,7 @@ function applyDonationUI(opts = {}) {
   syncDonationModeVisibility();
   renderDonationTriggers();
   syncDonationStatusUI();
+  syncSubathonBridgeWarning();
 }
 
 function syncDonationTriggerEmpty() {
@@ -1307,6 +1344,31 @@ function applyUI() {
   const likesMinEl = document.getElementById('likes-ov-min');
   if (likesMinEl) likesMinEl.value = Math.max(1, Number(S.likesOverlay?.minLikes) || 1);
 
+  const lbCfg = S.leaderboardOverlay && typeof S.leaderboardOverlay === 'object' ? S.leaderboardOverlay : {};
+  const defDraft = createDefaultLbDraft();
+  const hydrateBoard = (sub, legacyTitleKey, defTitle) => {
+    const src = sub && typeof sub === 'object' ? sub : {};
+    return {
+      enabled: src.enabled !== undefined ? !!src.enabled : true,
+      theme: src.theme || lbCfg.theme || 'bersih',
+      topCount: Number.isFinite(Number(src.topCount)) ? Number(src.topCount) : (Number(lbCfg.topCount) || 5),
+      showTotal: src.showTotal !== undefined ? !!src.showTotal : (lbCfg.showTotal !== false),
+      showAvatar: src.showAvatar !== undefined ? !!src.showAvatar : !!lbCfg.showAvatar,
+      hideEmpty: src.hideEmpty !== undefined ? !!src.hideEmpty : !!lbCfg.hideEmpty,
+      opacity: Number.isFinite(Number(src.opacity)) ? Number(src.opacity) : (Number.isFinite(Number(lbCfg.opacity)) ? Number(lbCfg.opacity) : 0.88),
+      fontSize: Number.isFinite(Number(src.fontSize)) ? Number(src.fontSize) : (Number(lbCfg.fontSize) || 14),
+      title: src.title || lbCfg[legacyTitleKey] || defTitle
+    };
+  };
+  lbDraft = {
+    enabled: lbCfg.enabled !== undefined ? !!lbCfg.enabled : defDraft.enabled,
+    displayMode: lbCfg.displayMode === 'rotate' ? 'rotate' : 'both',
+    rotateSeconds: Number.isFinite(Number(lbCfg.rotateSeconds)) ? Number(lbCfg.rotateSeconds) : defDraft.rotateSeconds,
+    likes: hydrateBoard(lbCfg.likes, 'titleLikes', 'Top Like'),
+    gifts: hydrateBoard(lbCfg.gifts, 'titleGifts', 'Top Gift')
+  };
+  setLbScope(activeLbScope);
+
   renderCmds();
   renderGifts();
   syncEmptyStates();
@@ -1590,6 +1652,7 @@ function collectAll() {
       enabled: document.getElementById('tgl-likes-ov') ? isTgl('tgl-likes-ov') : (S.likesOverlay?.enabled !== false),
       minLikes: Math.max(1, Math.floor(Number(document.getElementById('likes-ov-min')?.value) || S.likesOverlay?.minLikes || 1))
     },
+    leaderboardOverlay: collectLeaderboardOverlay(),
     spamGuard: {
       enabled: isTgl('tgl-spam'),
       cooldownMs: (+document.getElementById('sp-cd').value || 5) * 1000,
@@ -1615,8 +1678,9 @@ async function saveAll() {
   const data = collectAll();
   const ytData = collectYouTubeSettings();
   const donData = collectDonationSettings();
+  const subData = collectSubathonSettings();
   try {
-    const [r, yr, dr] = await Promise.all([
+    const [r, yr, dr, sr] = await Promise.all([
       fetch('/api/tiktok/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1631,6 +1695,11 @@ async function saveAll() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(donData)
+      }).catch(() => null),
+      fetch('/api/subathon/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(subData)
       }).catch(() => null)
     ]);
     const d = await r.json();
@@ -1650,6 +1719,10 @@ async function saveAll() {
         toast(dd.error);
         return;
       }
+    }
+    if (sr && sr.ok) {
+      const sd = await sr.json().catch(() => null);
+      if (sd && sd.state) applySubathonState(sd.state, false);
     }
     if (d.ok) {
       toast(tr('tt_saved_toast'));
@@ -2141,6 +2214,609 @@ function copyObsLikesUrl() {
   }
 }
 
+/* ── LEADERBOARD OVERLAY SETTINGS & PREVIEW ───────────── */
+
+function collectLeaderboardOverlay() {
+  const likes = { ...lbDraft.likes };
+  const gifts = { ...lbDraft.gifts };
+  return {
+    enabled: !!lbDraft.enabled,
+    theme: likes.theme,
+    displayMode: lbDraft.displayMode === 'rotate' ? 'rotate' : 'both',
+    topCount: likes.topCount,
+    rotateSeconds: Math.max(3, Math.min(60, Math.round(Number(lbDraft.rotateSeconds) || 8))),
+    showTotal: !!likes.showTotal,
+    showAvatar: !!likes.showAvatar,
+    hideEmpty: !!likes.hideEmpty,
+    opacity: likes.opacity,
+    fontSize: likes.fontSize,
+    titleLikes: likes.title,
+    titleGifts: gifts.title,
+    likes,
+    gifts
+  };
+}
+
+function getLbScopeRoute(scope) {
+  if (scope === 'likes') return '/obs-top-like';
+  if (scope === 'gifts') return '/obs-top-gift';
+  return '/obs-leaderboard';
+}
+
+function setLbScope(scope) {
+  activeLbScope = (scope === 'gifts' || scope === 'combined') ? scope : 'likes';
+  document.querySelectorAll('.lb-scope-btn').forEach(btn => {
+    const active = btn.dataset.lbScope === activeLbScope;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+
+  const boardFields = document.getElementById('lb-board-fields');
+  const combinedFields = document.getElementById('lb-combined-fields');
+  const isCombined = activeLbScope === 'combined';
+  if (boardFields) boardFields.classList.toggle('hidden', isCombined);
+  if (combinedFields) combinedFields.classList.toggle('hidden', !isCombined);
+
+  if (!isCombined) {
+    const b = lbDraft[activeLbScope];
+    const lbl = document.getElementById('lb-board-enabled-lbl');
+    if (lbl) lbl.textContent = tr(activeLbScope === 'likes' ? 'tt_lb_enable_likes' : 'tt_lb_enable_gifts');
+    setTgl('tgl-lb-board-enabled', !!b.enabled);
+    document.querySelectorAll('.lb-theme-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.lbTheme === b.theme);
+    });
+    const topEl = document.getElementById('lb-board-top');
+    if (topEl) topEl.value = String(b.topCount || 5);
+    const fsEl = document.getElementById('lb-board-fs');
+    if (fsEl) fsEl.value = String(b.fontSize || 14);
+    const opEl = document.getElementById('lb-board-op');
+    if (opEl) opEl.value = String(b.opacity);
+    const opVal = document.getElementById('lb-board-op-val');
+    if (opVal) opVal.textContent = formatOpacityPct(b.opacity);
+    const titleEl = document.getElementById('lb-board-title');
+    if (titleEl) titleEl.value = b.title || (activeLbScope === 'likes' ? 'Top Like' : 'Top Gift');
+    setTgl('tgl-lb-board-total', !!b.showTotal);
+    setTgl('tgl-lb-board-avatar', !!b.showAvatar);
+    setTgl('tgl-lb-board-hide-empty', !!b.hideEmpty);
+  } else {
+    setTgl('tgl-lb-ov', !!lbDraft.enabled);
+    const modeEl = document.getElementById('lb-mode');
+    if (modeEl) modeEl.value = lbDraft.displayMode === 'rotate' ? 'rotate' : 'both';
+    const rotEl = document.getElementById('lb-rotate-sec');
+    if (rotEl) {
+      rotEl.value = String(lbDraft.rotateSeconds || 8);
+      rotEl.disabled = lbDraft.displayMode !== 'rotate';
+    }
+  }
+
+  const testLbl = document.getElementById('btn-test-lb-lbl');
+  if (testLbl) {
+    testLbl.textContent = tr(
+      activeLbScope === 'likes' ? 'tt_lb_test_likes'
+        : activeLbScope === 'gifts' ? 'tt_lb_test_gifts'
+          : 'tt_lb_test'
+    );
+  }
+  const resetLbl = document.getElementById('btn-reset-lb-lbl');
+  if (resetLbl) {
+    resetLbl.textContent = tr(
+      activeLbScope === 'likes' ? 'tt_lb_reset_likes'
+        : activeLbScope === 'gifts' ? 'tt_lb_reset_gifts'
+          : 'tt_lb_reset'
+    );
+  }
+
+  syncLeaderboardPreview();
+}
+
+function readBoardControlsIntoDraft() {
+  if (activeLbScope !== 'likes' && activeLbScope !== 'gifts') return;
+  const b = lbDraft[activeLbScope];
+  const topRaw = Number(document.getElementById('lb-board-top')?.value);
+  const fsRaw = Number(document.getElementById('lb-board-fs')?.value);
+  const opRaw = Number(document.getElementById('lb-board-op')?.value);
+  b.enabled = isTgl('tgl-lb-board-enabled');
+  b.topCount = Number.isFinite(topRaw) ? Math.max(1, Math.min(10, Math.round(topRaw))) : 5;
+  b.fontSize = Number.isFinite(fsRaw) ? Math.max(11, Math.min(22, Math.round(fsRaw))) : 14;
+  b.opacity = Number.isFinite(opRaw) ? Math.round(Math.max(0.3, Math.min(1, opRaw)) * 100) / 100 : 0.88;
+  b.title = (document.getElementById('lb-board-title')?.value || '').trim().slice(0, 40) ||
+    (activeLbScope === 'likes' ? 'Top Like' : 'Top Gift');
+  b.showTotal = isTgl('tgl-lb-board-total');
+  b.showAvatar = isTgl('tgl-lb-board-avatar');
+  b.hideEmpty = isTgl('tgl-lb-board-hide-empty');
+  const opVal = document.getElementById('lb-board-op-val');
+  if (opVal) opVal.textContent = formatOpacityPct(b.opacity);
+  syncLeaderboardPreview();
+}
+
+function readCombinedControlsIntoDraft() {
+  lbDraft.enabled = isTgl('tgl-lb-ov');
+  lbDraft.displayMode = document.getElementById('lb-mode')?.value === 'rotate' ? 'rotate' : 'both';
+  const rotRaw = Number(document.getElementById('lb-rotate-sec')?.value);
+  lbDraft.rotateSeconds = Number.isFinite(rotRaw) ? Math.max(3, Math.min(60, Math.round(rotRaw))) : 8;
+  const rotEl = document.getElementById('lb-rotate-sec');
+  if (rotEl) rotEl.disabled = lbDraft.displayMode !== 'rotate';
+  syncLeaderboardPreview();
+}
+
+function pickLbTheme(theme) {
+  if (activeLbScope !== 'likes' && activeLbScope !== 'gifts') return;
+  lbDraft[activeLbScope].theme = theme || 'bersih';
+  document.querySelectorAll('.lb-theme-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.lbTheme === lbDraft[activeLbScope].theme);
+  });
+  syncLeaderboardPreview();
+}
+
+function syncStyleLikesToGifts() {
+  lbDraft.gifts.theme = lbDraft.likes.theme;
+  lbDraft.gifts.opacity = lbDraft.likes.opacity;
+  lbDraft.gifts.fontSize = lbDraft.likes.fontSize;
+  lbDraft.gifts.topCount = lbDraft.likes.topCount;
+  lbDraft.gifts.showTotal = lbDraft.likes.showTotal;
+  lbDraft.gifts.showAvatar = lbDraft.likes.showAvatar;
+  lbDraft.gifts.hideEmpty = lbDraft.likes.hideEmpty;
+  syncLeaderboardPreview();
+  toast(tr('tt_lb_sync_style_done'));
+}
+
+function syncLeaderboardPreview() {
+  const urlDisp = document.getElementById('obs-lb-url-disp');
+  if (urlDisp) urlDisp.textContent = location.origin + getLbScopeRoute(activeLbScope);
+
+  const sizeBadge = document.getElementById('obs-lb-size-disp');
+  const displayMode = activeLbScope === 'combined' ? lbDraft.displayMode : activeLbScope;
+  if (sizeBadge) {
+    sizeBadge.textContent = displayMode === 'both' ? '640 × 340 px' : '340 × 340 px';
+  }
+
+  const previewEl = document.getElementById('lb-live-preview');
+  const renderer = typeof window !== 'undefined' ? window.KSKLeaderboardRenderer : null;
+  if (!previewEl || !renderer || typeof renderer.renderLeaderboardDom !== 'function') return;
+
+  const sampleLikes = [
+    { rank: 1, id: 'p-l1', user: 'NadiaLive', avatarUrl: '/icons/logo.png', scoreText: '4.820', bumped: false },
+    { rank: 2, id: 'p-l2', user: 'BudiGaming', avatarUrl: '/icons/logo.png', scoreText: '3.650', bumped: false },
+    { rank: 3, id: 'p-l3', user: 'SariStream', avatarUrl: '/icons/logo.png', scoreText: '2.940', bumped: false },
+    { rank: 4, id: 'p-l4', user: 'RakaGG', avatarUrl: '/icons/logo.png', scoreText: '2.110', bumped: false },
+    { rank: 5, id: 'p-l5', user: 'DimasClutch', avatarUrl: '/icons/logo.png', scoreText: '1.680', bumped: false }
+  ];
+  const sampleGifts = [
+    { rank: 1, id: 'p-g1', user: 'Rizky07', avatarUrl: '/icons/logo.png', scoreText: '1.050 koin', bumped: false },
+    { rank: 2, id: 'p-g2', user: 'SarahM', avatarUrl: '/icons/logo.png', scoreText: '720 koin', bumped: false },
+    { rank: 3, id: 'p-g3', user: 'FajarPlay', avatarUrl: '/icons/logo.png', scoreText: '450 koin', bumped: false },
+    { rank: 4, id: 'p-g4', user: 'TioSantuy', avatarUrl: '/icons/logo.png', scoreText: '280 koin', bumped: false },
+    { rank: 5, id: 'p-g5', user: 'AlyaKawaii', avatarUrl: '/icons/logo.png', scoreText: '150 koin', bumped: false }
+  ];
+
+  const panels = [];
+  if (displayMode === 'both' || displayMode === 'likes' || displayMode === 'rotate') {
+    const lc = lbDraft.likes;
+    panels.push({
+      kind: 'likes',
+      theme: lc.theme,
+      opacity: lc.opacity,
+      fontSize: lc.fontSize,
+      showAvatar: !!lc.showAvatar,
+      isTest: true,
+      title: lc.title,
+      totalText: lc.showTotal ? '18,4K' : '',
+      totalSuffix: 'like',
+      rows: sampleLikes.slice(0, Math.min(5, lc.topCount)),
+      emptyText: ''
+    });
+  }
+  if (displayMode === 'both') {
+    const gc = lbDraft.gifts;
+    panels.push({
+      kind: 'gifts',
+      theme: gc.theme,
+      opacity: gc.opacity,
+      fontSize: gc.fontSize,
+      showAvatar: !!gc.showAvatar,
+      isTest: true,
+      title: gc.title,
+      totalText: gc.showTotal ? '2.650' : '',
+      totalSuffix: 'koin',
+      rows: sampleGifts.slice(0, Math.min(5, gc.topCount)),
+      emptyText: ''
+    });
+  } else if (displayMode === 'gifts') {
+    const gc = lbDraft.gifts;
+    panels.push({
+      kind: 'gifts',
+      theme: gc.theme,
+      opacity: gc.opacity,
+      fontSize: gc.fontSize,
+      showAvatar: !!gc.showAvatar,
+      isTest: true,
+      title: gc.title,
+      totalText: gc.showTotal ? '2.650' : '',
+      totalSuffix: 'koin',
+      rows: sampleGifts.slice(0, Math.min(5, gc.topCount)),
+      emptyText: ''
+    });
+  }
+
+  renderer.renderLeaderboardDom(previewEl, {
+    hidden: false,
+    theme: panels[0] ? panels[0].theme : 'bersih',
+    displayMode,
+    activeTab: 'likes',
+    isTest: true,
+    entering: false,
+    showDots: displayMode === 'rotate',
+    settings: collectLeaderboardOverlay(),
+    panels
+  }, { avatarHelper: window.KSKChatAvatar });
+}
+
+function copyObsLeaderboardUrl(scope) {
+  const url = `${location.protocol}//${location.host}${getLbScopeRoute(scope)}`;
+  const okMsg = tr('tt_lb_copied');
+  if (typeof KSK !== 'undefined' && typeof KSK.copyText === 'function') {
+    KSK.copyText(url).then((ok) => {
+      toast(ok ? okMsg : 'Gagal menyalin URL.');
+    });
+  } else if (navigator.clipboard) {
+    navigator.clipboard.writeText(url).then(() => toast(okMsg)).catch(() => toast('Gagal menyalin URL.'));
+  }
+}
+
+async function testLeaderboard() {
+  const scope = activeLbScope === 'combined' ? 'all' : activeLbScope;
+  try {
+    const r = await fetch('/api/tiktok/test-leaderboard', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scope })
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    toast(tr(scope === 'likes' ? 'tt_lb_test_likes_sent' : scope === 'gifts' ? 'tt_lb_test_gifts_sent' : 'tt_lb_test_sent'));
+  } catch (e) { toast('Error: ' + e.message); }
+}
+
+async function resetLeaderboard() {
+  const scope = activeLbScope === 'combined' ? 'all' : activeLbScope;
+  const confirmKey = scope === 'likes' ? 'tt_lb_reset_likes_confirm' : scope === 'gifts' ? 'tt_lb_reset_gifts_confirm' : 'tt_lb_reset_confirm';
+  if (!confirm(tr(confirmKey))) return;
+  try {
+    const r = await fetch('/api/tiktok/leaderboard/reset', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scope })
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    toast(tr(scope === 'likes' ? 'tt_lb_reset_likes_done' : scope === 'gifts' ? 'tt_lb_reset_gifts_done' : 'tt_lb_reset_done'));
+  } catch (e) { toast('Error: ' + e.message); }
+}
+
+/* ── SUBATHON TIMER SETTINGS & LIVE PREVIEW ───────────── */
+
+function fmtSubSec(sec) {
+  const t = Math.max(0, Math.floor(Number(sec) || 0));
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const s = t % 60;
+  if (h > 0) return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function fmtSubHms(ms) {
+  const totalSec = Math.max(0, Math.ceil((Number(ms) || 0) / 1000));
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function collectSubathonSettings() {
+  const initH = Math.max(0, Math.min(720, Math.floor(Number(document.getElementById('sub-init-h')?.value) || 0)));
+  const initM = Math.max(0, Math.min(59, Math.floor(Number(document.getElementById('sub-init-m')?.value) || 0)));
+  const initS = Math.max(0, Math.min(59, Math.floor(Number(document.getElementById('sub-init-s')?.value) || 0)));
+  const initialSeconds = Math.max(10, initH * 3600 + initM * 60 + initS);
+  const capH = Math.max(0, Math.min(720, Math.floor(Number(document.getElementById('sub-cap-h')?.value) || 0)));
+  const donMin = Math.max(0, Math.floor(Number(document.getElementById('sub-don-min')?.value) || 0));
+  const donSec = Math.max(0, Math.min(59, Math.floor(Number(document.getElementById('sub-don-sec')?.value) || 0)));
+  const giftMin = Math.max(0, Math.floor(Number(document.getElementById('sub-gift-min')?.value) || 0));
+  const giftSec = Math.max(0, Math.min(59, Math.floor(Number(document.getElementById('sub-gift-sec')?.value) || 0)));
+  const opRaw = Number(document.getElementById('sub-ov-op')?.value);
+  const fsRaw = Number(document.getElementById('sub-ov-fs')?.value);
+  return {
+    enabled: document.getElementById('tgl-sub-enabled') ? isTgl('tgl-sub-enabled') : false,
+    initialSeconds,
+    maxCapSeconds: capH * 3600,
+    roundingMode: document.getElementById('sub-rounding')?.value || 'floor',
+    multiplier: Number(document.getElementById('sub-multiplier')?.value) || 1,
+    addWhilePaused: isTgl('tgl-sub-while-paused'),
+    autoPauseOnRestart: isTgl('tgl-sub-auto-pause-restart'),
+    allowReviveAfterEnd: isTgl('tgl-sub-revive'),
+    sources: {
+      saweria: isTgl('tgl-sub-src-saweria'),
+      sociabuzz: isTgl('tgl-sub-src-sociabuzz'),
+      tiktokGift: isTgl('tgl-sub-src-tiktok')
+    },
+    donationRule: {
+      unitAmountIdr: Math.max(1000, Math.floor(Number(document.getElementById('sub-don-unit')?.value) || 10000)),
+      secondsPerUnit: Math.max(1, donMin * 60 + donSec)
+    },
+    giftRule: {
+      unitCoins: Math.max(1, Math.floor(Number(document.getElementById('sub-gift-unit')?.value) || 100)),
+      secondsPerUnit: Math.max(1, giftMin * 60 + giftSec)
+    },
+    overlay: {
+      theme: selectedSubTheme || 'bersih',
+      title: (document.getElementById('sub-ov-title')?.value || '').trim().slice(0, 40) || 'SUBATHON',
+      opacity: Number.isFinite(opRaw) ? Math.round(Math.max(0.3, Math.min(1, opRaw)) * 100) / 100 : 0.9,
+      fontSize: Number.isFinite(fsRaw) ? Math.max(24, Math.min(96, Math.round(fsRaw))) : 48,
+      showDonor: isTgl('tgl-sub-show-donor'),
+      showStatus: isTgl('tgl-sub-show-status'),
+      lowTimeWarnSec: 300
+    }
+  };
+}
+
+function syncSubathonBridgeWarning() {
+  const warn = document.getElementById('sub-bridge-warn');
+  if (!warn) return;
+  const needSaweria = isTgl('tgl-sub-src-saweria');
+  const needSb = isTgl('tgl-sub-src-sociabuzz');
+  if (!needSaweria && !needSb) {
+    warn.classList.add('hidden');
+    return;
+  }
+  const sMode = DON?.platforms?.saweria?.effectiveMode || DON?.saweria?.mode || 'off';
+  const sbMode = DON?.platforms?.sociabuzz?.effectiveMode || DON?.sociabuzz?.mode || 'off';
+  const hasBridge = DON?.perfEnabled === true && ((needSaweria && sMode === 'local_bridge') || (needSb && sbMode === 'local_bridge'));
+  warn.classList.toggle('hidden', hasBridge);
+}
+
+function calcPreviewSec(amount, unit, secPerUnit, mode, mult) {
+  let units = 0;
+  if (mode === 'exact') units = amount / unit;
+  else units = Math.floor(amount / unit);
+  return Math.max(0, Math.round(units * secPerUnit * mult));
+}
+
+function syncSubathonCalculatorsAndPreview() {
+  const cfg = collectSubathonSettings();
+  const body = document.getElementById('sub-body');
+  if (body) body.classList.toggle('hidden', !cfg.enabled);
+
+  const opVal = document.getElementById('sub-ov-op-val');
+  if (opVal) opVal.textContent = formatOpacityPct(cfg.overlay.opacity);
+
+  const donPrev = document.getElementById('sub-don-calc-preview');
+  if (donPrev) {
+    const u = cfg.donationRule.unitAmountIdr;
+    const s = cfg.donationRule.secondsPerUnit;
+    const sample1 = calcPreviewSec(u, u, s, cfg.roundingMode, cfg.multiplier);
+    const sample2 = calcPreviewSec(Math.round(u * 2.5), u, s, cfg.roundingMode, cfg.multiplier);
+    const sample3 = calcPreviewSec(u * 10, u, s, cfg.roundingMode, cfg.multiplier);
+    donPrev.textContent = `Rp${u.toLocaleString('id-ID')} → +${fmtSubSec(sample1)}  ·  Rp${Math.round(u * 2.5).toLocaleString('id-ID')} → +${fmtSubSec(sample2)}  ·  Rp${(u * 10).toLocaleString('id-ID')} → +${fmtSubSec(sample3)}`;
+  }
+
+  const giftPrev = document.getElementById('sub-gift-calc-preview');
+  if (giftPrev) {
+    const u = cfg.giftRule.unitCoins;
+    const s = cfg.giftRule.secondsPerUnit;
+    const sample1 = calcPreviewSec(u, u, s, cfg.roundingMode, cfg.multiplier);
+    const sample2 = calcPreviewSec(Math.round(u * 2.5), u, s, cfg.roundingMode, cfg.multiplier);
+    const sample3 = calcPreviewSec(u * 10, u, s, cfg.roundingMode, cfg.multiplier);
+    giftPrev.textContent = `${u.toLocaleString('id-ID')} koin → +${fmtSubSec(sample1)}  ·  ${Math.round(u * 2.5).toLocaleString('id-ID')} koin → +${fmtSubSec(sample2)}  ·  ${(u * 10).toLocaleString('id-ID')} koin → +${fmtSubSec(sample3)}`;
+  }
+
+  const urlDisp = document.getElementById('obs-sub-url-disp');
+  if (urlDisp) urlDisp.textContent = `${location.origin}/obs-subathon`;
+
+  syncSubathonBridgeWarning();
+
+  if (subathonPreview && subathonState) {
+    const previewState = subathonState.status === 'idle'
+      ? { ...subathonState, remainingMs: cfg.initialSeconds * 1000, settings: cfg }
+      : { ...subathonState, settings: cfg };
+    subathonPreview.syncState(previewState);
+  }
+  if (subathonState && subathonState.status === 'idle') {
+    const clockEl = document.getElementById('sub-live-clock');
+    if (clockEl) clockEl.textContent = fmtSubHms(cfg.initialSeconds * 1000);
+  }
+}
+
+function renderSubathonLiveReadout() {
+  if (!subathonState) return;
+  const clockEl = document.getElementById('sub-live-clock');
+  const badgeEl = document.getElementById('sub-status-badge');
+  const startLbl = document.getElementById('btn-sub-start-lbl');
+  const pauseBtn = document.getElementById('btn-sub-pause');
+  const totalEl = document.getElementById('sub-total-added');
+  const carryEl = document.getElementById('sub-carryover-info');
+
+  const now = Date.now();
+  const offset = Number.isFinite(Number(subathonState.serverNowMs)) ? (subathonState._offsetMs || 0) : 0;
+  const rem = subathonState.status === 'running' && subathonState.endAtMs
+    ? Math.max(0, subathonState.endAtMs - (now + offset))
+    : Math.max(0, Number(subathonState.remainingMs) || 0);
+  const st = subathonState.status === 'running' && rem <= 0 ? 'ended' : subathonState.status;
+
+  if (clockEl) clockEl.textContent = fmtSubHms(rem);
+  if (badgeEl) {
+    badgeEl.setAttribute('data-state', st);
+    badgeEl.textContent = tr(
+      st === 'running' ? 'sub_status_running'
+        : st === 'paused' ? 'sub_status_paused'
+          : st === 'ended' ? 'sub_status_ended'
+            : 'sub_status_idle'
+    );
+  }
+  if (startLbl) {
+    startLbl.textContent = tr(st === 'paused' ? 'sub_resume_btn' : 'sub_start_btn');
+  }
+  if (pauseBtn) {
+    pauseBtn.disabled = st !== 'running';
+  }
+  if (totalEl) {
+    const added = Math.max(0, Number(subathonState.totalAddedSeconds) || 0);
+    totalEl.textContent = added > 0 ? `+${fmtSubSec(added)} (${subathonState.totalEvents || 0} event)` : '';
+  }
+  if (carryEl) {
+    const cIdr = Math.max(0, Number(subathonState.carryoverIdr) || 0);
+    const cCoin = Math.max(0, Number(subathonState.carryoverCoins) || 0);
+    const parts = [];
+    if (cIdr > 0) parts.push(`Rp${cIdr.toLocaleString('id-ID')}`);
+    if (cCoin > 0) parts.push(`${cCoin.toLocaleString('id-ID')} koin`);
+    carryEl.textContent = parts.length ? `${tr('sub_carryover_label')}: ${parts.join(' · ')}` : '';
+  }
+}
+
+function applySubathonState(state, populateForm = true) {
+  if (!state || typeof state !== 'object') return;
+  subathonState = {
+    ...state,
+    _offsetMs: Number.isFinite(Number(state.serverNowMs)) ? (Number(state.serverNowMs) - Date.now()) : 0
+  };
+  if (populateForm && state.settings) {
+    const cfg = state.settings;
+    setTgl('tgl-sub-enabled', !!cfg.enabled);
+    const initSec = Math.max(10, Number(cfg.initialSeconds) || 3600);
+    const hEl = document.getElementById('sub-init-h');
+    const mEl = document.getElementById('sub-init-m');
+    const sEl = document.getElementById('sub-init-s');
+    if (hEl) hEl.value = String(Math.floor(initSec / 3600));
+    if (mEl) mEl.value = String(Math.floor((initSec % 3600) / 60));
+    if (sEl) sEl.value = String(initSec % 60);
+    const capEl = document.getElementById('sub-cap-h');
+    if (capEl) capEl.value = String(Math.floor((Number(cfg.maxCapSeconds) || 0) / 3600));
+    const roundEl = document.getElementById('sub-rounding');
+    if (roundEl) roundEl.value = cfg.roundingMode || 'floor';
+    const multEl = document.getElementById('sub-multiplier');
+    if (multEl) multEl.value = String(cfg.multiplier || 1);
+    setTgl('tgl-sub-while-paused', !!cfg.addWhilePaused);
+    setTgl('tgl-sub-auto-pause-restart', cfg.autoPauseOnRestart !== false);
+    setTgl('tgl-sub-revive', !!cfg.allowReviveAfterEnd);
+    setTgl('tgl-sub-src-saweria', cfg.sources?.saweria !== false);
+    setTgl('tgl-sub-src-sociabuzz', cfg.sources?.sociabuzz !== false);
+    setTgl('tgl-sub-src-tiktok', cfg.sources?.tiktokGift !== false);
+
+    const donUnit = document.getElementById('sub-don-unit');
+    const donMin = document.getElementById('sub-don-min');
+    const donSec = document.getElementById('sub-don-sec');
+    const dSecTotal = Math.max(1, Number(cfg.donationRule?.secondsPerUnit) || 60);
+    if (donUnit) donUnit.value = String(cfg.donationRule?.unitAmountIdr || 10000);
+    if (donMin) donMin.value = String(Math.floor(dSecTotal / 60));
+    if (donSec) donSec.value = String(dSecTotal % 60);
+
+    const giftUnit = document.getElementById('sub-gift-unit');
+    const giftMin = document.getElementById('sub-gift-min');
+    const giftSec = document.getElementById('sub-gift-sec');
+    const gSecTotal = Math.max(1, Number(cfg.giftRule?.secondsPerUnit) || 60);
+    if (giftUnit) giftUnit.value = String(cfg.giftRule?.unitCoins || 100);
+    if (giftMin) giftMin.value = String(Math.floor(gSecTotal / 60));
+    if (giftSec) giftSec.value = String(gSecTotal % 60);
+
+    selectedSubTheme = cfg.overlay?.theme || 'bersih';
+    document.querySelectorAll('.sub-theme-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.subTheme === selectedSubTheme);
+    });
+    const ovTitle = document.getElementById('sub-ov-title');
+    if (ovTitle) ovTitle.value = cfg.overlay?.title || 'SUBATHON';
+    const ovFs = document.getElementById('sub-ov-fs');
+    if (ovFs) ovFs.value = String(cfg.overlay?.fontSize || 48);
+    const ovOp = document.getElementById('sub-ov-op');
+    if (ovOp) ovOp.value = String(cfg.overlay?.opacity ?? 0.9);
+    setTgl('tgl-sub-show-donor', cfg.overlay?.showDonor !== false);
+    setTgl('tgl-sub-show-status', cfg.overlay?.showStatus !== false);
+  }
+  syncSubathonCalculatorsAndPreview();
+  renderSubathonLiveReadout();
+  if (subathonPreview) subathonPreview.syncState(state);
+}
+
+async function loadSubathonData() {
+  try {
+    const r = await fetch('/api/subathon/state');
+    if (r.ok) applySubathonState(await r.json(), true);
+  } catch {}
+}
+
+async function applySubathonInitialTime() {
+  const cfg = collectSubathonSettings();
+  try {
+    const r = await fetch('/api/subathon/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cfg)
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.ok === false) throw new Error(d.error || 'HTTP ' + r.status);
+    if (d.state) applySubathonState(d.state, false);
+    toast(tr('sub_init_applied_toast', { time: fmtSubHms(cfg.initialSeconds * 1000) }));
+  } catch (e) { toast('Error: ' + e.message); }
+}
+
+async function controlSubathon(action) {
+  try {
+    if (action === 'reset' || (action === 'start' && subathonState?.status !== 'paused')) {
+      await fetch('/api/subathon/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(collectSubathonSettings())
+      });
+    }
+    const r = await fetch('/api/subathon/control', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.ok === false) throw new Error(d.error || 'HTTP ' + r.status);
+    if (d.state) applySubathonState(d.state, false);
+    if (action === 'reset') toast(tr('sub_reset_done'));
+  } catch (e) { toast('Error: ' + e.message); }
+}
+
+async function adjustSubathon(deltaSeconds) {
+  try {
+    const r = await fetch('/api/subathon/adjust', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deltaSeconds: Number(deltaSeconds) })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.ok === false) throw new Error(d.error || 'HTTP ' + r.status);
+    if (d.state) applySubathonState(d.state, false);
+  } catch (e) { toast('Error: ' + e.message); }
+}
+
+async function testSubathon() {
+  const source = document.getElementById('sub-test-source')?.value || 'saweria';
+  const amount = Math.max(1, Math.floor(Number(document.getElementById('sub-test-amount')?.value) || 25000));
+  const applyToTimer = isTgl('tgl-sub-test-apply');
+  try {
+    // Save latest rule edits first so test always matches what user sees
+    await fetch('/api/subathon/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(collectSubathonSettings())
+    });
+    const r = await fetch('/api/subathon/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ source, amount, applyToTimer })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.ok === false) throw new Error(d.error || 'HTTP ' + r.status);
+    if (d.state) applySubathonState(d.state, false);
+    if (d.addedSeconds <= 0) {
+      toast(tr('sub_test_zero_toast'));
+    } else if (applyToTimer) {
+      toast(tr('sub_test_apply_toast', { delta: fmtSubSec(d.addedSeconds) }));
+    } else {
+      toast(tr('sub_test_dry_toast', { delta: fmtSubSec(d.addedSeconds) }));
+    }
+  } catch (e) { toast('Error: ' + e.message); }
+}
+
 /* ── IN-GAME OVERLAY ──────────────────────────────────── */
 
 function syncOverlaySwitchUI(state) {
@@ -2361,6 +3037,201 @@ function bindEvents() {
   document.getElementById('btn-test-member')?.addEventListener('click', testMember);
   document.getElementById('btn-test-like')?.addEventListener('click', testLike);
   document.getElementById('btn-copy-obs-likes')?.addEventListener('click', copyObsLikesUrl);
+
+  document.querySelectorAll('.lb-scope-btn').forEach(btn => {
+    btn.addEventListener('click', () => setLbScope(btn.dataset.lbScope));
+  });
+  document.querySelectorAll('.lb-theme-btn').forEach(btn => {
+    btn.addEventListener('click', () => pickLbTheme(btn.dataset.lbTheme));
+  });
+  document.getElementById('btn-lb-prev-dark')?.addEventListener('click', () => {
+    document.getElementById('lb-preview-stage')?.setAttribute('data-bg', 'dark');
+    document.getElementById('btn-lb-prev-dark')?.classList.add('active');
+    document.getElementById('btn-lb-prev-light')?.classList.remove('active');
+  });
+  document.getElementById('btn-lb-prev-light')?.addEventListener('click', () => {
+    document.getElementById('lb-preview-stage')?.setAttribute('data-bg', 'light');
+    document.getElementById('btn-lb-prev-light')?.classList.add('active');
+    document.getElementById('btn-lb-prev-dark')?.classList.remove('active');
+  });
+  document.getElementById('lb-board-op')?.addEventListener('input', readBoardControlsIntoDraft);
+  ['tgl-lb-board-enabled', 'lb-board-top', 'lb-board-fs', 'lb-board-title',
+   'tgl-lb-board-total', 'tgl-lb-board-avatar', 'tgl-lb-board-hide-empty'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('change', readBoardControlsIntoDraft);
+    if (el.tagName === 'INPUT' && (el.type === 'text' || el.type === 'number')) {
+      el.addEventListener('input', readBoardControlsIntoDraft);
+    }
+  });
+  ['tgl-lb-ov', 'lb-mode', 'lb-rotate-sec'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('change', readCombinedControlsIntoDraft);
+    if (el.tagName === 'INPUT' && el.type === 'number') {
+      el.addEventListener('input', readCombinedControlsIntoDraft);
+    }
+  });
+  document.getElementById('btn-lb-sync-style')?.addEventListener('click', syncStyleLikesToGifts);
+  document.getElementById('btn-copy-obs-lb-active')?.addEventListener('click', () => copyObsLeaderboardUrl(activeLbScope));
+  document.getElementById('btn-copy-obs-lb')?.addEventListener('click', () => copyObsLeaderboardUrl('combined'));
+  document.getElementById('btn-copy-obs-lb-likes')?.addEventListener('click', () => copyObsLeaderboardUrl('likes'));
+  document.getElementById('btn-copy-obs-lb-gifts')?.addEventListener('click', () => copyObsLeaderboardUrl('gifts'));
+  document.getElementById('btn-test-lb')?.addEventListener('click', testLeaderboard);
+  document.getElementById('btn-reset-lb')?.addEventListener('click', resetLeaderboard);
+
+  const subPrevEl = document.getElementById('sub-live-preview');
+  if (subPrevEl && window.KSKSubathonRenderer && typeof window.KSKSubathonRenderer.mountSubathonCard === 'function') {
+    subathonPreview = window.KSKSubathonRenderer.mountSubathonCard(subPrevEl, { previewMode: true });
+  }
+  if (!subathonClockTimer && typeof setInterval === 'function') {
+    subathonClockTimer = setInterval(renderSubathonLiveReadout, 250);
+  }
+  document.getElementById('tgl-sub-enabled')?.addEventListener('change', async () => {
+    syncSubathonCalculatorsAndPreview();
+    const cfg = collectSubathonSettings();
+    try {
+      const r = await fetch('/api/subathon/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(cfg)
+      });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && d.state) applySubathonState(d.state, false);
+      toast(tr(cfg.enabled ? 'sub_saved_toggle_on' : 'sub_saved_toggle_off'));
+    } catch {}
+  });
+  document.querySelectorAll('.sub-theme-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      selectedSubTheme = btn.dataset.subTheme || 'bersih';
+      document.querySelectorAll('.sub-theme-btn').forEach(b => b.classList.toggle('active', b === btn));
+      syncSubathonCalculatorsAndPreview();
+    });
+  });
+  document.getElementById('btn-sub-prev-dark')?.addEventListener('click', () => {
+    document.getElementById('sub-preview-stage')?.setAttribute('data-bg', 'dark');
+    document.getElementById('btn-sub-prev-dark')?.classList.add('active');
+    document.getElementById('btn-sub-prev-light')?.classList.remove('active');
+  });
+  document.getElementById('btn-sub-prev-light')?.addEventListener('click', () => {
+    document.getElementById('sub-preview-stage')?.setAttribute('data-bg', 'light');
+    document.getElementById('btn-sub-prev-light')?.classList.add('active');
+    document.getElementById('btn-sub-prev-dark')?.classList.remove('active');
+  });
+  document.getElementById('btn-sub-start')?.addEventListener('click', () => controlSubathon(subathonState?.status === 'paused' ? 'resume' : 'start'));
+  document.getElementById('btn-sub-pause')?.addEventListener('click', () => controlSubathon('pause'));
+  document.querySelectorAll('[data-sub-init-preset]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const sec = Math.max(10, Number(btn.dataset.subInitPreset) || 3600);
+      const hEl = document.getElementById('sub-init-h');
+      const mEl = document.getElementById('sub-init-m');
+      const sEl = document.getElementById('sub-init-s');
+      if (hEl) hEl.value = String(Math.floor(sec / 3600));
+      if (mEl) mEl.value = String(Math.floor((sec % 3600) / 60));
+      if (sEl) sEl.value = String(sec % 60);
+      syncSubathonCalculatorsAndPreview();
+    });
+  });
+  document.getElementById('btn-sub-apply-init')?.addEventListener('click', applySubathonInitialTime);
+
+  const subResetBtn = document.getElementById('btn-sub-reset');
+  const subResetLbl = document.getElementById('btn-sub-reset-lbl');
+  const subResetModal = document.getElementById('sub-reset-modal');
+  let subHoldTimer = null;
+  let subHolding = false;
+  let subHoldCompleted = false;
+
+  const stopSubHold = (showHint) => {
+    if (subHoldTimer) { clearTimeout(subHoldTimer); subHoldTimer = null; }
+    if (subHolding) {
+      subHolding = false;
+      subResetBtn?.classList.remove('is-holding');
+      if (subResetLbl) subResetLbl.textContent = tr('sub_reset_hold_btn');
+      if (showHint && !subHoldCompleted) toast(tr('sub_reset_hold_hint'));
+    }
+    subHoldCompleted = false;
+  };
+  const startSubHold = () => {
+    if (subHolding) return;
+    subHolding = true;
+    subHoldCompleted = false;
+    subResetBtn?.classList.add('is-holding');
+    if (subResetLbl) subResetLbl.textContent = tr('sub_reset_holding');
+    subHoldTimer = setTimeout(() => {
+      subHoldTimer = null;
+      subHoldCompleted = true;
+      subHolding = false;
+      subResetBtn?.classList.remove('is-holding');
+      if (subResetLbl) subResetLbl.textContent = tr('sub_reset_hold_btn');
+      if (subResetModal && typeof subResetModal.showModal === 'function') {
+        subResetModal.showModal();
+      }
+    }, 1200);
+  };
+  subResetBtn?.addEventListener('pointerdown', e => {
+    if (e.button !== undefined && e.button !== 0) return;
+    startSubHold();
+  });
+  subResetBtn?.addEventListener('pointerup', () => stopSubHold(true));
+  subResetBtn?.addEventListener('pointerleave', () => stopSubHold(false));
+  subResetBtn?.addEventListener('pointercancel', () => stopSubHold(false));
+  subResetBtn?.addEventListener('keydown', e => {
+    if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+      e.preventDefault();
+      startSubHold();
+    }
+  });
+  subResetBtn?.addEventListener('keyup', e => {
+    if (e.key === ' ' || e.key === 'Enter') stopSubHold(true);
+  });
+  subResetBtn?.addEventListener('blur', () => stopSubHold(false));
+
+  document.getElementById('btn-sub-reset-cancel')?.addEventListener('click', () => subResetModal?.close());
+  subResetModal?.addEventListener('click', e => {
+    if (e.target === subResetModal) subResetModal.close();
+  });
+  document.getElementById('btn-sub-reset-confirm')?.addEventListener('click', async () => {
+    subResetModal?.close();
+    await controlSubathon('reset');
+  });
+  document.querySelectorAll('[data-sub-adjust]').forEach(btn => {
+    btn.addEventListener('click', () => adjustSubathon(Number(btn.dataset.subAdjust)));
+  });
+  document.getElementById('btn-copy-obs-sub')?.addEventListener('click', () => {
+    const url = `${location.protocol}//${location.host}/obs-subathon`;
+    if (typeof KSK !== 'undefined' && typeof KSK.copyText === 'function') {
+      KSK.copyText(url).then(ok => toast(ok ? tr('sub_copied') : 'Gagal menyalin URL.'));
+    } else if (navigator.clipboard) {
+      navigator.clipboard.writeText(url).then(() => toast(tr('sub_copied'))).catch(() => toast('Gagal menyalin URL.'));
+    }
+  });
+  document.getElementById('sub-test-source')?.addEventListener('change', e => {
+    const amt = document.getElementById('sub-test-amount');
+    if (!amt) return;
+    amt.value = e.target.value === 'tiktok-gift' ? '250' : '25000';
+  });
+  document.getElementById('btn-sub-test')?.addEventListener('click', testSubathon);
+  ['sub-init-h', 'sub-init-m', 'sub-init-s', 'sub-cap-h', 'sub-rounding', 'sub-multiplier',
+   'tgl-sub-src-saweria', 'tgl-sub-src-sociabuzz', 'tgl-sub-src-tiktok',
+   'sub-don-unit', 'sub-don-min', 'sub-don-sec',
+   'sub-gift-unit', 'sub-gift-min', 'sub-gift-sec',
+   'tgl-sub-while-paused', 'tgl-sub-auto-pause-restart', 'tgl-sub-revive',
+   'sub-ov-title', 'sub-ov-fs', 'sub-ov-op',
+   'tgl-sub-show-donor', 'tgl-sub-show-status'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('change', syncSubathonCalculatorsAndPreview);
+    if (el.tagName === 'INPUT' && (el.type === 'number' || el.type === 'text' || el.type === 'range')) {
+      el.addEventListener('input', syncSubathonCalculatorsAndPreview);
+    }
+  });
+  socket.on('subathon-state', st => applySubathonState(st, false));
+  socket.on('subathon-added', add => {
+    if (subathonPreview) subathonPreview.playAdded(add);
+  });
+  socket.on('subathon-test', add => {
+    if (subathonPreview) subathonPreview.playTest(add);
+  });
   document.getElementById('btn-empty-test-chat')?.addEventListener('click', testChat);
   document.getElementById('tgl-ig-overlay')?.addEventListener('change', e => {
     if (window.kskElectron && window.kskElectron.toggleOverlay) {
@@ -2437,9 +3308,10 @@ function bindEvents() {
       if (audioEl) window.KSKAudioDevices.applySinkId(audioEl, (cfg && cfg.outputDeviceId) || '');
     });
   }
-  await Promise.all([loadMedia(), loadSettings(), loadYouTubeData(), loadDonationData()]);
+  await Promise.all([loadMedia(), loadSettings(), loadYouTubeData(), loadDonationData(), loadSubathonData()]);
   applyUI();
   applyYouTubeUI();
   applyDonationUI();
+  syncSubathonBridgeWarning();
   await loadStatus();
 })();

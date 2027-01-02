@@ -572,10 +572,22 @@ async function loadLanState() {
       const authDeck = `${base}/api/lan-auth?token=${d.token}&redirect=/deck.html`;
       const authObs = `${base}/api/lan-auth?token=${d.token}&redirect=/obs.html`;
       const authObsLikes = `${base}/api/lan-auth?token=${d.token}&redirect=/obs-likes`;
+      const authObsLb = `${base}/api/lan-auth?token=${d.token}&redirect=/obs-leaderboard`;
+      const authObsTopLike = `${base}/api/lan-auth?token=${d.token}&redirect=/obs-top-like`;
+      const authObsTopGift = `${base}/api/lan-auth?token=${d.token}&redirect=/obs-top-gift`;
+      const authObsSub = `${base}/api/lan-auth?token=${d.token}&redirect=/obs-subathon`;
       document.getElementById('lan-url-deck').textContent = authDeck;
       document.getElementById('lan-url-obs').textContent = authObs;
       const likesBox = document.getElementById('lan-url-obs-likes');
       if (likesBox) likesBox.textContent = authObsLikes;
+      const lbBox = document.getElementById('lan-url-obs-leaderboard');
+      if (lbBox) lbBox.textContent = authObsLb;
+      const topLikeBox = document.getElementById('lan-url-obs-top-like');
+      if (topLikeBox) topLikeBox.textContent = authObsTopLike;
+      const topGiftBox = document.getElementById('lan-url-obs-top-gift');
+      if (topGiftBox) topGiftBox.textContent = authObsTopGift;
+      const subBox = document.getElementById('lan-url-obs-subathon');
+      if (subBox) subBox.textContent = authObsSub;
       document.querySelectorAll('.lan-port').forEach(el => el.textContent = ipD.port);
       details.style.display = 'block';
     } else {
@@ -617,7 +629,15 @@ function copyLanUrl(type) {
     ? 'lan-url-obs'
     : type === 'obs-likes'
       ? 'lan-url-obs-likes'
-      : 'lan-url-deck';
+      : type === 'obs-leaderboard'
+        ? 'lan-url-obs-leaderboard'
+        : type === 'obs-top-like'
+          ? 'lan-url-obs-top-like'
+          : type === 'obs-top-gift'
+            ? 'lan-url-obs-top-gift'
+            : type === 'obs-subathon'
+              ? 'lan-url-obs-subathon'
+              : 'lan-url-deck';
   const el = document.getElementById(id);
   if (!el) return;
   if (typeof KSK !== 'undefined' && typeof KSK.copyText === 'function') {
@@ -628,6 +648,10 @@ function copyLanUrl(type) {
 }
 
 document.getElementById('lan-url-obs-likes')?.addEventListener('click', () => copyLanUrl('obs-likes'));
+document.getElementById('lan-url-obs-leaderboard')?.addEventListener('click', () => copyLanUrl('obs-leaderboard'));
+document.getElementById('lan-url-obs-top-like')?.addEventListener('click', () => copyLanUrl('obs-top-like'));
+document.getElementById('lan-url-obs-top-gift')?.addEventListener('click', () => copyLanUrl('obs-top-gift'));
+document.getElementById('lan-url-obs-subathon')?.addEventListener('click', () => copyLanUrl('obs-subathon'));
 
 async function revokeLanAccess() {
   try {

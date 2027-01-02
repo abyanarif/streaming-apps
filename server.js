@@ -22,6 +22,8 @@ const multer = __timeStage('multerMs', () => require('multer'));
 const { execFile, execFileSync } = require('child_process');
 const os = require('os');
 const chatAvatar = require('./public/js/chat-avatar.js');
+const ttLeaderboard = require('./lib/tiktok-leaderboard');
+const subathonUtils = require('./lib/subathon-utils');
 let TikTokLiveConnection = null;
 let _tiktokLoaderPromise = null;
 __startupMarks.tiktokImportKickoffMs = 0;
@@ -132,6 +134,8 @@ const PERF_FILE         = path.join(BASE_DIR, 'perf_settings.json');
 const OBS_WS_SETTINGS_FILE = path.join(BASE_DIR, 'obs_ws_settings.json');
 const YT_SETTINGS_FILE  = path.join(BASE_DIR, 'youtube_settings.json');
 const DONATION_SETTINGS_FILE = path.join(BASE_DIR, 'donation_settings.json');
+const SUBATHON_SETTINGS_FILE = path.join(BASE_DIR, 'subathon_settings.json');
+const SUBATHON_STATE_FILE = path.join(BASE_DIR, 'subathon_state.json');
 const AVATAR_SETTINGS_FILE = path.join(BASE_DIR, 'avatar_settings.json');
 const AVATAR_ASSETS_DIR = path.join(BASE_DIR, 'avatar_assets');
 const AVATAR_USER_TEMPLATES_DIR = path.join(BASE_DIR, 'avatar_templates');
@@ -141,7 +145,7 @@ const MEDIA_EXTS = new Set(['.jpg','.jpeg','.png','.gif','.webp','.mp4','.webm',
 const ASSETS_SERVE_EXTS = new Set([...MEDIA_EXTS, '.txt']);
 const RESTORE_ALLOWED_CONFIGS = new Set([
   'meta.json', 'counters.json', 'deck_settings.json',
-  'soundboard_settings.json', 'tiktok_settings.json', 'youtube_settings.json', 'config.json'
+  'soundboard_settings.json', 'tiktok_settings.json', 'youtube_settings.json', 'subathon_settings.json', 'config.json'
 ]);
 const RESTORE_ALLOWED_THUMB_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp']);
 const RESTORE_MAX_FILES = Number.isFinite(Number(process.env.RESTORE_MAX_FILES)) && Number(process.env.RESTORE_MAX_FILES) > 0
@@ -193,6 +197,14 @@ const ALLOWED_LAN_REDIRECTS = new Set([
   '/obs-alerts.html',
   '/obs-likes',
   '/obs-likes.html',
+  '/obs-leaderboard',
+  '/obs-leaderboard.html',
+  '/obs-top-like',
+  '/obs-top-like.html',
+  '/obs-top-gift',
+  '/obs-top-gift.html',
+  '/obs-subathon',
+  '/obs-subathon.html',
   '/obs-avatar',
   '/obs-avatar.html'
 ]);
@@ -502,6 +514,10 @@ function isLanAllowedPath(method, urlPath) {
     if (p === '/deck.html' || p === '/soundboard.html' || p === '/soundboard' ||
         p === '/obs.html' || p === '/obs-chat.html' || p === '/obs-alerts.html' ||
         p === '/obs-likes' || p === '/obs-likes.html' ||
+        p === '/obs-leaderboard' || p === '/obs-leaderboard.html' ||
+        p === '/obs-top-like' || p === '/obs-top-like.html' ||
+        p === '/obs-top-gift' || p === '/obs-top-gift.html' ||
+        p === '/obs-subathon' || p === '/obs-subathon.html' ||
         p === '/obs-avatar' || p === '/obs-avatar.html') return true;
     if (p === '/pair') return true;
     if (p === '/ksk-ui.js') return true;
@@ -512,7 +528,8 @@ function isLanAllowedPath(method, urlPath) {
     if (p.startsWith('/assets/')) return true;
     if (p.startsWith('/css/') || p.startsWith('/js/') || p.startsWith('/fonts/') || p.startsWith('/icons/')) return true;
     if (p === '/api/media' || p === '/api/deck-settings' || p === '/api/soundboard-settings' ||
-        p === '/api/tiktok/settings' || p === '/api/counters' || p === '/api/local-ip' ||
+        p === '/api/tiktok/settings' || p === '/api/tiktok/leaderboard' || p === '/api/counters' || p === '/api/local-ip' ||
+        p === '/api/subathon/state' || p === '/api/subathon/settings' ||
         p === '/api/obs-ws/state' || p === '/api/live/overlay-config' ||
         p === '/api/avatar/state' || p === '/api/avatar/expressions' ||
         p === '/api/avatar/templates') return true;
@@ -716,6 +733,10 @@ app.get('/soundboard', (req, res) => res.sendFile(path.join(APP_PATH, 'public', 
 app.get('/live', (req, res) => res.sendFile(path.join(APP_PATH, 'public', 'tiktok.html')));
 app.get('/tiktok', (req, res) => res.sendFile(path.join(APP_PATH, 'public', 'tiktok.html')));
 app.get('/obs-likes', (req, res) => res.sendFile(path.join(APP_PATH, 'public', 'obs-likes.html')));
+app.get('/obs-leaderboard', (req, res) => res.sendFile(path.join(APP_PATH, 'public', 'obs-leaderboard.html')));
+app.get(['/obs-top-like', '/obs-top-like.html'], (req, res) => res.sendFile(path.join(APP_PATH, 'public', 'obs-leaderboard.html')));
+app.get(['/obs-top-gift', '/obs-top-gift.html'], (req, res) => res.sendFile(path.join(APP_PATH, 'public', 'obs-leaderboard.html')));
+app.get(['/obs-subathon', '/obs-subathon.html'], (req, res) => res.sendFile(path.join(APP_PATH, 'public', 'obs-subathon.html')));
 app.get('/avatar', (req, res) => res.sendFile(path.join(APP_PATH, 'public', 'avatar.html')));
 app.get('/obs-avatar', (req, res) => res.sendFile(path.join(APP_PATH, 'public', 'obs-avatar.html')));
 
@@ -1322,22 +1343,37 @@ function recordTikTokLike(d) {
   const roomTotal = Math.max(0, Number(d?.total ?? d?.totalLikeCount ?? 0) || 0);
   const key = u.id || u.uniqueId || u.nickname;
   if (delta > 0 && key) {
+    const now = Date.now();
     const existing = ttLikesMap.get(key);
     if (existing) {
       existing.likes += delta;
       existing.user = u.nickname;
       if (u.uniqueId) existing.uniqueId = u.uniqueId;
+      if (u.profilePic) existing.avatarUrl = u.profilePic;
+      existing.updatedAt = now;
     } else {
       ttLikesMap.set(key, {
         id: key,
         user: u.nickname,
         uniqueId: u.uniqueId,
-        likes: delta
+        avatarUrl: u.profilePic || '',
+        likes: delta,
+        updatedAt: now
       });
+      if (ttLikesMap.size > 5000) {
+        const sorted = Array.from(ttLikesMap.values()).sort((a, b) =>
+          (b.likes - a.likes) || ((a.updatedAt || 0) - (b.updatedAt || 0))
+        );
+        ttLikesMap.clear();
+        for (let i = 0; i < Math.min(500, sorted.length); i++) {
+          ttLikesMap.set(sorted[i].id, sorted[i]);
+        }
+      }
     }
   }
   ttTotalLikes = roomTotal > 0 ? Math.max(ttTotalLikes, roomTotal) : ttTotalLikes + delta;
   scheduleTikTokLikesEmit();
+  if (typeof scheduleTikTokLeaderboardEmit === 'function') scheduleTikTokLeaderboardEmit();
   return { user: u, delta, roomTotal };
 }
 
@@ -1433,6 +1469,7 @@ function loadTTSettings() {
     autoConnect: false,
     chatOverlay: { enabled: true, showMemberJoin: false, showAvatar: false, autoHide: false, staySeconds: 15, fadeDurationMs: 500, maxMessages: 15, fontSize: 14, opacity: 0.85, canvasW: 1920, canvasH: 1080, x: 30, y: 690, w: 420, h: 360 },
     likesOverlay: { ...DEFAULT_LIKES_OVERLAY },
+    leaderboardOverlay: { ...ttLeaderboard.DEFAULT_LEADERBOARD_OVERLAY },
     commands: {},
     gifts: {},
     followAlert: { enabled: true, sound: '', volume: 80, animation: 'pop', message: 'Terima kasih {user}!' },
@@ -1469,6 +1506,7 @@ function loadTTSettings() {
         enabled: parsed?.likesOverlay?.enabled !== undefined ? !!parsed.likesOverlay.enabled : DEFAULT_LIKES_OVERLAY.enabled,
         minLikes: Number.isFinite(rawMin) && rawMin >= 1 ? Math.floor(rawMin) : DEFAULT_LIKES_OVERLAY.minLikes
       },
+      leaderboardOverlay: ttLeaderboard.normalizeLeaderboardOverlay(parsed?.leaderboardOverlay),
       inGameOverlay: {
         ...defaults.inGameOverlay,
         ...parsedIg,
@@ -1488,6 +1526,175 @@ function saveTTSettings(data) {
   try { fs.writeFileSync(TT_SETTINGS_FILE, JSON.stringify(data, null, 2)); return true; }
   catch(e) { console.error('saveTTSettings failed:', e.message); return false; }
 }
+
+const ttGiftTracker = ttLeaderboard.createGiftLeaderboardTracker();
+let ttLeaderboardLastEmit = 0;
+let ttLeaderboardTimer = null;
+
+function getTikTokLeaderboardPayload() {
+  const topLikers = Array.from(ttLikesMap.values())
+    .sort((a, b) => (b.likes - a.likes) || ((a.updatedAt || 0) - (b.updatedAt || 0)))
+    .slice(0, 10)
+    .map((entry, idx) => ({
+      rank: idx + 1,
+      id: entry.id,
+      user: entry.user,
+      uniqueId: entry.uniqueId,
+      avatarUrl: entry.avatarUrl || '',
+      likes: entry.likes
+    }));
+  return {
+    likes: {
+      totalLikes: ttTotalLikes,
+      topLikers
+    },
+    gifts: ttGiftTracker.getSnapshot(10)
+  };
+}
+
+function emitTikTokLeaderboardNow() {
+  if (ttLeaderboardTimer) { clearTimeout(ttLeaderboardTimer); ttLeaderboardTimer = null; }
+  ttLeaderboardLastEmit = Date.now();
+  io.emit('tiktok-leaderboard', getTikTokLeaderboardPayload());
+}
+
+function scheduleTikTokLeaderboardEmit() {
+  const now = Date.now();
+  const elapsed = now - ttLeaderboardLastEmit;
+  if (elapsed >= 1000) {
+    emitTikTokLeaderboardNow();
+    return;
+  }
+  if (!ttLeaderboardTimer) {
+    ttLeaderboardTimer = setTimeout(() => {
+      ttLeaderboardTimer = null;
+      ttLeaderboardLastEmit = Date.now();
+      io.emit('tiktok-leaderboard', getTikTokLeaderboardPayload());
+    }, 1000 - elapsed);
+  }
+}
+
+function resetTikTokGifts() {
+  ttGiftTracker.reset();
+}
+
+function resetTikTokLeaderboard() {
+  resetTikTokLikes();
+  resetTikTokGifts();
+  emitTikTokLeaderboardNow();
+}
+
+// ── SUBATHON TIMER ENGINE ───────────────────────────────
+function writeJsonAtomic(filePath, data) {
+  const json = JSON.stringify(data, null, 2);
+  const tmpFile = `${filePath}.tmp.${process.pid}.${Date.now()}`;
+  try {
+    fs.writeFileSync(tmpFile, json);
+    fs.renameSync(tmpFile, filePath);
+    return true;
+  } catch {
+    try { if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile); } catch {}
+    try { fs.writeFileSync(filePath, json); return true; }
+    catch (err) { console.error('[subathon] write failed:', err?.message || err); return false; }
+  }
+}
+
+function readJsonSafe(filePath) {
+  try { return JSON.parse(fs.readFileSync(filePath, 'utf8')); }
+  catch { return null; }
+}
+
+const subathonEngine = subathonUtils.createSubathonEngine({
+  settings: readJsonSafe(SUBATHON_SETTINGS_FILE),
+  state: readJsonSafe(SUBATHON_STATE_FILE),
+  isStartup: true
+});
+
+function persistSubathonSettings() {
+  return writeJsonAtomic(SUBATHON_SETTINGS_FILE, subathonEngine.getSettings());
+}
+
+function persistSubathonState() {
+  return writeJsonAtomic(SUBATHON_STATE_FILE, subathonEngine.getRawStateForPersist());
+}
+
+function handleSubathonContribution({ source, user, amount, giftName = '', test = false }) {
+  const res = subathonEngine.applyContribution({ source, user, amount, giftName, test });
+  if (res.ok && (res.applied || res.carryoverChanged)) {
+    persistSubathonState();
+    io.emit('subathon-state', res.state);
+  }
+  if (res.applied && res.addition) {
+    io.emit('subathon-added', res.addition);
+  }
+  return res;
+}
+
+app.get('/api/subathon/settings', (req, res) => {
+  res.json(subathonEngine.getSettings());
+});
+
+app.get('/api/subathon/state', (req, res) => {
+  res.json(subathonEngine.getState());
+});
+
+app.post('/api/subathon/settings', (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+  const { settings, state } = subathonEngine.updateSettings(body);
+  persistSubathonSettings();
+  persistSubathonState();
+  io.emit('subathon-state', state);
+  res.json({ ok: true, settings, state });
+});
+
+app.post('/api/subathon/control', (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const action = typeof req.body?.action === 'string' ? req.body.action.trim() : '';
+  const result = subathonEngine.control(action);
+  if (!result.ok) return res.status(400).json(result);
+  persistSubathonState();
+  io.emit('subathon-state', result.state);
+  res.json({ ok: true, state: result.state });
+});
+
+app.post('/api/subathon/adjust', (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const deltaSeconds = Number(req.body?.deltaSeconds);
+  if (!Number.isFinite(deltaSeconds)) {
+    return res.status(400).json({ ok: false, error: 'Nilai perubahan detik tidak valid.' });
+  }
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason : 'Manual';
+  const result = subathonEngine.adjustManual(deltaSeconds, reason);
+  persistSubathonState();
+  io.emit('subathon-state', result.state);
+  if (result.addition) io.emit('subathon-added', result.addition);
+  res.json({ ok: true, appliedSeconds: result.appliedSeconds, state: result.state });
+});
+
+app.post('/api/subathon/test', (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+  const source = typeof body.source === 'string' ? body.source.trim() : 'saweria';
+  const amount = Number(body.amount);
+  const user = typeof body.user === 'string' ? body.user : '';
+  const giftName = typeof body.giftName === 'string' ? body.giftName : '';
+  const applyToTimer = body.applyToTimer === true;
+
+  const result = subathonEngine.simulateTest({ source, user, amount, giftName, applyToTimer });
+  if (applyToTimer) {
+    if (result.applied || result.carryoverChanged) {
+      persistSubathonState();
+      io.emit('subathon-state', result.state);
+    }
+    if (result.applied && result.addition) {
+      io.emit('subathon-added', result.addition);
+    }
+  } else if (result.addition) {
+    io.emit('subathon-test', result.addition);
+  }
+  res.json(result);
+});
 
 function ttUser(d) {
   const u = d?.user || {};
@@ -1654,6 +1861,17 @@ function processTTGift(data, settings) {
   const u = ttUser(data);
   const gName = ttGiftName(data);
   const repeatCount = data.repeatCount || 1;
+  const { deltaCount, deltaDiamonds } = ttGiftTracker.recordGift(u, { ...data, giftName: gName });
+  if (deltaCount > 0) scheduleTikTokLeaderboardEmit();
+  if (deltaDiamonds > 0) {
+    handleSubathonContribution({
+      source: 'tiktok-gift',
+      user: u.nickname,
+      amount: deltaDiamonds,
+      giftName: gName,
+      test: false
+    });
+  }
   io.emit('tiktok-gift', {
     user: u.nickname, userId: u.uniqueId, profilePic: u.profilePic,
     giftName: gName, giftId: data.giftId, diamonds: data.extendedGiftInfo?.diamondCount||0,
@@ -1704,6 +1922,8 @@ async function connectTikTok(username) {
       ttConnected = true; ttRoomInfo = state;
       ttViewers = resolveRoomViewers({ viewerCount: state?.viewerCount ?? state?.roomInfo?.data?.user_count }, 0);
       resetTikTokLikes();
+      resetTikTokGifts();
+      emitTikTokLeaderboardNow();
       ttMemberThrottler.cancel();
       ttMemberSampleCount = 0;
       console.log(`[TikTok] Connected to ${clean} (room ${state.roomId})`);
@@ -1846,6 +2066,12 @@ app.post('/api/tiktok/settings', (req, res) => {
       enabled: req.body.likesOverlay.enabled !== undefined ? !!req.body.likesOverlay.enabled : (current.likesOverlay?.enabled !== false),
       minLikes: Number.isFinite(rawMin) && rawMin >= 1 ? Math.floor(rawMin) : (current.likesOverlay?.minLikes || DEFAULT_LIKES_OVERLAY.minLikes)
     };
+  }
+  if (req.body.leaderboardOverlay && typeof req.body.leaderboardOverlay === 'object') {
+    merged.leaderboardOverlay = ttLeaderboard.normalizeLeaderboardOverlay(
+      req.body.leaderboardOverlay,
+      current.leaderboardOverlay
+    );
   }
   if (req.body.followAlert && typeof req.body.followAlert === 'object') {
     const nextFollow = { ...current.followAlert, ...req.body.followAlert };
@@ -2018,6 +2244,34 @@ app.get('/api/tiktok/status', (req, res) => {
 
 app.get('/api/tiktok/likes', (req, res) => {
   res.json(getTikTokLikesPayload());
+});
+
+app.get('/api/tiktok/leaderboard', (req, res) => {
+  res.json(getTikTokLeaderboardPayload());
+});
+
+app.post('/api/tiktok/test-leaderboard', (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const rawScope = req.body && typeof req.body.scope === 'string' ? req.body.scope : 'all';
+  const payload = ttLeaderboard.buildTestLeaderboardPayload(chatAvatar.TEST_CHAT_AVATAR_PATH, rawScope);
+  io.emit('tiktok-leaderboard-test', payload);
+  res.json({ ok: true, payload });
+});
+
+app.post('/api/tiktok/leaderboard/reset', (req, res) => {
+  if (!isLoopback(req)) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const rawScope = req.body && typeof req.body.scope === 'string' ? req.body.scope : 'all';
+  const scope = rawScope === 'likes' || rawScope === 'gifts' ? rawScope : 'all';
+  if (scope === 'likes') {
+    resetTikTokLikes();
+    emitTikTokLeaderboardNow();
+  } else if (scope === 'gifts') {
+    resetTikTokGifts();
+    emitTikTokLeaderboardNow();
+  } else {
+    resetTikTokLeaderboard();
+  }
+  res.json({ ok: true, scope, payload: getTikTokLeaderboardPayload() });
 });
 
 // ── LOCAL IP (untuk QR / phone connect) ─────────────────
@@ -4774,6 +5028,12 @@ async function handleIncomingDonationEvent(rawPayload) {
   io.emit('live-alert', alertPayload);
   playDonationAlertSound(settings);
   dispatchAvatarReactionEvent(platform, parsed.amount);
+  handleSubathonContribution({
+    source: platform,
+    user: parsed.user,
+    amount: parsed.amount,
+    test: false
+  });
   await runDonationTriggers(alertPayload, settings);
 }
 
@@ -5385,7 +5645,7 @@ app.get('/api/backup', async (req, res) => {
   archive.pipe(res);
 
   // Config files
-  const configFiles = ['meta.json', 'counters.json', 'deck_settings.json', 'soundboard_settings.json', 'tiktok_settings.json', 'youtube_settings.json', 'config.json'];
+  const configFiles = ['meta.json', 'counters.json', 'deck_settings.json', 'soundboard_settings.json', 'tiktok_settings.json', 'youtube_settings.json', 'subathon_settings.json', 'config.json'];
   for (const f of configFiles) {
     const fp = path.join(BASE_DIR, f);
     if (fs.existsSync(fp)) archive.file(fp, { name: 'config/' + f });

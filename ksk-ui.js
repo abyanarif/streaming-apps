@@ -33,6 +33,9 @@ const KSK = (() => {
     heart:      '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"/></svg>',
     radio:      '<svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg>',
     smile:      '<svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" x2="9.01" y1="9" y2="9"/><line x1="15" x2="15.01" y1="9" y2="9"/></svg>',
+    trophy:     '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>',
+    gift:       '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg>',
+    timer:      '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></svg>',
   };
 
   // ── State ─────────────────────────────────────────────────────────
@@ -75,8 +78,12 @@ const KSK = (() => {
     { path: 'obs.html',       i18nName: 'shell_obs_meme',   i18nDesc: 'shell_obs_meme_desc',   icon: I.monitor },
     { path: 'obs-chat.html',  i18nName: 'shell_obs_chat',   i18nDesc: 'shell_obs_chat_desc',   icon: I.msgCircle },
     { path: 'obs-alerts.html',i18nName: 'shell_obs_alerts', i18nDesc: 'shell_obs_alerts_desc', icon: I.bell },
-    { path: 'obs-likes',      i18nName: 'shell_obs_likes',  i18nDesc: 'shell_obs_likes_desc',  icon: I.heart },
-    { path: 'obs-avatar.html',i18nName: 'shell_obs_avatar', i18nDesc: 'shell_obs_avatar_desc', icon: I.smile },
+    { path: 'obs-likes',       i18nName: 'shell_obs_likes',       i18nDesc: 'shell_obs_likes_desc',       icon: I.heart },
+    { path: 'obs-top-like',    i18nName: 'shell_obs_top_like',    i18nDesc: 'shell_obs_top_like_desc',    icon: I.heart },
+    { path: 'obs-top-gift',    i18nName: 'shell_obs_top_gift',    i18nDesc: 'shell_obs_top_gift_desc',    icon: I.gift },
+    { path: 'obs-leaderboard', i18nName: 'shell_obs_leaderboard', i18nDesc: 'shell_obs_leaderboard_desc', icon: I.trophy },
+    { path: 'obs-subathon',    i18nName: 'shell_obs_subathon',    i18nDesc: 'shell_obs_subathon_desc',    icon: I.timer },
+    { path: 'obs-avatar.html', i18nName: 'shell_obs_avatar',      i18nDesc: 'shell_obs_avatar_desc',      icon: I.smile },
   ];
 
   // ── i18n ──────────────────────────────────────────────────────────

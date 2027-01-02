@@ -1,0 +1,436 @@
+/* obs-subathon.css — Transparent OBS Browser Source for Subathon Timer */
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/fonts/plus-jakarta-sans-latin.woff2") format("woff2");
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+html.obs-sub-html,
+body.obs-sub-page {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  overflow: hidden;
+}
+
+.sub-stage {
+  position: fixed;
+  inset: 0;
+  padding: 18px 14px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.sub-root {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+}
+
+.sub-root.is-hidden {
+  display: none;
+}
+
+.sub-card {
+  --ov-alpha: 0.9;
+  --sub-font-size: 48px;
+  --sub-bg: 10 12 18;
+  --sub-header-bg: 16 20 30;
+  --sub-border: rgba(255, 255, 255, 0.18);
+  --sub-ink: #f8fafc;
+  --sub-muted: rgba(248, 250, 252, 0.72);
+  --sub-accent: #38d9f5;
+  --sub-warn: #ffc457;
+  --sub-radius: 16px;
+  --sub-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+  --sub-font: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  --sub-clock-font: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  --sub-text-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 240px;
+  max-width: 100%;
+  padding: 14px 24px 16px;
+  border-radius: var(--sub-radius);
+  background: rgb(var(--sub-bg) / var(--ov-alpha));
+  border: 1.5px solid var(--sub-border);
+  box-shadow: var(--sub-shadow);
+  color: var(--sub-ink);
+  font-family: var(--sub-font);
+  box-sizing: border-box;
+  text-shadow: var(--sub-text-shadow);
+}
+
+.sub-card *,
+.sub-card *::before,
+.sub-card *::after {
+  box-sizing: border-box;
+}
+
+.sub-card.is-low-time {
+  --sub-accent: var(--sub-warn);
+  border-color: var(--sub-warn);
+}
+
+.sub-card.is-ended {
+  --sub-accent: #ff8a65;
+  border-color: #ff8a65;
+}
+
+.sub-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.sub-head-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--sub-accent);
+}
+
+.sub-title {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--sub-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sub-status-pill {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  text-shadow: none;
+  background: var(--sub-accent);
+  color: #111827;
+}
+
+.sub-status-pill.is-paused {
+  background: #ffc457;
+  color: #1c1204;
+}
+
+.sub-status-pill.is-ended {
+  background: #ff8a65;
+  color: #1f0a04;
+}
+
+.sub-status-pill.is-idle {
+  background: rgba(255, 255, 255, 0.2);
+  color: var(--sub-ink);
+}
+
+.sub-clock-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 4px;
+}
+
+.sub-time {
+  font-family: var(--sub-clock-font);
+  font-size: var(--sub-font-size);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--sub-ink);
+  transition: opacity 200ms ease;
+}
+
+.sub-card.is-paused .sub-time {
+  opacity: 0.72;
+}
+
+.sub-time.is-added {
+  color: var(--sub-accent);
+  animation: sub-time-punch 360ms cubic-bezier(.2, .8, .2, 1);
+}
+
+.sub-delta-layer {
+  position: absolute;
+  left: 50%;
+  top: -12px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.sub-float-delta {
+  position: absolute;
+  white-space: nowrap;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--sub-accent);
+  color: #111827;
+  font-family: var(--sub-clock-font);
+  font-size: 16px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  text-shadow: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  animation: sub-delta-float 1600ms cubic-bezier(.2, .8, .2, 1) forwards;
+}
+
+.sub-float-delta.is-test {
+  outline: 2px solid #ffffff;
+  outline-offset: -2px;
+}
+
+.sub-donor-toast {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--sub-ink);
+  font-size: 12px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow: none;
+  animation: sub-toast-in 220ms cubic-bezier(.2, .8, .2, 1);
+}
+
+.sub-donor-toast.is-hidden {
+  display: none;
+}
+
+.sub-donor-accent {
+  color: var(--sub-accent);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes sub-delta-float {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.84);
+  }
+  18% {
+    opacity: 1;
+    transform: translateY(-10px) scale(1.08);
+  }
+  75% {
+    opacity: 1;
+    transform: translateY(-28px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-42px) scale(0.94);
+  }
+}
+
+@keyframes sub-time-punch {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+@keyframes sub-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sub-time.is-added,
+  .sub-float-delta,
+  .sub-donor-toast {
+    animation: none !important;
+  }
+}
+
+/* ═══ THEME 1: BERSIH ═══ */
+.sub-card[data-theme="bersih"] {
+  border-top: 3px solid var(--sub-accent);
+}
+
+/* ═══ THEME 2: NEON ═══ */
+.sub-card[data-theme="neon"] {
+  --sub-bg: 8 12 24;
+  --sub-ink: #f1f5f9;
+  --sub-muted: #67e8f9;
+  --sub-accent: #22d3ee;
+  --sub-border: #22d3ee;
+  --sub-radius: 12px;
+  --sub-clock-font: ui-monospace, "Cascadia Mono", "Consolas", monospace;
+  box-shadow: 0 0 12px rgba(34, 211, 238, 0.36);
+}
+
+/* ═══ THEME 3: TEGAS ═══ */
+.sub-card[data-theme="tegas"] {
+  --sub-bg: 15 15 18;
+  --sub-ink: #ffffff;
+  --sub-muted: #ffffff;
+  --sub-accent: #e00a1e;
+  --sub-border: #ffffff;
+  --sub-radius: 2px;
+  --sub-text-shadow: none;
+  border: 2px solid #ffffff;
+  box-shadow: 6px 6px 0 var(--sub-accent);
+}
+.sub-card[data-theme="tegas"] .sub-title {
+  font-family: Impact, "Arial Narrow", "Segoe UI", sans-serif;
+  font-weight: 400;
+  font-style: italic;
+  background: #ffffff;
+  color: #111111;
+  padding: 1px 8px;
+  box-shadow: 3px 3px 0 var(--sub-accent);
+}
+.sub-card[data-theme="tegas"] .sub-float-delta {
+  color: #ffffff;
+  border-radius: 2px;
+}
+
+/* ═══ THEME 4: RADIO ═══ */
+.sub-card[data-theme="radio"] {
+  --sub-bg: 16 22 40;
+  --sub-ink: #e8eefc;
+  --sub-muted: #6fe3ff;
+  --sub-accent: #6fe3ff;
+  --sub-border: #6fe3ff;
+  --sub-radius: 14px;
+  --sub-text-shadow: none;
+  padding-bottom: 22px;
+  background:
+    url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20120%2010%27%20preserveAspectRatio%3D%27none%27%3E%3Cpath%20fill%3D%27none%27%20stroke%3D%27%236fe3ff%27%20stroke-width%3D%271.5%27%20d%3D%27M0%205h8l3-3%204%206%204-7%204%208%204-6%203%202h10l3-4%204%207%204-5%203%202h66%27/%3E%3C/svg%3E") center bottom 4px / calc(100% - 28px) 10px no-repeat,
+    rgb(var(--sub-bg) / var(--ov-alpha));
+}
+.sub-card[data-theme="radio"] .sub-title::before {
+  content: "● ";
+}
+
+/* ═══ THEME 5: PAKETDATA ═══ */
+.sub-card[data-theme="paketdata"] {
+  --sub-bg: 8 18 14;
+  --sub-ink: #d9f7e6;
+  --sub-muted: #4dff9d;
+  --sub-accent: #4dff9d;
+  --sub-border: rgba(77, 255, 157, 0.35);
+  --sub-radius: 0px;
+  --sub-font: ui-monospace, "Cascadia Mono", "Consolas", monospace;
+  --sub-clock-font: ui-monospace, "Cascadia Mono", "Consolas", monospace;
+  --sub-text-shadow: none;
+  border-left: 4px solid var(--sub-accent);
+}
+.sub-card[data-theme="paketdata"] .sub-title::before {
+  content: "> ";
+}
+
+/* ═══ THEME 6: RETRO ═══ */
+.sub-card[data-theme="retro"] {
+  --sub-bg: 255 247 238;
+  --sub-ink: #3d2c4f;
+  --sub-muted: #3d2c4f;
+  --sub-accent: #c0306c;
+  --sub-border: #3d2c4f;
+  --sub-radius: 0px;
+  --sub-font: ui-monospace, "Cascadia Mono", "Consolas", monospace;
+  --sub-clock-font: ui-monospace, "Cascadia Mono", "Consolas", monospace;
+  --sub-text-shadow: none;
+  padding: 0 0 14px;
+  border: 2px solid #3d2c4f;
+  box-shadow: 6px 6px 0 rgb(61 44 79 / var(--ov-alpha));
+}
+.sub-card[data-theme="retro"] .sub-head {
+  padding: 7px 64px 7px 14px;
+  justify-content: flex-start;
+  border-bottom: 2px solid #3d2c4f;
+  background:
+    url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2052%2014%27%3E%3Cpath%20stroke%3D%27%233d2c4f%27%20stroke-width%3D%271.8%27%20fill%3D%27none%27%20d%3D%27M2%207h9M20%202h9v9H20zM39%202l9%209M48%202l-9%209%27/%3E%3C/svg%3E") right 10px center / 52px 14px no-repeat,
+    linear-gradient(90deg, rgb(255 170 202 / var(--ov-alpha)), rgb(199 170 255 / var(--ov-alpha)));
+}
+.sub-card[data-theme="retro"] .sub-clock-wrap {
+  padding: 12px 24px 0;
+}
+.sub-card[data-theme="retro"] .sub-float-delta {
+  color: #ffffff;
+  border-radius: 2px;
+}
+.sub-card[data-theme="retro"] .sub-donor-toast {
+  background: rgba(61, 44, 79, 0.12);
+  color: #3d2c4f;
+  margin: 0 14px;
+}
+
+/* ═══ THEME 7: COZY ═══ */
+.sub-card[data-theme="cozy"] {
+  --sub-bg: 255 240 245;
+  --sub-ink: #312e4b;
+  --sub-muted: #be185d;
+  --sub-accent: #be185d;
+  --sub-border: rgba(190, 24, 93, 0.35);
+  --sub-radius: 18px;
+  --sub-shadow: 0 6px 18px rgba(190, 24, 93, 0.2);
+  --sub-text-shadow: none;
+}
+.sub-card[data-theme="cozy"] .sub-float-delta {
+  color: #ffffff;
+}
+.sub-card[data-theme="cozy"] .sub-donor-toast {
+  background: rgba(190, 24, 93, 0.1);
+  color: #312e4b;
+}
+
+/* ═══ THEME 8: KARCIS ═══ */
+.sub-card[data-theme="karcis"] {
+  --sub-bg: 255 221 148;
+  --sub-ink: #3a2408;
+  --sub-muted: #8a3200;
+  --sub-accent: #8a3200;
+  --sub-border: rgba(138, 50, 0, 0.45);
+  --sub-radius: 8px;
+  --sub-shadow: 0 6px 16px rgba(58, 36, 8, 0.24);
+  --sub-text-shadow: none;
+}
+.sub-card[data-theme="karcis"] .sub-head {
+  padding-bottom: 6px;
+  border-bottom: 2px dashed rgba(58, 36, 8, 0.32);
+}
+.sub-card[data-theme="karcis"] .sub-float-delta {
+  color: #ffffff;
+}
+.sub-card[data-theme="karcis"] .sub-donor-toast {
+  background: rgba(58, 36, 8, 0.12);
+  color: #3a2408;
+}
